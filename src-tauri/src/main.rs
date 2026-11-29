@@ -2199,12 +2199,15 @@ mod tests {
         let handle = app.handle();
 
         // `engine_sidecar` resolves correctly even run from here: a
-        // `cargo test` binary lives in `target/debug/deps/`, and the lookup
-        // goes up one level to `target/debug/`, where the sidecar is staged.
+        // `cargo test` binary lives below `target/debug/` (in `deps/`, or
+        // deeper under `build/` with cargo 1.100), and the lookup goes up to
+        // `target/debug/`, where the sidecar is staged (`staged_dir`).
         let sidecar = engine_sidecar();
         assert!(
             sidecar.is_some(),
-            "expected src-tauri/binaries/docmap-<this platform's target triple> to resolve              as a real sidecar file -- see README.md, 'The engine'"
+            "expected src-tauri/binaries/docmap-<this platform's target triple> to resolve \
+             as a real sidecar file -- see README.md, 'The engine' (this test runs as {:?})",
+            std::env::current_exe().ok()
         );
         let program = sidecar.unwrap();
         assert!(
@@ -2271,17 +2274,19 @@ mod tests {
             sidecar_beside(&deps.join("docmap_desktop-0123.exe")),
             Some(dir.join(name))
         );
-        // Or, with cargo 1.100, from `build/<package>/<hash>/deps/`, four levels below it (run 46321007459).
-        let hashed = dir.join("build").join("docmap-desktop").join("0a1b2c");
+        // Or, with cargo 1.100, from a deeper folder under `<profile>/build/`: the profile folder is the answer,
+        // however deep (runs 46321007459, 46321806273).
+        let profile = dir.join("debug");
+        let hashed = profile.join("build").join("docmap-desktop").join("0a1b2c");
         fs::create_dir_all(hashed.join("deps")).unwrap();
-        assert_eq!(
-            sidecar_beside(&hashed.join("deps").join("docmap_desktop-0123.exe")),
-            Some(dir.join(name))
-        );
-        assert_eq!(
-            sidecar_beside(&hashed.join("docmap_desktop.exe")),
-            Some(dir.join(name))
-        );
+        fs::write(profile.join(name), b"").unwrap();
+        for exe in [
+            hashed.join("deps").join("docmap_desktop-0123.exe"),
+            hashed.join("docmap_desktop.exe"),
+            profile.join("deps").join("docmap_desktop-0123.exe"),
+        ] {
+            assert_eq!(sidecar_beside(&exe), Some(profile.join(name)), "{exe:?}");
+        }
 
         // A directory of that name is not an engine.
         fs::create_dir_all(other.join(name)).unwrap();

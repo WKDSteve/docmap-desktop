@@ -164,22 +164,24 @@ pub(crate) fn sidecar_beside(exe: &Path) -> Option<PathBuf> {
 
 /// The directory beside an executable in `dir` where the sidecar and the
 /// grammars are staged: `dir` itself, but a `cargo test` binary runs below
-/// it, from `target/<profile>/deps/` (cargo up to 1.99), or, in a test
-/// build, from `target/<profile>/build/<package>/<hash>/deps/` (cargo 1.100
-/// of the hosted runner, run 46321007459). The second layout is looked for
-/// only in a test build: an app installed under a folder that happens to be
-/// called `build` looks beside itself.
+/// the profile folder (`target/<profile>/`) they are staged in: from
+/// `target/<profile>/deps/` up to cargo 1.99, from a deeper folder under
+/// `target/<profile>/build/` with cargo 1.100 of the hosted runner (runs
+/// 46319603590, 46321007459, 46321806273). In a test build the nearest folder
+/// named `debug` or `release` is the answer, however deep cargo put the test;
+/// elsewhere only `deps/` is stepped out of, so an app installed under a
+/// folder that happens to have such a name looks beside itself.
 pub(crate) fn staged_dir(dir: &Path) -> Option<&Path> {
-    let dir = if dir.ends_with("deps") {
-        dir.parent()?
-    } else {
-        dir
-    };
     if cfg!(test) {
-        let build = dir.parent().and_then(Path::parent);
-        if let Some(build) = build.filter(|b| b.file_name().is_some_and(|n| n == "build")) {
-            return build.parent();
+        if let Some(profile) = dir.ancestors().find(|a| {
+            a.file_name()
+                .is_some_and(|n| n == "debug" || n == "release")
+        }) {
+            return Some(profile);
         }
+    }
+    if dir.ends_with("deps") {
+        return dir.parent();
     }
     Some(dir)
 }

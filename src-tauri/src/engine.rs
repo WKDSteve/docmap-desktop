@@ -149,16 +149,10 @@ pub(crate) fn engine_sidecar() -> Option<PathBuf> {
 
 /// The sidecar next to `exe`, if the file is there.
 ///
-/// A `cargo test` binary runs from `target/<profile>/deps/`, one level below
-/// the directory the sidecar is staged in; that one step up is the only
-/// special case.
+/// A `cargo test` binary runs below the directory the sidecar is staged in
+/// (`staged_dir`); that step up is the only special case.
 pub(crate) fn sidecar_beside(exe: &Path) -> Option<PathBuf> {
-    let dir = exe.parent()?;
-    let dir = if dir.ends_with("deps") {
-        dir.parent()?
-    } else {
-        dir
-    };
+    let dir = staged_dir(exe.parent()?)?;
     let name = if cfg!(windows) {
         "docmap.exe"
     } else {
@@ -166,6 +160,26 @@ pub(crate) fn sidecar_beside(exe: &Path) -> Option<PathBuf> {
     };
     let candidate = dir.join(name);
     candidate.is_file().then_some(candidate)
+}
+
+/// The directory beside an executable in `dir` where the sidecar and the
+/// grammars are staged: `dir` itself, but a `cargo test` binary runs below
+/// it, from `target/<profile>/deps/` (cargo up to 1.99), or, in a test
+/// build, from `target/<profile>/build/<package>/<hash>/` (cargo 1.100 of the
+/// hosted runner). The second layout is looked for only in a test build: an
+/// app installed under a folder that happens to be called `build` looks
+/// beside itself.
+pub(crate) fn staged_dir(dir: &Path) -> Option<&Path> {
+    if dir.ends_with("deps") {
+        return dir.parent();
+    }
+    if cfg!(test) {
+        let build = dir.parent().and_then(Path::parent);
+        if let Some(build) = build.filter(|b| b.file_name().is_some_and(|n| n == "build")) {
+            return build.parent();
+        }
+    }
+    Some(dir)
 }
 
 /// A grammars directory: configured, or the bundled resource directory if

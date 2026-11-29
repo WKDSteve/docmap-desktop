@@ -2223,16 +2223,10 @@ mod tests {
         // for the sidecar, purely to give this assertion the same real
         // exe-relative directory a genuine run would use -- not a second,
         // separately-trusted implementation of `resolve_grammars` itself.
-        let exe_dir = std::env::current_exe()
-            .expect("current_exe")
-            .parent()
+        let exe = std::env::current_exe().expect("current_exe");
+        let real_app_dir = engine::staged_dir(exe.parent().unwrap())
             .unwrap()
             .to_path_buf();
-        let real_app_dir = if exe_dir.ends_with("deps") {
-            exe_dir.parent().unwrap().to_path_buf()
-        } else {
-            exe_dir
-        };
         let dir = real_app_dir.join("grammars");
         assert!(
             dir.is_dir(),
@@ -2275,6 +2269,13 @@ mod tests {
         // A test binary runs from `deps/`, one level below the staged file.
         assert_eq!(
             sidecar_beside(&deps.join("docmap_desktop-0123.exe")),
+            Some(dir.join(name))
+        );
+        // Or, with cargo 1.100, from `build/<package>/<hash>/`, three levels below it.
+        let hashed = dir.join("build").join("docmap-desktop").join("0a1b2c");
+        fs::create_dir_all(&hashed).unwrap();
+        assert_eq!(
+            sidecar_beside(&hashed.join("docmap_desktop.exe")),
             Some(dir.join(name))
         );
 

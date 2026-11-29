@@ -60,6 +60,9 @@ class StageEngine(unittest.TestCase):
                 '  for f in "$FAKE_RELEASE"/$p; do if [ -f "$f" ]; then cp "$f" "$dir/"; fi; done\n'
                 "done\n"
             )
+        # Executable: on Linux the search of PATH passes over a file without the bit and finds the real gh, which then
+        # downloads the real release (Git Bash on Windows runs it either way).
+        os.chmod(os.path.join(self.bin, "gh"), 0o755)
 
     def make_release(self, triple="x86_64-unknown-linux-gnu", sums=True, corrupt=None, drop=None):
         engine = f"docmap-{triple}" + (".exe" if "windows" in triple else "")

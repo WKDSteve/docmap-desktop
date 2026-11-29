@@ -2201,7 +2201,7 @@ mod tests {
         // `engine_sidecar` resolves correctly even run from here: a
         // `cargo test` binary lives below `target/debug/` (in `deps/`, or
         // deeper under `build/` with cargo 1.100), and the lookup goes up to
-        // `target/debug/`, where the sidecar is staged (`staged_dir`).
+        // the folder where the build staged the sidecar (`staged_dir`).
         let sidecar = engine_sidecar();
         assert!(
             sidecar.is_some(),
@@ -2227,7 +2227,7 @@ mod tests {
         // exe-relative directory a genuine run would use -- not a second,
         // separately-trusted implementation of `resolve_grammars` itself.
         let exe = std::env::current_exe().expect("current_exe");
-        let real_app_dir = engine::staged_dir(exe.parent().unwrap())
+        let real_app_dir = engine::staged_dir(exe.parent().unwrap(), "grammars")
             .unwrap()
             .to_path_buf();
         let dir = real_app_dir.join("grammars");
@@ -2287,6 +2287,15 @@ mod tests {
         ] {
             assert_eq!(sidecar_beside(&exe), Some(profile.join(name)), "{exe:?}");
         }
+        // As the hosted runner has it (run 46322525277): the test in `build/<package>/<hash>/out/`, and tauri-build put
+        // the sidecar three levels above OUT_DIR, in `build/`. The nearest folder that holds it wins.
+        let out = hashed.join("out");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(profile.join("build").join(name), b"").unwrap();
+        assert_eq!(
+            sidecar_beside(&out.join("docmap_desktop-0123.exe")),
+            Some(profile.join("build").join(name))
+        );
 
         // A directory of that name is not an engine.
         fs::create_dir_all(other.join(name)).unwrap();

@@ -152,32 +152,36 @@ pub(crate) fn engine_sidecar() -> Option<PathBuf> {
 /// A `cargo test` binary runs below the directory the sidecar is staged in
 /// (`staged_dir`); that step up is the only special case.
 pub(crate) fn sidecar_beside(exe: &Path) -> Option<PathBuf> {
-    let dir = staged_dir(exe.parent()?)?;
     let name = if cfg!(windows) {
         "docmap.exe"
     } else {
         "docmap"
     };
-    let candidate = dir.join(name);
+    let candidate = staged_dir(exe.parent()?, name)?.join(name);
     candidate.is_file().then_some(candidate)
 }
 
-/// The directory beside an executable in `dir` where the sidecar and the
-/// grammars are staged: `dir` itself, but a `cargo test` binary runs below
-/// the profile folder (`target/<profile>/`) they are staged in: from
-/// `target/<profile>/deps/` up to cargo 1.99, from a deeper folder under
-/// `target/<profile>/build/` with cargo 1.100 of the hosted runner (runs
-/// 46319603590, 46321007459, 46321806273). In a test build the nearest folder
-/// named `debug` or `release` is the answer, however deep cargo put the test;
-/// elsewhere only `deps/` is stepped out of, so an app installed under a
-/// folder that happens to have such a name looks beside itself.
-pub(crate) fn staged_dir(dir: &Path) -> Option<&Path> {
+/// The directory beside an executable in `dir` where `staged` (the sidecar,
+/// the grammars) is put by the build: `dir` itself, but a `cargo test` binary
+/// runs below it. Up to cargo 1.99 it ran from `target/<profile>/deps/`, one
+/// level below. With cargo 1.100 of the hosted runner it runs from
+/// `target/<profile>/build/<package>/<hash>/out/`, and what tauri-build stages
+/// three levels above OUT_DIR lands somewhere between (runs 46319603590,
+/// 46321007459, 46321806273, 46322525277). So a test build takes the nearest
+/// folder from `dir` up to the profile folder (`debug`, `release`) that holds
+/// `staged`; elsewhere only `deps/` is stepped out of, so an installed app
+/// looks beside itself.
+pub(crate) fn staged_dir<'a>(dir: &'a Path, staged: &str) -> Option<&'a Path> {
     if cfg!(test) {
-        if let Some(profile) = dir.ancestors().find(|a| {
-            a.file_name()
+        for a in dir.ancestors() {
+            if a.join(staged).exists() {
+                return Some(a);
+            }
+            if a.file_name()
                 .is_some_and(|n| n == "debug" || n == "release")
-        }) {
-            return Some(profile);
+            {
+                break;
+            }
         }
     }
     if dir.ends_with("deps") {

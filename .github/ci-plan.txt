@@ -1,0 +1,18 @@
+# The paths every job of ci.yml reads (git pathspecs), named once: the job `plan` (appkit ci-kit/plan, format in
+# ci-kit/ci_plan.py) marks a job `reuse` when an earlier run of an ancestor had it green and none of its paths changed
+# since. ci-kit/check (job hygiene) holds ci.yml to this file.
+visibility: public
+
+# What changes every job: the tools, the workflows, the engine pin.
+@common = tools,.github,.gitattributes,engine.lock
+
+# The app: the Rust of src-tauri, which embeds the window (src/) and checks the contract (contract/).
+test = @common,src-tauri,src,contract,assets
+linux = @common,src-tauri,src,contract,assets
+# The window in Chrome.
+page = @common,src,assets
+# No paths: engine and web compare with the rolling engine of docmap.nvim, which moves without a change here.
+engine =
+web =
+# No paths: hygiene runs for every new tree (it is the cheap one, and it reads the whole tree).
+hygiene =

@@ -25,9 +25,9 @@ A pushed tag matching `v*`, and nothing else. `.github/workflows/release.yml`
 does the rest: it builds the installers (Windows, Linux, macOS) and attaches them to a
 GitHub Release **as a draft**.
 
-Pushes, tags, the Windows build and the publishing run on the self-hosted Windows runner of the author, by choice; a
-pull request runs `ci.yml` on `windows-latest` and never on the self-hosted runner. Without a running runner a push
-or a tag stays "queued" and nothing turns red; start the runner first. Linux (`ubuntu-22.04`) and macOS
+Tags, the Windows build and the publishing run on the self-hosted Windows runner of the author, by choice; the CI
+(`ci.yml`) runs on GitHub-hosted runners for every push and pull request, never on the self-hosted runner. Without
+a running runner a tag stays "queued" and nothing turns red; start the runner first. Linux (`ubuntu-22.04`) and macOS
 (`macos-latest`, Apple silicon) build in the job `build-unix` on GitHub-hosted VMs, which cost nothing for a public
 repository. The macOS leg is experimental (`continue-on-error`): a red macOS build never holds back the release, its
 file is then missing and an earlier one is taken off the draft.

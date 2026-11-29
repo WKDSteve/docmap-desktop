@@ -1,42 +1,41 @@
-# Runs the checks on every push and pull request: cargo fmt --check, cargo
-# clippy -D warnings and cargo test (Rust), and node --test (the shared frontend helpers under src/lib/);
-# a second job, `tokens`, checks the design tokens copied from appkit-ui, and a third, `engine`, holds
-# docmap.nvim to the contract of engine.lock. Deliberately
-# separate from release.yml, which builds real installers from a real
-# downloaded engine sidecar and only runs on a pushed vX.Y.Z tag -- this one
-# only needs the Rust/JS code itself to be correct, on every push, without
-# waiting for a release.
+# Runs the checks on every push and pull request: cargo fmt --check, cargo clippy -D warnings and cargo test (Rust),
+# node --test (the shared frontend helpers under src/lib/), the design tokens copied from appkit-ui, docmap.nvim held to
+# the contract of engine.lock, and the web variant. Deliberately separate from release.yml, which builds real installers
+# from a real downloaded engine sidecar and only runs on a pushed vX.Y.Z tag -- this one only needs the Rust/JS code
+# itself to be correct, on every push, without waiting for a release.
 #
-# cargo build/test still goes through build.rs's own resource checks
-# (tauri.{windows,linux,macos}.conf.json's externalBin/resources -- see main.rs's
-# engine_sidecar()/resolve_grammars()), so Linux and Windows each stage a
-# placeholder sidecar binary and a placeholder grammars file first: empty
-# files, not a real engine. That is enough for the build script's
-# existence checks and for the one test that exercises sidecar
-# *resolution* (does the configured path resolve to a real file at all) --
-# a different question from "does the engine actually work", which belongs
-# to docmap.nvim's own CI, not this one. macOS is not built here (the rolling
-# build and the release build it, with the real engine).
-
-# One pipeline, two kinds of runner. Windows is the only platform built and tested here; the Windows-only
-# placeholders below are what build.rs needs. Linux is only linted, by the job `linux` on ubuntu-latest.
+# cargo build/test still goes through build.rs's own resource checks (tauri.{windows,linux,macos}.conf.json's
+# externalBin/resources -- see main.rs's engine_sidecar()/resolve_grammars()), so Linux and Windows each stage a
+# placeholder sidecar binary and a placeholder grammars file first: empty files, not a real engine. That is enough for
+# the build script's existence checks and for the one test that exercises sidecar *resolution* (does the configured path
+# resolve to a real file at all) -- a different question from "does the engine actually work", which belongs to
+# docmap.nvim's own CI, not this one. macOS is not built here (the rolling build and the release build it, with the real
+# engine).
 #
-# - push: the self-hosted Windows runner of the author (its stable toolchain, node and python on PATH).
-# - every other event, pull_request from forks included: windows-latest, a throwaway VM with a read-only token and
-#   no secrets. A pull request never runs on the self-hosted runner: it would run its own code on the author's
-#   machine. Every job picks its runner with the same matrix expression; keep the three in step.
+# Runs on GitHub-hosted runners for every event: the repository is public, and so is everything it fetches (appkit,
+# docmap.nvim and lib.nvim, the rolling engine), so no job needs a secret or the author's machine. Windows is the only
+# platform built and tested here; Linux is linted (job linux) and runs the quick checks (hygiene). The rolling build
+# and the release keep their Windows leg on the self-hosted runner. A fork can edit this file in its pull request; the
+# repository requires approval before a workflow of an outside contributor runs, and a pull request never touches the
+# author's machine.
 #
-# A fork can edit this file in its pull request (e.g. `runs-on: self-hosted`). The repository therefore requires
-# approval before a workflow of an outside contributor runs; never approve a pull request that touches `.github/`.
-#
-# The shell comes from the matrix: `bash` is the WSL launcher on the self-hosted machine, so Git Bash is named
-# there explicitly, in 8.3 form because the shell string is split at spaces; on windows-latest `bash` is Git Bash.
+# The jobs run side by side (plan ALL/ci-der-app-familie-vorlage-und-optimierung of the tasks-vault) after the job plan
+# (appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an earlier push run of this workflow
+# had it green for an ancestor with its paths unchanged since; such a job is skipped (shown as "reuse" in the summary
+# of plan, and as skipped in the run, never silently green). The paths of every job are named once, in
+# .github/ci-plan.txt, not as filters per job. A run by hand with `full` takes nothing over.
 
 name: CI
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "run every job, take nothing over from earlier runs"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,36 +43,144 @@ permissions:
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   # On main a run that started is finished, so that busy days still give green runs (and rolling builds); GitHub keeps
-  # one newer run waiting and drops the older waiting ones. Other refs still cancel the run they replace.
+  # one newer run waiting and drops the older waiting ones, and the newer run takes over what the finished ones had
+  # green (plan). Other refs cancel the run they replace; its jobs that were green before the cancel count too.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  PNPM_VERSION: "10.29.2"
+
+# Git Bash on the Windows images, bash on Linux; both with -e -o pipefail.
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  # Which jobs this run needs (appkit ci-kit/plan): the paths of every job are in .github/ci-plan.txt. In doubt (API or
+  # git error, job never seen, `full`) a job runs: the plan never fails the run for a failed query.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the job results of earlier runs
+      contents: read # the commits they ran on
+    outputs:
+      results: ${{ steps.plan.outputs.results }}
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - id: plan
+        uses: WKDSteve/appkit/ci-kit/plan@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
+        with:
+          full: ${{ inputs.full }}
+          token: ${{ github.token }}
+
+  # The quick checks, nothing built: the shape of this workflow, the design tokens copied from appkit-ui (the copy and
+  # its generated fallback must be the kit's file at the tag in tools/appkit-ui.pin, and that tag must still name the
+  # pinned commit; no colour may be written outside the tokens), the release-kit pin, the appkit pin of Cargo.lock, the
+  # size of the window, the process starts, the guards of the build workflows, the tools testing themselves,
+  # formatting, the supply chain, and the frontend parsing and its helpers. A step runs unless the run was cancelled:
+  # one red check does not hide the others.
+  hygiene:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).hygiene != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      # The shape of this workflow (appkit ci-kit/check, from the pinned kit): every action on a commit, the kit on one,
+      # plan first and read by every job, every job of .github/ci-plan.txt present, no always().
+      - uses: WKDSteve/appkit/ci-kit/check@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
+      - if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-audit,cargo-deny
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # appkit is public: read anonymously, no token.
+      - name: the token copy matches the pinned appkit tag
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-tokens.py
+      - name: the release-kit actions are the pinned commit
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-release-kit-pin.py
+      # appkit-core comes by a git tag; Cargo.lock holds the commit the tag named then. A moved tag fails here.
+      - name: the appkit tag of Cargo.lock still names its commit
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-pin.py
+      - name: no colour outside the tokens
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-colors.py
+      # What the window ships is the folder src/ (tauri.conf.json: frontendDist), parsed and read at every start. 1049 kB
+      # measured (two WOFF2 subsets of about 63 kB each, 923 kB without the fonts) plus about a tenth. When it is used up,
+      # find what grew (the output names the five largest files) before raising it, and write the reason here.
+      - name: the window stays within its size budget
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-dist-size.py src --budget 1155
+      # Every process the app starts goes through src-tauri/src/proc.rs (appkit_core::child) or
+      # appkit_core::launch; tools/process-starts.allow names the rest, with a reason and a count.
+      - name: no process started by hand
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-process-starts.py
+      # The Linux and macOS legs of rolling.yml and release.yml keep their guards (publish conditions, required files,
+      # artifact names, no piped archive listing): a workflow cannot be run here, so it is read as text.
+      - name: the build workflows keep their guards
+        if: ${{ !cancelled() }}
+        run: python3 tools/check-rolling-workflow.py
+      - name: unit tests of the tools
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tools -p "test_*.py"
+      # Formatting is a gate like clippy, ahead of it (the cheaper failure first). Needs no placeholders: it only parses
+      # sources. src-tauri/rustfmt.toml pins `newline_style = "Unix"`; .gitattributes' `eol=lf` gives every runner LF.
+      - name: cargo fmt --check
+        if: ${{ !cancelled() }}
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - name: cargo deny and cargo audit
+        if: ${{ !cancelled() }}
+        working-directory: src-tauri
+        run: |
+          cargo deny check
+          cargo audit
+      # `node --test` only ever loads what a test imports, and nothing imports `src/main.js` — it needs
+      # `window.__TAURI__`, so it cannot be unit-tested as it stands. That left the ~700 lines that *are* the user
+      # interface with no syntax gate whatsoever, and a shipped, unterminated string literal in `renderEngine` proved
+      # it: the module failed to parse, so every control in the sidebar did nothing, and the Rust and lib tests stayed
+      # green through all of it.
+      - name: node --check (the frontend actually parses)
+        if: ${{ !cancelled() }}
+        run: |
+          for f in src/*.js src/lib/*.js; do
+            node --check "$f"
+          done
+      - name: node --test
+        if: ${{ !cancelled() }}
+        run: node --test src/lib/*.test.js
+
   test:
-    name: test (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).test != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
 
-      # Deliberately the floating `stable`, not a pinned version (same choice
-      # as the author's other desktop app). The consequence is known and accepted: a new
-      # stable release can ship new default clippy lints or change what rustfmt
-      # considers formatted, and the clippy step below (-D warnings) or the fmt
-      # check above it then turns this CI red WITHOUT any code change
-      # (tasks-desktop saw exactly that with Rust 1.99, c43e4ab). The fix in
-      # that case is to adjust the code (`cargo fmt`, or allow the lint with a
-      # stated reason), never to pin the toolchain to silence it. A local
-      # toolchain at the same stable version reproduces it before pushing.
-      # (The toolchain is the stable one of the runner machine, with clippy and rustfmt: the action
-      # dtolnay/rust-toolchain runs `shell: bash`, which is the WSL launcher there.)
+      # Deliberately the floating `stable` of the image, not a pinned version (same choice as the author's other
+      # desktop apps). The consequence is known and accepted: a new stable release can ship new default clippy lints or
+      # change what rustfmt considers formatted, and clippy (-D warnings) or the fmt check then turns this CI red
+      # WITHOUT any code change (tasks-desktop saw exactly that with Rust 1.99, c43e4ab). The fix in that case is to
+      # adjust the code (`cargo fmt`, or allow the lint with a stated reason), never to pin the toolchain to silence it.
 
       - name: stage a placeholder engine sidecar
         run: |
@@ -81,23 +188,8 @@ jobs:
           touch "src-tauri/binaries/docmap-x86_64-pc-windows-msvc.exe"
           touch src-tauri/resources/grammars/placeholder.dll
 
-      # Formatting is a gate like clippy, on every platform and ahead of it (the
-      # cheaper failure first). Needs no placeholders: it only parses sources.
-      # Line endings: src-tauri/rustfmt.toml pins `newline_style = "Unix"`, which
-      # turns a CRLF source file into a failure ("Incorrect newline style"), not
-      # into something rustfmt tolerates. What keeps this step green on the
-      # Windows runner is the checkout: .gitattributes' `eol=lf` gives every
-      # runner LF files. A developer on Windows whose editor writes CRLF sees
-      # the error locally although git would normalise the file on commit: use
-      # an LF editor setting, or `git config core.autocrlf input`.
-      - name: cargo fmt --check
-        working-directory: src-tauri
-        run: cargo fmt --check
-
-      # Needs the staged placeholders above (build.rs runs under clippy too).
-      # The lints of `cfg(target_os = ...)` code are only visible on that
-      # target: this Windows run never sees the Unix branches, the job
-      # `linux` below lints them.
+      # Needs the staged placeholders above (build.rs runs under clippy too). The lints of `cfg(target_os = ...)` code
+      # are only visible on that target: this Windows run never sees the Unix branches, the job `linux` lints them.
       - name: cargo clippy
         working-directory: src-tauri
         run: cargo clippy --locked --all-targets -- -D warnings
@@ -126,42 +218,14 @@ jobs:
           DOCMAP_TEST_ENGINE_REQUIRED: "1"
         run: cargo test
 
-      # Only on the self-hosted runner, which has both tools; a hosted runner of a pull request has neither.
-      - name: cargo deny and cargo audit
-        if: github.event_name == 'push'
-        working-directory: src-tauri
-        run: |
-          cargo deny check
-          cargo audit
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-
-      # `node --test` only ever loads what a test imports, and nothing
-      # imports `src/main.js` — it needs `window.__TAURI__`, so it cannot be
-      # unit-tested as it stands. That left the ~700 lines that *are* the
-      # user interface with no syntax gate whatsoever, and a shipped,
-      # unterminated string literal in `renderEngine` proved it: the module
-      # failed to parse, so every control in the sidebar did nothing, and the
-      # Rust and lib tests stayed green through all of it.
-      - name: node --check (the frontend actually parses)
-        run: |
-          for f in src/*.js src/lib/*.js; do
-            node --check "$f"
-          done
-
-      - name: node --test
-        run: node --test src/lib/*.test.js
-
   # The cfg(unix) branches of the Rust code (paths::hand_to_system through appkit_core::launch, views.rs, the editor
   # start, the proc tests with sh) are compiled by no Windows run. This job compiles and lints them on Linux: clippy
   # only, no tests and no bundle, with Tauri's system packages and the same kind of placeholder sidecar as above.
-  # Always on ubuntu-latest, a throwaway VM, also for a push: the self-hosted runner is Windows. macOS is left to the
-  # release build.
+  # macOS is left to the release build.
   linux:
-    name: clippy (ubuntu-latest)
-    runs-on: ubuntu-latest
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).linux != 'reuse' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
@@ -175,6 +239,10 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev \
             libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev libssl-dev pkg-config build-essential
 
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
       - name: stage a placeholder engine sidecar
         run: |
           mkdir -p src-tauri/binaries src-tauri/resources/grammars
@@ -186,84 +254,37 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy --locked --all-targets -- -D warnings
 
-  # The design tokens come from appkit-ui as a checked-in copy (no package
-  # manager in this frontend). The copy and its generated fallback must be
-  # the kit's file at the tag in tools/appkit-ui.pin, and that tag must still
-  # name the pinned commit; no colour may be written outside the tokens.
-  # The release-kit actions of rolling.yml and release.yml are the commit of
-  # tools/release-kit.pin, and that tag still names it.
-  # One platform is enough: these read files, nothing here is built.
-  tokens:
-    name: tokens (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
+  # axe on the window, light and dark, with a hover, a focus and the dialogs open, in the Chrome of the image.
+  page:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).page != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
-
-      # appkit is public: read anonymously, no token.
-      - name: the token copy matches the pinned appkit tag
-        run: python tools/check-appkit-tokens.py
-
-      # axe on the window, light and dark, with a hover, a focus and the dialogs open: Chrome and pnpm of the runner.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
       - name: axe on the window
-        if: github.event_name == 'push'
         run: |
           pnpm --dir tools/page-check install --frozen-lockfile
           node tools/page-check.mjs tools/page-check/node_modules
 
-      - name: the release-kit actions are the pinned commit
-        run: python tools/check-release-kit-pin.py
-
-      # appkit-core comes by a git tag; Cargo.lock holds the commit the tag named then. A moved tag fails here.
-      - name: the appkit tag of Cargo.lock still names its commit
-        run: python tools/check-appkit-pin.py
-
-      - name: no colour outside the tokens
-        run: python tools/check-colors.py
-
-      # What the window ships is the folder src/ (tauri.conf.json: frontendDist), parsed and read at every start. 1049 kB
-      # measured (two WOFF2 subsets of about 63 kB each, 923 kB without the fonts) plus about a tenth. When it is used up, find what
-      # grew (the output names the five largest files) before raising it, and write the reason here.
-      - name: the window stays within its size budget
-        run: python tools/check-dist-size.py src --budget 1155
-
-      # Every process the app starts goes through src-tauri/src/proc.rs (appkit_core::child) or
-      # appkit_core::launch; tools/process-starts.allow names the rest, with a reason and a count.
-      - name: no process started by hand
-        run: python tools/check-process-starts.py
-
-      # The Linux and macOS legs of rolling.yml and release.yml keep their guards (publish conditions, required files,
-      # artifact names, no piped archive listing): a workflow cannot be run here, so it is read as text.
-      - name: the build workflows keep their guards
-        run: python tools/check-rolling-workflow.py
-
-      - name: unit tests of the tools
-        run: python -m unittest discover -s tools -p "test_*.py"
-
-  # The engine contract of engine.lock: docmap.nvim's source at the pinned commit writes that
-  # schema and answers those routes, contract/docmap.schema.json is its `.docmap.json` schema byte for
-  # byte, and the binary of the rolling release `standalone-latest` -- the one release.yml and
-  # rolling.yml bundle -- still answers that schema and those routes. A rolling release has no number
-  # to pin, so this job is what holds it: red here without a change in this repository means the
-  # engine moved, and the answer is to move engine.lock (its header says how), not to retry.
-  # The Windows engine, now: the only platform this repository builds on.
+  # The engine contract of engine.lock: docmap.nvim's source at the pinned commit writes that schema and answers those
+  # routes, contract/docmap.schema.json is its `.docmap.json` schema byte for byte, and the binary of the rolling release
+  # `standalone-latest` -- the one release.yml and rolling.yml bundle -- still answers that schema and those routes. A
+  # rolling release has no number to pin, so this job is what holds it: red here without a change in this repository
+  # means the engine moved, and the answer is to move engine.lock (its header says how), not to retry. It runs for
+  # every new tree (no paths in the plan file): the rolling engine moves without a change here. The Windows engine,
+  # now: the only platform this repository builds on.
   engine:
-    name: engine (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).engine != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
@@ -288,18 +309,12 @@ jobs:
   # repositories are cloned), compare the engine in the VM with the rolling sidecar byte for byte (the sources bundled
   # at the commit the binary was built from: red here without a change in this repository means the engine does
   # something the page's host does not, see web/test/sidecar-compare.test.mjs), build the file and open the built file
-  # itself in the Chrome of the machine, counting the requests it makes (none).
-  # Its steps run on a push only, as the axe step of `tokens`: they need pnpm and a Chrome, which the self-hosted
-  # runner has; on the hosted leg of a pull request the job checks out and is done.
+  # itself in the Chrome of the image, counting the requests it makes (none). It runs for every new tree (no paths in
+  # the plan file): the rolling sidecar it compares with moves without a change here.
   web:
-    name: web (${{ matrix.leg }})
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"leg":"self-hosted","runs-on":["self-hosted","windows"],"shell":"C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}"}]' || '[{"leg":"windows-latest","runs-on":"windows-latest","shell":"bash --noprofile --norc -e -o pipefail {0}"}]') }}
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).web != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 20
     env:
       DOCMAP_ENGINE_DIR: ${{ github.workspace }}/engine-src/docmap.nvim
@@ -310,7 +325,6 @@ jobs:
           persist-credentials: false
 
       - name: fetch the engine sources (docmap.nvim and lib.nvim, with the pinned commits)
-        if: github.event_name == 'push'
         run: |
           rm -rf engine-src
           mkdir engine-src
@@ -320,7 +334,6 @@ jobs:
           git -C engine-src/lib.nvim cat-file -e "$(sed -n 's/^lib_commit *= *//p' engine.lock)^{commit}"
 
       - name: download the rolling engine (the sidecar the page is compared with)
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -331,49 +344,49 @@ jobs:
             --dir engine-web
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: github.event_name == 'push'
         with:
           node-version: "22"
 
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+
       - name: install
-        if: github.event_name == 'push'
         working-directory: web
         run: pnpm install --frozen-lockfile
 
       - name: node --test (the engine in the VM, the commands of the window, against the sidecar)
-        if: github.event_name == 'push'
         working-directory: web
         run: DOCMAP_WEB_SIDECAR="$(cygpath -w "$PWD/../engine-web/docmap-x86_64-pc-windows-msvc.exe")" pnpm test
 
       - name: build the page
-        if: github.event_name == 'push'
+        id: build
         working-directory: web
         run: pnpm build
 
-      # The page with its engine as one file has a number (measured 1849 kB on 2026-11-24 with the WOFF2 fonts, about a tenth of room): it is
-      # read at every open. Over it: find what grew (the output names the largest parts) before raising it.
+      # The page with its engine as one file has a number (measured 1849 kB on 2026-11-24 with the WOFF2 fonts, about a
+      # tenth of room): it is read at every open. Over it: find what grew (the output names the largest parts) before
+      # raising it.
       - name: the built page stays within its budget
-        if: github.event_name == 'push'
         working-directory: web
         run: python ../tools/check-dist-size.py dist/docmap.html --budget 2040
 
       - name: open the built file from disk in Chrome
-        if: github.event_name == 'push'
+        id: e2e
         working-directory: web
         run: pnpm e2e
 
       # The rules of the window that a text test can only read (reduced motion, field size, targets, errors, the question
-      # before typed input is thrown away) and its Trusted Types CSP, run in the Chrome of the runner. Exit 77 is the
+      # before typed input is thrown away) and its Trusted Types CSP, run in the Chrome of the image. Exit 77 is the
       # scripts' "a prerequisite is missing": here that is red, never a green skip.
       - name: the window in Chrome (web-platform rules)
-        if: github.event_name == 'push'
+        id: rules
         working-directory: web
         env:
           E2E_BROWSER_CHANNEL: chrome
         run: node ../scripts/e2e/web-rules.mjs || { echo "web-rules.mjs failed or skipped"; exit 1; }
 
       - name: the window in Chrome (Trusted Types CSP)
-        if: github.event_name == 'push'
+        id: tt
         working-directory: web
         env:
           E2E_BROWSER_CHANNEL: chrome
@@ -383,7 +396,6 @@ jobs:
       # judged against the target in .mwgrc. The scanner is an exact devDependency of web, so the supply-chain policy
       # of web/pnpm-workspace.yaml applies to it; no telemetry.
       - name: legacy-scan (informative)
-        if: github.event_name == 'push'
         continue-on-error: true
         working-directory: web
         env:
@@ -393,7 +405,7 @@ jobs:
           pnpm exec modern-web-guidance legacy-scan src --json
 
       - name: traces of failed browser tests
-        if: failure() && github.event_name == 'push'
+        if: ${{ !cancelled() && (steps.e2e.outcome == 'failure' || steps.rules.outcome == 'failure' || steps.tt.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-playwright-traces

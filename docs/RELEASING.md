@@ -22,13 +22,15 @@ that ought to work.
 ## What a release is here
 
 A pushed tag matching `v*`, and nothing else. `.github/workflows/release.yml`
-does the rest: it builds the Windows installers and attaches them to a
+does the rest: it builds the installers (Windows, Linux, macOS) and attaches them to a
 GitHub Release **as a draft**.
 
-Pushes, tags and the rolling build run on the self-hosted Windows runner of the author, by choice; a pull
-request runs `ci.yml` on `windows-latest` and never on the self-hosted runner. Without a running runner a push
-or a tag stays "queued" and nothing turns red; start the runner first. Only Windows is built: there is no Linux
-or macOS installer in a release.
+Pushes, tags, the Windows build and the publishing run on the self-hosted Windows runner of the author, by choice; a
+pull request runs `ci.yml` on `windows-latest` and never on the self-hosted runner. Without a running runner a push
+or a tag stays "queued" and nothing turns red; start the runner first. Linux (`ubuntu-22.04`) and macOS
+(`macos-latest`, Apple silicon) build in the job `build-unix` on GitHub-hosted VMs, which cost nothing for a public
+repository. The macOS leg is experimental (`continue-on-error`): a red macOS build never holds back the release, its
+file is then missing and an earlier one is taken off the draft.
 
 The draft is the point, and it is deliberate — the workflow says so where it
 sets it:
@@ -140,16 +142,34 @@ installers on it, and adds the install script, stamped for this tag, and `SHA256
 |---|---|---|
 | Windows | `_x64-setup.exe` | yes |
 
-One file, which is the number to expect (no MSI: `bundle.targets` is NSIS only, installed per user). Listed from the real run rather than from the workflow, because Tauri
-decides which bundles it makes (`bundle.targets`). `publish` expects exactly one (`expect: 1`): a build that
-made fewer leaves the number short and nothing is published. On top come `install.ps1` and `SHA256SUMS`. (The
-first releases also carried Linux packages (`.deb`, `.rpm`, `.AppImage`) and macOS images (`.dmg`,
-`.app.tar.gz`), nine files in all; they were built on hosted runners and are gone with them.)
+The workflow names the bundle it wants (`--bundles nsis|appimage|app`), so Tauri makes exactly that one file per
+system (no MSI, installed per user on Windows; no `.deb`/`.rpm` on Linux: the AppImage is the one file `install.sh`
+of the release-kit can install, and it carries the engine and the grammars; no `.dmg` on macOS: building one needs
+`hdiutil` on the VM and the app is unsigned anyway, so the app is packed as `.app.tar.gz`).
+`publish` expects two files (`expect: 2`, three when the macOS leg made its file); the step "Which files are there"
+requires the Windows and the Linux file by name and counts the macOS one. A build that made fewer leaves the number
+short and nothing is published. On top come `install.ps1`, `install.sh` and `SHA256SUMS`.
+
+| System | File | Required |
+|---|---|---|
+| Windows x86-64 | `docmap-desktop_<version>_x64-setup.exe` | yes |
+| Linux x86-64 | `docmap-desktop_<version>_amd64.AppImage` | yes |
+| macOS, Apple silicon | `docmap-desktop_<version>_aarch64.app.tar.gz` | no (experimental) |
+
+Both Unix legs open the bundle they made and look for the engine and the grammars in it (the AppImage unpacks itself
+with `--appimage-extract`; the macOS archive is listed into a file). **`install.sh` knows two kinds, `hub` and
+`appimage`:** it installs the AppImage on Linux x86-64 and stops on every other system. The macOS archive is therefore
+a plain download (listed in `SHA256SUMS`); a kind for it in the release-kit is the task
+`appkit/release-kit-install-sh-kind-for-a-macos-app-bundle`.
 
 The engine sidecar is downloaded from `docmap.nvim`'s own `standalone-latest` rolling release and staged where
-`tauri.windows.conf.json` expects it (the local action `.github/actions/engine-sidecar`, which `release.yml`
-and `rolling.yml` share; it still accepts the Linux triple, but nothing calls it with that). `docmap.nvim` does
-not publish a macOS build of the engine, and no macOS build of this app is made now.
+`tauri.windows.conf.json`, `tauri.linux.conf.json` or `tauri.macos.conf.json` expects it (the local action
+`.github/actions/engine-sidecar`, which `release.yml` and `rolling.yml` share, called with the triple of each leg:
+`x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`). The same `gh release download` takes
+`SHA256SUMS` of that release with the engine and the grammars, and `stage.sh` checks both against it before anything is
+staged (`sha256sum -c`, `shasum -a 256 -c` where there is no `sha256sum`); a missing line, a wrong sum or a release
+without `SHA256SUMS` stops the build with `::error::`, and the log shows the checked lines
+(`tools/test_engine_sidecar.py`).
 
 **Which engine the check actually exercises.** Since 2026-08-20 the bundled
 one wins over anything on `PATH`, so opening the installed app verifies the
@@ -176,8 +196,9 @@ tag again after deleting the draft, if there is one). If nothing happens at all,
 ## The scripts, and the rolling build
 
 Both channels carry `install.ps1`, stamped for the channel (the release-kit of appkit, v0.23.1 and later, which
-also runs on a Windows runner; [its README](https://github.com/WKDSteve/appkit/tree/main/release-kit)). There
-is no `install.sh` any more. Why a script and not only the
+also runs on a Windows runner; [its README](https://github.com/WKDSteve/appkit/tree/main/release-kit)).
+`install.sh` installs the AppImage on Linux x86-64 (`~/.local/bin/docmap-desktop`, `chmod +x`, no root) and checks it
+against `SHA256SUMS` first; to remove it, delete that file. Why a script and not only the
 installer: a file the browser downloads is marked as coming from the internet and SmartScreen stops an unsigned
 setup with that mark (on a managed workstation it may not be run at all); a file the script downloads has no
 mark, and the script checks it against `SHA256SUMS` of the same release and runs nothing that does not match.
@@ -189,9 +210,14 @@ the NSIS setup silently (`/S`, for the current user).
 token of the run.
 
 The rolling build ([`rolling.yml`](../.github/workflows/rolling.yml)) is the pre-release `latest`: after every
-green `CI` run on `main` it builds the NSIS setup of exactly that commit (with the engine bundled), under the
-fixed name `docmap-desktop-windows-x86_64-setup.exe`, and replaces the files of `latest` with the script and
-`SHA256SUMS`. It is for trying the newest state, not a release. Only the tip of `main` is built.
+green `CI` run on `main` it builds the installers of exactly that commit (with the engine bundled): the NSIS setup
+`docmap-desktop-windows-x86_64-setup.exe`, the AppImage `docmap-desktop-linux-x86_64.AppImage` and the macOS app
+`docmap-desktop-macos-aarch64.app.tar.gz` (experimental), and replaces the files of `latest` with the scripts and
+`SHA256SUMS`. The artifacts of the legs are named by the commit, so a re-run never publishes the file of an older
+one. It is for trying the newest state, not a release. Only the tip of `main` is built.
+`tools/check-rolling-workflow.py` (a CI step) holds the guards of both workflows: publish waits for the legs and runs
+on `!cancelled()` unless a required leg failed, the Windows and the Linux file are required by `test -f`, the Linux
+leg is not experimental, no archive listing is piped into `grep -q`.
 
 **Tauri smoke.** Before the installer goes up, the rolling build opens the real window of exactly that build
 (`scripts/e2e/tauri_smoke.mjs`: title, rendered page, size, a screenshot as the artifact `tauri-smoke-windows`). On

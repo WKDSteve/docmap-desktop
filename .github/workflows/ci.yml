@@ -8,17 +8,15 @@
 # waiting for a release.
 #
 # cargo build/test still goes through build.rs's own resource checks
-# (tauri.{windows,linux}.conf.json's externalBin/resources -- see main.rs's
+# (tauri.{windows,linux,macos}.conf.json's externalBin/resources -- see main.rs's
 # engine_sidecar()/resolve_grammars()), so Linux and Windows each stage a
 # placeholder sidecar binary and a placeholder grammars file first: empty
 # files, not a real engine. That is enough for the build script's
 # existence checks and for the one test that exercises sidecar
 # *resolution* (does the configured path resolve to a real file at all) --
 # a different question from "does the engine actually work", which belongs
-# to docmap.nvim's own CI, not this one. macOS needs neither
-# placeholder: tauri.conf.json's base config has no externalBin/resources
-# at all, only the Windows/Linux platform overrides do (see release.yml's
-# own engine_triple: "" for macOS, same reasoning).
+# to docmap.nvim's own CI, not this one. macOS is not built here (the rolling
+# build and the release build it, with the real engine).
 
 # One pipeline, two kinds of runner. Windows is the only platform built and tested here; the Windows-only
 # placeholders below are what build.rs needs. Linux is only linted, by the job `linux` on ubuntu-latest.
@@ -241,6 +239,11 @@ jobs:
       # appkit_core::launch; tools/process-starts.allow names the rest, with a reason and a count.
       - name: no process started by hand
         run: python tools/check-process-starts.py
+
+      # The Linux and macOS legs of rolling.yml and release.yml keep their guards (publish conditions, required files,
+      # artifact names, no piped archive listing): a workflow cannot be run here, so it is read as text.
+      - name: the build workflows keep their guards
+        run: python tools/check-rolling-workflow.py
 
       - name: unit tests of the tools
         run: python -m unittest discover -s tools -p "test_*.py"

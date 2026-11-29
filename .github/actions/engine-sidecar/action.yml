@@ -1,10 +1,12 @@
 # Stage the engine the installers bundle: the sidecar binary and the grammars of docmap.nvim's own
-# rolling release `standalone-latest`, where tauri.windows.conf.json / tauri.linux.conf.json expect them
-# (`externalBin` and `resources`). Used by release.yml and rolling.yml, so the two cannot drift apart.
+# rolling release `standalone-latest`, where tauri.windows.conf.json / tauri.linux.conf.json / tauri.macos.conf.json
+# expect them (`externalBin` and `resources`). Used by release.yml and rolling.yml on every platform they build
+# (Windows, Linux, macOS arm64), so the two cannot drift apart.
 #
-# Skipped by the caller on macOS on purpose, not by oversight: docmap.nvim does not publish a macOS
-# build of the engine (see that repository's docs/ROADMAP/V1_EXTENSION/PORTABILITY.md). A macOS build of this
-# app still succeeds without it: engine_sidecar() in engine.rs resolves to None when the file is not there.
+# The engine is checked before it is staged: the same `gh release download` takes `SHA256SUMS` of the release with the
+# engine and the grammars (one call, so all three files come from one state of `standalone-latest`, which is deleted
+# and made again by each run of docmap.nvim), and both files must match their line there. A missing line, a wrong
+# sum or a release without `SHA256SUMS` stops the build with `::error::`; the log shows the lines that were checked.
 #
 # `gh` rather than a raw curl: it is on every GitHub-hosted runner, and `release download` handles the asset
 # matching and the auth through GH_TOKEN. The engine binary keeps its published name,
@@ -12,11 +14,11 @@
 # (Tauri appends the target triple itself), so no rename is needed between the download and where it must sit.
 
 name: engine sidecar
-description: Download the engine of docmap.nvim and stage it for the Tauri bundle.
+description: Download the engine of docmap.nvim, check it against SHA256SUMS and stage it for the Tauri bundle.
 
 inputs:
   triple:
-    description: The Rust target triple of the platform (x86_64-unknown-linux-gnu or x86_64-pc-windows-msvc).
+    description: The Rust target triple of the platform (x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc or aarch64-apple-darwin).
     required: true
   token:
     description: A token that may read releases (github.token).
@@ -25,26 +27,21 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: download the engine sidecar
-      # Git Bash by its full path (8.3 form): `bash` of the self-hosted runner is the WSL launcher.
+    - name: download and check the engine sidecar
+      # Git Bash by its full path (8.3 form): `bash` of the self-hosted runner is the WSL launcher. The step
+      # also runs on the hosted Linux and macOS runners, where that path does not exist: there it is the next step.
       shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
+      if: ${{ runner.os == 'Windows' }}
       env:
         GH_TOKEN: ${{ inputs.token }}
         TRIPLE: ${{ inputs.triple }}
-      run: |
-        set -euo pipefail
-        case "$TRIPLE" in
-          x86_64-unknown-linux-gnu | x86_64-pc-windows-msvc) ;;
-          *) echo "::error::there is no engine for $TRIPLE"; exit 1 ;;
-        esac
-        # /tmp, not $RUNNER_TEMP: GNU tar of Git Bash takes "D:\..." for a remote host.
-        dl=/tmp/engine-dl
-        mkdir -p src-tauri/binaries src-tauri/resources/grammars "$dl"
-        gh release download standalone-latest \
-          --repo WKDSteve/docmap.nvim \
-          --pattern "docmap-${TRIPLE}*" \
-          --pattern "grammars-${TRIPLE}.tar.gz" \
-          --dir "$dl" --clobber
-        mv "$dl"/docmap-"${TRIPLE}"* src-tauri/binaries/
-        chmod +x src-tauri/binaries/docmap-"${TRIPLE}"* || true
-        tar xzf "$dl/grammars-${TRIPLE}.tar.gz" -C src-tauri/resources/grammars
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/stage.sh"
+    - name: download and check the engine sidecar
+      shell: bash --noprofile --norc -e -o pipefail {0}
+      if: ${{ runner.os != 'Windows' }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TRIPLE: ${{ inputs.triple }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/stage.sh"

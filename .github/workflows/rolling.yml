@@ -1,21 +1,29 @@
 # The rolling build: after every green CI run on main, the installers of exactly that commit are built for
-# Windows and put on the pre-release `latest`, whose files are replaced each time. It is for
+# Windows, Linux and macOS and put on the pre-release `latest`, whose files are replaced each time. It is for
 # trying the newest state with a click, not a release: no version tag, not signed. A release stays a
 # deliberate act (release.yml, a pushed tag, a draft a person opens).
 #
 #   docmap-desktop-windows-x86_64-setup.exe   the NSIS setup of Windows (the engine is bundled)
-#   install.ps1                               installs exactly this build for the current user (release-kit
-#                                             of appkit, stamped for the channel `latest`)
-#   SHA256SUMS                                the checksums of both
+#   docmap-desktop-linux-x86_64.AppImage      the AppImage of Linux x86-64 (the engine is bundled)
+#   docmap-desktop-macos-aarch64.app.tar.gz   the app of macOS on Apple silicon (the engine is bundled; experimental)
+#   install.ps1, install.sh                   install exactly this build for the current user (release-kit
+#                                             of appkit, stamped for the channel `latest`). install.sh knows the
+#                                             AppImage only: the macOS archive is a download (docs/RELEASING.md)
+#   SHA256SUMS                                the checksums of all of them
 #
-# Runs on the self-hosted Windows runner of the author (only after a CI run of a push, never for a pull
-# request), so only Windows is built: the AppImage and install.sh of the earlier hosted workflow are gone. The release-kit actions run
-# there by Git Bash (appkit v0.23.1 and later).
+# Windows builds on the self-hosted Windows runner of the maintainer (`runs-on: [self-hosted, windows]`);
+# Linux (ubuntu-22.04, for an older glibc) and macOS (macos-latest, arm64) build on GitHub-hosted throw-away VMs,
+# which cost nothing for a public repository. The macOS leg is experimental (`continue-on-error`): its archive goes up
+# when it is there, but a red macOS build never holds back the others; it becomes a required leg after some green
+# runs. Every leg stages the engine of docmap.nvim (the action engine-sidecar, checked against SHA256SUMS of the engine
+# release) and the Linux and macOS legs open the bundle they made and look for the engine and the grammars in it. It
+# follows only CI runs that came from a push to main (`prepare` checks the event again). The release-kit actions run
+# on the Windows runner by Git Bash (appkit v0.23.1 and later).
 #
 # Deciding (the newest green commit of main is built) and publishing (SHA256SUMS first, the words of the page last) are
 # the actions prepare and publish of appkit's release-kit, pinned by the commit of tools/release-kit.pin
 # (tools/check-release-kit-pin.py checks that they agree). The build is ours: its files go to publish as
-# artifacts. There is no macOS here: docmap.nvim publishes no macOS engine.
+# artifacts. tools/check-rolling-workflow.py guards the Linux and macOS legs.
 #
 # Actions are pinned by commit; a job gets only the rights it needs.
 
@@ -61,6 +69,7 @@ jobs:
     outputs:
       current: ${{ steps.prepare.outputs.current }}
       sha: ${{ steps.prepare.outputs.sha }}
+      short: ${{ steps.prepare.outputs.short }}
     steps:
       - id: prepare
         uses: WKDSteve/appkit/release-kit/prepare@fc86af61062b37e85f48d43afa2ea3959509d107 # v0.86.0
@@ -70,35 +79,76 @@ jobs:
           token: ${{ github.token }}
 
   build:
+    name: build (${{ matrix.name }})
     needs: prepare
     if: ${{ needs.prepare.outputs.current == 'true' }}
-    runs-on: [self-hosted, windows]
+    runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 40
-    env:
-      SUFFIX: -setup.exe
-      ASSET: docmap-desktop-windows-x86_64-setup.exe
+    # A red experimental leg leaves the job green, so publish still runs; its archive is then simply missing.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            runs-on: [self-hosted, windows]
+            shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
+            triple: x86_64-pc-windows-msvc
+            bundle: nsis
+            asset: docmap-desktop-windows-x86_64-setup.exe
+            experimental: false
+          - name: linux
+            runs-on: ubuntu-22.04
+            shell: bash --noprofile --norc -e -o pipefail {0}
+            triple: x86_64-unknown-linux-gnu
+            bundle: appimage
+            asset: docmap-desktop-linux-x86_64.AppImage
+            experimental: false
+          - name: macos
+            runs-on: macos-latest
+            shell: bash --noprofile --norc -e -o pipefail {0}
+            triple: aarch64-apple-darwin
+            bundle: app
+            asset: docmap-desktop-macos-aarch64.app.tar.gz
+            experimental: true
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
 
+      - name: Tauri's system packages
+        if: ${{ matrix.name == 'linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev libssl-dev pkg-config build-essential \
+            patchelf file
+
       - uses: ./.github/actions/engine-sidecar
         with:
-          triple: x86_64-pc-windows-msvc
+          triple: ${{ matrix.triple }}
           token: ${{ github.token }}
 
       # The Tauri CLI directly, not tauri-apps/tauri-action: on the self-hosted runner the action's CLI does
       # not find `cargo` ("cargo metadata ... os error 2"), while the same CLI started from the job's own
       # shell does. The action only built here anyway (no tagName, nothing uploaded).
       - name: Build the installer
-        run: npx --yes @tauri-apps/cli@2.12.4 build --bundles nsis
+        env:
+          # The AppImage tools run without FUSE on a hosted VM.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx --yes @tauri-apps/cli@2.12.4 build --bundles ${{ matrix.bundle }}
 
       # Tier 3: the real window of exactly this build, through an msedgedriver of the installed WebView2 (on the
       # runner's PATH, installed once: docs/RELEASING.md "Tauri smoke"; it opens no window but the app's). A missing
       # tool is a reported skip (exit 77), shown as a warning; a failed check stops the rolling build. Only here, on the
       # push of main and the self-hosted runner: a hosted runner would need a release build of its own.
       - name: Smoke the window (msedgedriver)
+        if: ${{ matrix.name == 'windows' }}
         env:
           DOCMAP_E2E_OUT: ${{ runner.temp }}/e2e
         run: |
@@ -113,29 +163,72 @@ jobs:
           exit "$code"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: ${{ !cancelled() && matrix.name == 'windows' }}
         with:
           name: tauri-smoke-windows
           path: ${{ runner.temp }}/e2e/*.png
           if-no-files-found: ignore
           retention-days: 14
 
-      # The one installer of this platform, under the fixed name of the rolling build.
+      # The one installer of this platform, under the fixed name of the rolling build. The Windows and Linux
+      # installers are the one file Tauri made; the macOS app is a folder, packed here with the app at the top.
       - name: Name the installer
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+          ASSET: ${{ matrix.asset }}
         run: |
+          rm -rf dist stage.list
           mkdir -p dist
-          found="$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name "*$SUFFIX")"
+          case "$BUNDLE" in
+            nsis) dir=src-tauri/target/release/bundle/nsis; suffix=-setup.exe ;;
+            appimage) dir=src-tauri/target/release/bundle/appimage; suffix=.AppImage ;;
+            app) dir=src-tauri/target/release/bundle/macos; suffix=.app ;;
+            *) echo "::error::unknown bundle $BUNDLE"; exit 1 ;;
+          esac
+          found="$(find "$dir" -maxdepth 1 -name "*$suffix")"
           if [ "$(printf '%s\n' "$found" | grep -c .)" -ne 1 ]; then
-            echo "::error::expected one file ending in $SUFFIX, the build made: $(ls src-tauri/target/release/bundle/nsis)"
+            echo "::error::expected one file ending in $suffix in $dir, the build made: $(ls "$dir")"
             exit 1
           fi
-          cp "$found" "dist/$ASSET"
+          if [ "$BUNDLE" = app ]; then
+            COPYFILE_DISABLE=1 tar -czf "dist/$ASSET" -C "$dir" "$(basename "$found")"
+          else
+            cp "$found" "dist/$ASSET"
+          fi
           ls -l dist
+
+      # The engine and its grammars are inside what is shipped: the bundle is opened and looked into. An AppImage
+      # unpacks itself (`--appimage-extract` needs no FUSE); the macOS archive is listed into a file first, not piped:
+      # `grep -q` stops at the first match, GNU tar then dies writing the next entry (SIGPIPE) and pipefail turns
+      # that into a failure.
+      - name: The engine is in the bundle
+        if: ${{ matrix.name != 'windows' }}
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          set -eu
+          rm -rf check
+          mkdir check
+          case "$ASSET" in
+            *.AppImage)
+              chmod +x "dist/$ASSET"
+              (cd check && "../dist/$ASSET" --appimage-extract > /dev/null)
+              test -n "$(find check/squashfs-root -name 'docmap' -type f)"
+              test -n "$(find check/squashfs-root -path '*grammars/*' -type f)"
+              ;;
+            *.tar.gz)
+              tar -tzf "dist/$ASSET" > check/list.txt
+              grep -q 'Contents/MacOS/docmap$' check/list.txt
+              grep -q 'grammars/.' check/list.txt
+              ;;
+          esac
+          echo "the bundle holds the engine and the grammars"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rolling-windows
-          path: dist/docmap-desktop-windows-x86_64-setup.exe
+          # Named by the commit: a re-run whose prepare picks a newer commit never takes up a file of the older one.
+          name: rolling-${{ matrix.name }}-${{ needs.prepare.outputs.short }}
+          path: dist/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 1
 
@@ -143,6 +236,10 @@ jobs:
   # last, so only then does it name this commit.
   publish:
     needs: [prepare, build]
+    # Also when the experimental leg was cancelled (a timeout, a lost hosted runner), which can make the
+    # result of build `cancelled`; a failed required leg makes it `failure` and stops here. The step
+    # "Which files are there" requires the Windows and the Linux file either way.
+    if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result != 'failure' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
     permissions:
@@ -156,18 +253,38 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: rolling-*
+          pattern: rolling-*-${{ needs.prepare.outputs.short }}
           path: dist
           merge-multiple: true
+      # Windows and Linux are required; the archive of the experimental macOS leg goes up when it is there.
+      # A missing macOS file also takes an earlier one off the release (publish removes what is not built).
+      - name: Which files are there
+        id: files
+        run: |
+          set -eu
+          ls -la dist
+          test -f dist/docmap-desktop-windows-x86_64-setup.exe
+          test -f dist/docmap-desktop-linux-x86_64.AppImage
+          count=2
+          if [ -f dist/docmap-desktop-macos-aarch64.app.tar.gz ]; then
+            count=3
+          else
+            echo "::warning::no macOS archive in this run (experimental leg)"
+          fi
+          echo "count=$count" >> "$GITHUB_OUTPUT"
       - uses: WKDSteve/appkit/release-kit/publish@fc86af61062b37e85f48d43afa2ea3959509d107 # v0.86.0
         with:
           token: ${{ github.token }}
           tag: latest
           sha: ${{ needs.prepare.outputs.sha }}
           files: dist
-          expect: 1
+          expect: ${{ steps.files.outputs.count }}
           app: docmap-desktop
           windows-kind: nsis
           windows-release-asset: docmap-desktop_{version}_x64-setup.exe
           windows-rolling-asset: docmap-desktop-windows-x86_64-setup.exe
+          unix-kind: appimage
+          unix-program: docmap-desktop
+          unix-release-asset: docmap-desktop_{version}_amd64.AppImage
+          unix-rolling-asset: docmap-desktop-linux-x86_64.AppImage
           notes-file: .github/rolling-notes.md

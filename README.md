@@ -44,10 +44,10 @@ for that project.
 
 ## Get the app
 
-Releases carry **a Windows installer only** (`-setup.exe`, installed per user, no Rust toolchain required); there is no
-macOS or Linux package. Built by [`.github/workflows/release.yml`](.github/workflows/release.yml) from a
-pushed `vX.Y.Z` tag on the self-hosted Windows runner of the author, by choice (pull requests are checked on
-GitHub-hosted runners); see [Build](#build) below to build one yourself
+Releases carry an installer for **Windows** (`-setup.exe`, installed per user), **Linux x86-64** (an `.AppImage`) and
+**macOS on Apple silicon** (an `.app.tar.gz`, experimental, unsigned); no Rust toolchain is required, the engine is
+inside. Built by [`.github/workflows/release.yml`](.github/workflows/release.yml) from a
+pushed `vX.Y.Z` tag (Windows on the self-hosted runner of the author, Linux and macOS on GitHub-hosted runners); see [Build](#build) below to build one yourself
 instead. [Download the latest release](https://github.com/WKDSteve/docmap-desktop/releases/latest).
 
 **Or install it with a script** — for the current user, no administrator rights, and
@@ -61,6 +61,20 @@ irm https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.
 
 # a release: the same with the tag in place of latest, e.g. .../releases/download/v0.6.0/install.ps1
 ```
+
+On **Linux x86-64**, in a terminal (not as root; the AppImage needs FUSE 2, `libfuse2`, or run it with
+`--appimage-extract-and-run`):
+
+```sh
+# the newest state of main (the pre-release "latest"); for a release put the tag in place of latest
+curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.sh | sh
+```
+
+It checks the AppImage against `SHA256SUMS` and puts it at `~/.local/bin/docmap-desktop`; removing that file
+uninstalls it. On **macOS (Apple silicon)** download `docmap-desktop-macos-aarch64.app.tar.gz` (rolling) or
+`docmap-desktop_<version>_aarch64.app.tar.gz` from the release, check it against `SHA256SUMS`, unpack it and move
+`docmap-desktop.app` to `/Applications`; it is not signed, so the first start needs a right click, then Open
+(`install.sh` stops on macOS: it knows the AppImage only).
 
 Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
 

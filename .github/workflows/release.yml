@@ -2,13 +2,20 @@
 # installs from and clicks through before publishing it (docs/RELEASING.md). Nothing here publishes.
 #
 # What it makes:
-#   an installer per platform         the Windows `-setup.exe` (the engine is bundled), the Linux
-#                                     `.deb`, `.rpm` and `.AppImage` (the engine is bundled), the macOS `.dmg`
-#                                     and `.app.tar.gz` for both architectures (no bundled engine)
+#   Windows                           the `-setup.exe` (NSIS, per user; the engine is bundled)
+#   Linux x86-64                      the `.AppImage` (the engine is bundled)
+#   macOS, Apple silicon              the `.app.tar.gz`, the app packed with the app at the top (the engine is
+#                                     bundled; experimental, unsigned)
 #   install.ps1, install.sh           install exactly this release for the current user, without a browser
 #                                     download in the way of SmartScreen (release-kit of appkit, stamped for
-#                                     this tag)
+#                                     this tag). install.sh installs the AppImage; the macOS archive is a
+#                                     download (docs/RELEASING.md)
 #   SHA256SUMS                        the checksums of all of them
+#
+# Windows builds on the self-hosted Windows runner (job `build`); Linux (ubuntu-22.04, an older glibc) and macOS
+# (macos-latest, arm64) build on GitHub-hosted VMs in the job `build-unix`. The macOS leg is experimental
+# (`continue-on-error`): a red macOS build never holds back the release, its file is then simply missing (and an
+# earlier one is taken off the draft). tools/check-rolling-workflow.py guards these conditions.
 #
 # Before anything is built (`check`): the tag, the version of the two manifests and the main branch agree, the
 # CI of main was green for this very commit, and no published release of the tag exists. The draft, its files
@@ -19,9 +26,8 @@
 # `frontendDist` in tauri.conf.json points straight at `../src`: no bundler, no package.json, nothing to
 # `npm install`, so a build only needs the Rust toolchain plus each OS's native webview dependencies.
 #
-# The engine sidecar (HANDOVER.md, #7) is staged by .github/actions/engine-sidecar from docmap.nvim's
-# rolling release `standalone-latest`. Skipped on macOS on purpose, not by oversight: docmap.nvim
-# publishes no macOS build of the engine. A macOS build of this app still succeeds without it.
+# The engine sidecar is staged by .github/actions/engine-sidecar from docmap.nvim's rolling release
+# `standalone-latest` on every platform, checked against its SHA256SUMS.
 #
 # Actions are pinned by commit; a job gets only the rights it needs.
 
@@ -53,12 +59,15 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      version: ${{ steps.agree.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: The tag, the versions and the CI of this commit agree
+        id: agree
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -75,6 +84,7 @@ jobs:
             echo "::error::the tag says $version, src-tauri/tauri.conf.json says $conf and src-tauri/Cargo.toml says $crate (bump both in a commit of their own first)"
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           # A release comes from main, never from a side branch.
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -110,9 +120,9 @@ jobs:
       # not find `cargo` ("cargo metadata ... os error 2"), while the same CLI started from the job's own
       # shell does. The action only built here anyway (no tagName, nothing uploaded).
       - name: Build the installers
-        run: npx --yes @tauri-apps/cli@2.12.4 build
+        run: npx --yes @tauri-apps/cli@2.12.4 build --bundles nsis
 
-      # What Tauri makes is `bundle.targets`: the NSIS setup, installed per user. No MSI: it would install under
+      # What Tauri makes here is `--bundles nsis`: the NSIS setup, installed per user. No MSI: it would install under
       # Program Files, with a second path to look after and no one who needs it.
       - name: Collect the installers
         run: |
@@ -136,11 +146,112 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+
+  # Linux and macOS on hosted runners. Windows is required, so is Linux; the macOS leg is experimental and its
+  # failure leaves this job green (its file is then missing, publish tells).
+  build-unix:
+    name: build-unix (${{ matrix.name }})
+    needs: check
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 40
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            runs-on: ubuntu-22.04
+            triple: x86_64-unknown-linux-gnu
+            bundle: appimage
+            experimental: false
+          - name: macos
+            runs-on: macos-latest
+            triple: aarch64-apple-darwin
+            bundle: app
+            experimental: true
+    defaults:
+      run:
+        shell: bash --noprofile --norc -e -o pipefail {0}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+
+      - name: Tauri's system packages
+        if: ${{ matrix.name == 'linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev libssl-dev pkg-config build-essential \
+            patchelf file
+
+      - uses: ./.github/actions/engine-sidecar
+        with:
+          triple: ${{ matrix.triple }}
+          token: ${{ github.token }}
+
+      - name: Build the installer
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx --yes @tauri-apps/cli@2.12.4 build --bundles ${{ matrix.bundle }}
+
+      # The one file of this platform. The AppImage is named as install.sh is stamped to fetch it
+      # (docmap-desktop_<version>_amd64.AppImage); the macOS app is a folder, packed here with the app at the top.
+      - name: Collect and check the installer
+        id: pack
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          BUNDLE: ${{ matrix.bundle }}
+        run: |
+          set -eu
+          rm -rf dist check
+          mkdir -p dist check
+          case "$BUNDLE" in
+            appimage)
+              found="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage')"
+              if [ "$(printf '%s\n' "$found" | grep -c .)" -ne 1 ]; then
+                echo "::error::expected one AppImage, the build made: $(ls src-tauri/target/release/bundle/appimage)"
+                exit 1
+              fi
+              name="docmap-desktop_${VERSION}_amd64.AppImage"
+              cp "$found" "dist/$name"
+              chmod +x "dist/$name"
+              (cd check && "../dist/$name" --appimage-extract > /dev/null)
+              test -n "$(find check/squashfs-root -name 'docmap' -type f)"
+              test -n "$(find check/squashfs-root -path '*grammars/*' -type f)"
+              ;;
+            app)
+              found="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app')"
+              if [ "$(printf '%s\n' "$found" | grep -c .)" -ne 1 ]; then
+                echo "::error::expected one .app, the build made: $(ls src-tauri/target/release/bundle/macos)"
+                exit 1
+              fi
+              name="docmap-desktop_${VERSION}_aarch64.app.tar.gz"
+              COPYFILE_DISABLE=1 tar -czf "dist/$name" -C src-tauri/target/release/bundle/macos "$(basename "$found")"
+              # Listed into a file, not piped: `grep -q` stops at the first match, GNU tar then dies writing the next
+              # entry (SIGPIPE) and pipefail turns that into a failure.
+              tar -tzf "dist/$name" > check/list.txt
+              grep -q 'Contents/MacOS/docmap$' check/list.txt
+              grep -q 'grammars/.' check/list.txt
+              ;;
+          esac
+          echo "the bundle holds the engine and the grammars"
+          echo "file=dist/$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.name }}
+          path: ${{ steps.pack.outputs.file }}
+          if-no-files-found: error
+          retention-days: 3
+
   # The draft (made here when there is none), the installers, the install scripts stamped for this tag and
-  # the checksums of all of them. One file, which is the number to expect (the NSIS setup of Windows); a
-  # build that made none leaves the number short and nothing is published.
+  # the checksums of all of them.
   publish:
-    needs: [check, build]
+    needs: [check, build, build-unix]
+    # Also when the experimental macOS leg was cancelled (a timeout makes the matrix result `cancelled`); a failed
+    # Windows build or a failed required Unix leg stops here. "Which files are there" requires Windows and Linux.
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && needs.build-unix.result != 'failure' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
     permissions:
@@ -156,15 +267,45 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+      # Windows and Linux are required; the file of the experimental macOS leg goes up when it is there. publish
+      # removes nothing from a release draft, so a draft cut again over a red macOS build would keep the macOS file
+      # of the earlier cut, which the new SHA256SUMS does not list: that file is taken off the draft here.
+      - name: Which files are there
+        id: files
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ls -la dist
+          test -f "dist/docmap-desktop_${VERSION}_x64-setup.exe" || { echo "::error::no Windows installer"; exit 1; }
+          test -f "dist/docmap-desktop_${VERSION}_amd64.AppImage" || { echo "::error::no Linux AppImage"; exit 1; }
+          mac="docmap-desktop_${VERSION}_aarch64.app.tar.gz"
+          count=2
+          if [ -f "dist/$mac" ]; then
+            count=3
+          else
+            echo "::warning::no macOS archive in this run (experimental leg)"
+            draft="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+            if [ "$draft" = "true" ]; then
+              gh release delete-asset "$GITHUB_REF_NAME" "$mac" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null &&
+                echo "took the macOS archive of an earlier cut off the draft" || true
+            fi
+          fi
+          echo "count=$count" >> "$GITHUB_OUTPUT"
       - uses: WKDSteve/appkit/release-kit/publish@fc86af61062b37e85f48d43afa2ea3959509d107 # v0.86.0
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}
           title: docmap-desktop ${{ github.ref_name }}
           files: dist
-          expect: 1
+          expect: ${{ steps.files.outputs.count }}
           app: docmap-desktop
           windows-kind: nsis
           windows-release-asset: docmap-desktop_{version}_x64-setup.exe
           windows-rolling-asset: docmap-desktop-windows-x86_64-setup.exe
+          unix-kind: appimage
+          unix-program: docmap-desktop
+          unix-release-asset: docmap-desktop_{version}_amd64.AppImage
+          unix-rolling-asset: docmap-desktop-linux-x86_64.AppImage
           notes-file: .github/release-notes.md

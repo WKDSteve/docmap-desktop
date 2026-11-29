@@ -4,7 +4,7 @@
 
 ```
 irm https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.ps1 | iex    # Windows, in PowerShell
-curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.sh | sh   # Linux x86-64
+curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.sh | sh   # Linux x86-64 (not macOS)
 ```
 
 Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
@@ -15,4 +15,6 @@ Run it again to update to the newest rolling build. Or take the file yourself:
 - **Linux:** `docmap-desktop-linux-x86_64.AppImage`, with the engine inside. `chmod +x` it and run it; it needs FUSE 2 (`libfuse2`), or run it with `--appimage-extract-and-run`.
 - `SHA256SUMS` holds the checksums of all files.
 
-There is no macOS build of the rolling kind: the engine is not published for macOS. A release has the `.dmg`. The installers are named by their platform, not by a version: `docmap-desktop --version` does not exist, the window's **Help → About** names the engine and the build.
+- **macOS (Apple silicon, experimental, unsigned):** `docmap-desktop-macos-aarch64.app.tar.gz`, the app with the engine inside. `install.sh` does not install it: check it against `SHA256SUMS`, unpack it and move `docmap-desktop.app` to `/Applications`; the first start needs a right click, then Open. The file is missing from a run whose macOS build failed.
+
+The installers are named by their platform, not by a version: `docmap-desktop --version` does not exist, the window's **Help → About** names the engine and the build.

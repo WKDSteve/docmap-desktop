@@ -2271,9 +2271,13 @@ mod tests {
             sidecar_beside(&deps.join("docmap_desktop-0123.exe")),
             Some(dir.join(name))
         );
-        // Or, with cargo 1.100, from `build/<package>/<hash>/`, three levels below it.
+        // Or, with cargo 1.100, from `build/<package>/<hash>/deps/`, four levels below it (run 46321007459).
         let hashed = dir.join("build").join("docmap-desktop").join("0a1b2c");
-        fs::create_dir_all(&hashed).unwrap();
+        fs::create_dir_all(hashed.join("deps")).unwrap();
+        assert_eq!(
+            sidecar_beside(&hashed.join("deps").join("docmap_desktop-0123.exe")),
+            Some(dir.join(name))
+        );
         assert_eq!(
             sidecar_beside(&hashed.join("docmap_desktop.exe")),
             Some(dir.join(name))

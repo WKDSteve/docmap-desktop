@@ -165,14 +165,16 @@ pub(crate) fn sidecar_beside(exe: &Path) -> Option<PathBuf> {
 /// The directory beside an executable in `dir` where the sidecar and the
 /// grammars are staged: `dir` itself, but a `cargo test` binary runs below
 /// it, from `target/<profile>/deps/` (cargo up to 1.99), or, in a test
-/// build, from `target/<profile>/build/<package>/<hash>/` (cargo 1.100 of the
-/// hosted runner). The second layout is looked for only in a test build: an
-/// app installed under a folder that happens to be called `build` looks
-/// beside itself.
+/// build, from `target/<profile>/build/<package>/<hash>/deps/` (cargo 1.100
+/// of the hosted runner, run 46321007459). The second layout is looked for
+/// only in a test build: an app installed under a folder that happens to be
+/// called `build` looks beside itself.
 pub(crate) fn staged_dir(dir: &Path) -> Option<&Path> {
-    if dir.ends_with("deps") {
-        return dir.parent();
-    }
+    let dir = if dir.ends_with("deps") {
+        dir.parent()?
+    } else {
+        dir
+    };
     if cfg!(test) {
         let build = dir.parent().and_then(Path::parent);
         if let Some(build) = build.filter(|b| b.file_name().is_some_and(|n| n == "build")) {

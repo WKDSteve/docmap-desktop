@@ -19,8 +19,7 @@
 # repository requires approval before a workflow of an outside contributor runs, and a pull request never touches the
 # author's machine.
 #
-# The jobs run side by side (plan ALL/ci-der-app-familie-vorlage-und-optimierung of the tasks-vault) after the job plan
-# (appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an earlier push run of this workflow
+# The jobs run side by side after the job plan (appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an earlier push run of this workflow
 # had it green for an ancestor with its paths unchanged since; such a job is skipped (shown as "reuse" in the summary
 # of plan, and as skipped in the run, never silently green). The paths of every job are named once, in
 # .github/ci-plan.txt, not as filters per job. A run by hand with `full` takes nothing over.

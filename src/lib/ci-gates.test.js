@@ -21,6 +21,9 @@ function steps(yml) {
     if (m) {
       cur = { head: m[1], body: line + "\n" };
       out.push(cur);
+    } else if (/^ {0,4}[^\s#]/.test(line)) {
+      // A key of a job or of the workflow ends the last step: the `if:` of the next job is not the step's.
+      cur = null;
     } else if (cur) {
       cur.body += line + "\n";
     }
@@ -28,26 +31,35 @@ function steps(yml) {
   return out;
 }
 
-test("ci.yml runs cargo fmt --check on every platform, before clippy", () => {
-  const all = steps(read(".github/workflows/ci.yml"));
-  const fmt = all.findIndex((s) => /^\s*run: cargo fmt --check\s*$/m.test(s.body));
-  const clippy = all.findIndex((s) => /cargo clippy/.test(s.body));
-  assert.ok(fmt >= 0, "no step runs `cargo fmt --check`");
-  assert.ok(clippy >= 0, "no step runs clippy");
-  assert.ok(fmt < clippy, "the format check must come before clippy: it is the cheaper failure");
-  assert.match(all[fmt].body, /working-directory: src-tauri/, "must run in the crate");
-  assert.doesNotMatch(all[fmt].body, /^\s*if:/m, "an `if:` would exempt a platform from the gate");
+/** The jobs of ci.yml: key -> its text, up to the next job. */
+function jobs(yml) {
+  const out = {};
+  const body = yml.slice(yml.indexOf("\njobs:\n"));
+  for (const m of body.matchAll(/^ {2}([a-z][\w-]*):\n([\s\S]*?)(?=^ {2}[a-z][\w-]*:\n|(?![\s\S]))/gm)) out[m[1]] = m[2];
+  return out;
+}
+
+// The one condition a gate may carry: it runs unless the run was cancelled, so one red check does not hide the next.
+// Anything else in an `if:` (an event, a platform) would exempt runs from the gate.
+const NOT_CANCELLED = /^\s*if: \$\{\{ !cancelled\(\) \}\}\s*$/m;
+const exempting = (body) => code(body).split("\n").some((l) => /^\s*if:/.test(l) && !NOT_CANCELLED.test(l));
+
+test("ci.yml runs cargo fmt --check in hygiene, the quick job, and clippy in the build jobs", () => {
+  const yml = read(".github/workflows/ci.yml");
+  const byJob = jobs(yml);
+  const fmt = steps(byJob.hygiene ?? "").find((s) => /^\s*run: cargo fmt --check\s*$/m.test(s.body));
+  assert.ok(fmt, "hygiene does not run `cargo fmt --check`");
+  assert.match(fmt.body, /working-directory: src-tauri/, "must run in the crate");
+  assert.ok(!exempting(fmt.body), "an `if:` would exempt a run from the gate");
+  for (const job of ["test", "linux"]) {
+    assert.ok(steps(byJob[job] ?? "").some((s) => /cargo clippy --locked --all-targets -- -D warnings/.test(s.body)), `${job} runs no clippy`);
+  }
 });
 
-test("the toolchain comes from the runner and the workflow says it needs clippy and rustfmt", () => {
-  // The self-hosted runner has no toolchain step (the action runs the WSL bash there); the machine's
-  // stable toolchain with both components is what the gates use.
-  const yml = read(".github/workflows/ci.yml");
-  assert.doesNotMatch(code(yml), /rust-toolchain/, "a toolchain action would run `shell: bash` (WSL) on the runner");
-  const m = /\(The toolchain is the stable one of the runner machine, with ([^)]*)\)/.exec(yml.replace(/\n\s*#\s*/g, " "));
-  assert.ok(m, "the comment naming the runner toolchain's components is gone");
-  assert.match(m[1], /\brustfmt\b/);
-  assert.match(m[1], /\bclippy\b/);
+test("the toolchain is the stable one of the image: no toolchain action", () => {
+  // The hosted images have the stable toolchain with clippy and rustfmt; the comment on the floating `stable` (below)
+  // says why it is not pinned.
+  assert.doesNotMatch(code(read(".github/workflows/ci.yml")), /rust-toolchain/);
 });
 
 test("rustfmt.toml pins Unix line endings for every checkout", () => {
@@ -87,45 +99,21 @@ test("no gate can fail without failing the run: no continue-on-error, no matrix 
     const i = all.findIndex((s) => re.test(code(s.body)));
     assert.ok(i >= 0, `no step runs ${re}`);
     assert.doesNotMatch(code(all[i].body), /continue-on-error/, `the ${re} step is allowed to fail`);
-    assert.doesNotMatch(code(all[i].body), /^\s*if:/m, `the ${re} step is skipped on some platform`);
+    assert.ok(!exempting(all[i].body), `the ${re} step is skipped on some runs`);
   }
 });
 
-test("only a push reaches the self-hosted runner; every other event gets windows-latest", () => {
-  // A pull request from a fork must never run its own code on the author's machine. Every job picks its runner
-  // with one matrix expression: self-hosted only when the event is `push`, otherwise the hosted VM.
+test("every job runs on a hosted image of a named version, never on the author's machine", () => {
+  // A pull request runs this file: no job of it may reach the self-hosted runner, and `-latest` moves under a green
+  // run without a commit. No runner chosen by an expression either.
   const yml = code(read(".github/workflows/ci.yml"));
-  const all = [...yml.matchAll(/^\s*runs-on: (.*)$/gm)].map((m) => m[1].trim());
-  // A job may also name a throwaway VM of GitHub outright (the Linux lint): it never reaches the author's machine.
-  // Anything else goes through the matrix.
-  const HOSTED = ["ubuntu-latest"];
-  const fixed = all.filter((r) => r !== "${{ matrix.runs-on }}");
-  for (const r of fixed) assert.ok(HOSTED.includes(r), `a job runs on ${r}, not on the event's runner`);
-  const runsOn = all.filter((r) => r === "${{ matrix.runs-on }}");
-  assert.ok(runsOn.length >= 3, "the jobs of ci.yml are gone");
-  const includes = [...yml.matchAll(/^\s*include: (.*)$/gm)].map((m) => m[1].trim());
-  assert.equal(includes.length, runsOn.length, "every job needs the runner matrix");
-  for (const inc of includes) {
-    assert.equal(inc, includes[0], "the jobs pick their runner with different expressions");
-    const m = /^\$\{\{ fromJSON\(github\.event_name == 'push' && '(.*)' \|\| '(.*)'\) \}\}$/.exec(inc);
-    assert.ok(m, `the runner matrix is not keyed on a push: ${inc}`);
-    const [onPush, otherwise] = [JSON.parse(m[1]), JSON.parse(m[2])];
-    assert.deepEqual(onPush.map((e) => e["runs-on"]), [["self-hosted", "windows"]]);
-    assert.deepEqual(otherwise.map((e) => e["runs-on"]), ["windows-latest"]);
-    for (const e of [...onPush, ...otherwise]) {
-      assert.match(e.shell, /bash/, "a leg without a bash shell");
-      assert.match(e.leg ?? "", /^[a-z-]+$/, "a leg without a short name: the job name would be the shell string");
-    }
-  }
-  const names = [...yml.matchAll(/^ {4}name: (.*)$/gm)].map((m) => m[1].trim());
-  assert.equal(names.length, all.length, "every job needs a name");
-  const legs = names.filter((n) => /^[a-z]+ \(\$\{\{ matrix\.leg \}\}\)$/.test(n));
-  assert.equal(legs.length, runsOn.length, `a job of the matrix does not show the leg: ${names.join(", ")}`);
-  for (const n of names.filter((x) => !legs.includes(x))) {
-    assert.ok(HOSTED.includes(/^[a-z]+ \((.*)\)$/.exec(n)?.[1]), `job name ${n} does not show its runner`);
-  }
-  const shells = [...yml.matchAll(/^\s*shell: (.*)$/gm)].map((m) => m[1].trim());
-  for (const s of shells) assert.equal(s, "${{ matrix.shell }}", `a job pins the shell ${s} for both runners`);
+  const all = [...yml.matchAll(/^ {4}runs-on: (.*)$/gm)].map((m) => m[1].trim());
+  assert.ok(all.length >= 6, "the jobs of ci.yml are gone");
+  for (const r of all) assert.match(r, /^(?:ubuntu-\d+\.\d+|windows-\d{4}|macos-\d+)$/, `a job runs on ${r}`);
+  assert.doesNotMatch(yml, /self-hosted/);
+  // plan (appkit ci-kit) finds a job of an earlier run by its name: a job named otherwise than its key is never taken
+  // over.
+  assert.doesNotMatch(yml, /^ {4}name: /m, "a job with a name of its own");
 });
 
 test("ci.yml hands no credential of the runner to the code it checks", () => {
@@ -153,12 +141,12 @@ test("the comment on the floating toolchain names both rustfmt and clippy", () =
   assert.match(comment, /clippy/);
 });
 
-test("no workflow uses Swatinem/rust-cache: on the self-hosted runner it deletes files of the shared ~/.cargo", () => {
+test("no workflow on the self-hosted runner uses Swatinem/rust-cache: there it deletes files of the shared ~/.cargo", () => {
   // Its save step removes ~/.cargo/credentials.toml, prunes registry/src, registry/cache and git/checkouts to the
   // crates of this one project (the other Rust repos of the runner start from nothing) and, by default,
   // deletes every program that was in ~/.cargo/bin when it started (rustup.exe and the `cargo install` tools:
-  // 2026-10-27). It is built for throw-away runners.
-  for (const name of ["ci.yml", "rolling.yml", "release.yml"]) {
+  // 2026-10-27). It is built for throw-away runners: ci.yml runs on those only (the test above) and may use it.
+  for (const name of ["rolling.yml", "release.yml"]) {
     assert.doesNotMatch(code(read(`.github/workflows/${name}`)), /rust-cache/, `${name} uses rust-cache`);
   }
 });
@@ -167,7 +155,7 @@ test("ci.yml holds the window (src/) to a size budget with the shared tool", () 
   const all = steps(read(".github/workflows/ci.yml"));
   const step = all.find((s) => /check-dist-size\.py src --budget \d+/.test(s.body));
   assert.ok(step, "no step measures src/ with tools/check-dist-size.py");
-  assert.doesNotMatch(step.body, /^\s*if:/m, "an `if:` would exempt a run from the budget");
+  assert.ok(!exempting(step.body), "an `if:` would exempt a run from the budget");
   // The budget is the measure plus about a tenth: not so loose that growth
   // passes unseen, not so tight that the next small change fails.
   const budget = Number(/--budget (\d+)/.exec(step.body)[1]);

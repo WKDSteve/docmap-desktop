@@ -29,25 +29,13 @@ mod winreg;
 
 pub(crate) use self::env::Env;
 
-/// The variable that moves the family folder (tests, a portable setup); the same name as `appkit_core::family`.
-pub const FAMILY_DIR_VAR: &str = "APPKIT_FAMILY_DIR";
+/// The variable that moves the family folder (tests, a portable setup).
+pub use appkit_core::family::FAMILY_DIR_VAR;
 
-/// The family folder of this machine (`appkit_core::family::family_dir`, which this app's pin of appkit does not have
-/// yet): `APPKIT_FAMILY_DIR` when set, else `appkit-family` in the local application data.
+/// The family folder of this machine (`appkit_core::family::family_dir`): `APPKIT_FAMILY_DIR` when set, else
+/// `appkit-family` in the local application data, read from `env` (the test's, or the process's).
 fn family_dir(env: &Env) -> Option<PathBuf> {
-    if let Some(dir) = env.path(FAMILY_DIR_VAR) {
-        return Some(dir);
-    }
-    let base = if cfg!(windows) {
-        env.path("LOCALAPPDATA")
-    } else if cfg!(target_os = "macos") {
-        env.path("HOME")
-            .map(|h| h.join("Library").join("Application Support"))
-    } else {
-        env.path("XDG_DATA_HOME")
-            .or_else(|| env.path("HOME").map(|h| h.join(".local").join("share")))
-    };
-    base.map(|b| b.join("appkit-family"))
+    appkit_core::family::family_dir(&|name| env.path(name))
 }
 
 /// The line every starter carries; a file without it is not one of ours.

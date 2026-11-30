@@ -752,6 +752,10 @@ pub(crate) fn serve_project(app: tauri::AppHandle, id: String) -> Result<String,
     ) {
         allow_asset(&app, &index);
     }
+    let told = app.clone();
+    crate::telemetry_reason::set_notify(Box::new(move || {
+        let _ = tauri::Emitter::emit(&told, "telemetry-reason", ());
+    }));
     let port = server::start(server::ServeConfig {
         root: project.root.clone(),
         map_dir: project.map_dir.clone(),
@@ -759,4 +763,37 @@ pub(crate) fn serve_project(app: tauri::AppHandle, id: String) -> Result<String,
         grammars: info.grammars,
     })?;
     Ok(server::url(port))
+}
+
+/// What the window shows over the map's Telemetry panel: whether the engine can read telemetry at all (its
+/// `--capabilities`, `None` when that cannot be told) and the reason the last answer of `--api=telemetry` for this
+/// project gave (read by the map server on its way to the page). See `telemetry_reason.rs`.
+#[tauri::command]
+pub(crate) async fn telemetry_engine(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<crate::telemetry_reason::TelemetryEngine, AppError> {
+    let ws = read_workspace(&app)?;
+    let root = ws
+        .projects
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| AppError::no_project(&id))?
+        .root
+        .clone();
+    let info = engine_info(app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let capability = info.path.as_deref().and_then(|engine| {
+            crate::agent::engine::capabilities_answer(engine, info.grammars.as_deref())
+                .ok()
+                .flatten()
+                .and_then(|answer| crate::telemetry_reason::capability(&answer))
+        });
+        Ok(crate::telemetry_reason::answer(
+            capability,
+            crate::telemetry_reason::seen(&root),
+        ))
+    })
+    .await
+    .map_err(AppError::task)?
 }

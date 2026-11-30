@@ -133,6 +133,7 @@ test("no English catalog key is dead", () => {
     read("./errors.js"),
     read("./contract.js"),
     read("./nvim-import.js"),
+    read("./telemetry-note.js"),
     // A command's error names its key in Rust: `apperr::ENGLISH` lists every
     // one, and `errors.test.js` holds that list against the catalog.
     read("../../src-tauri/src/apperr.rs"),
@@ -205,6 +206,14 @@ test("the node the page reports is kept for the next reload", () => {
   const start = MAIN.indexOf("if (data.tab) view.mapTab = data.tab;");
   assert.ok(start > 0, "the page report sets the tab");
   assert.match(MAIN.slice(start, start + 400), /view\.mapNode = reportedNode\(view\.mapNode, data\)/);
+});
+
+test("the Telemetry panel's note asks why, and again when the map server saw a new answer", () => {
+  const start = MAIN.indexOf("function contextNoteFor(");
+  assert.match(MAIN.slice(start, start + 1600), /view\.telNote\.id === view\.selectedId\) return fillParams\(t\(view\.telNote\.key\)/);
+  assert.match(MAIN, /if \(isTelemetryPanel\(data\)\) refreshTelemetryNote\(\);/);
+  assert.match(MAIN, /listen\("telemetry-reason"/);
+  assert.match(RUST, /engine::telemetry_engine,/);
 });
 
 test("a request to open a file needs a click behind it", () => {

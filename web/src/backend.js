@@ -33,6 +33,7 @@ export const UNAVAILABLE = [
   'set_nvim_cache_dir',
   'set_telemetry',
   'telemetry_info',
+  'telemetry_engine',
   'project_stats',
   'open_docs',
   'search_docs',

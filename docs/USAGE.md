@@ -1080,7 +1080,7 @@ data, no matter how it is configured:
 
 | Panel | Why this app can't | What it needs instead |
 |---|---|---|
-| Analysis → Telemetry | Telemetry exists only if real code ran inside a live Neovim session with `runtime-analysis.nvim` collecting it. This window can switch collection **on** (Settings → Telemetry) but cannot run your plugin code, so it cannot make the data exist. | Switch collection on here if it is off, then open the project in Neovim and use it — the panel reads whatever was collected there. |
+| Analysis → Telemetry | Telemetry exists only if real code ran inside a live Neovim session with `runtime-analysis.nvim` collecting it. This window can switch collection **on** (Settings → Telemetry) but cannot run your plugin code, so it cannot make the data exist. When the engine itself cannot read telemetry (it does not find `runtime-analysis.nvim`, or finds it but it does not load), the note says that instead, with the engine's one-line error: the panel's "no data" then does not mean nothing was collected. | Switch collection on here if it is off, then open the project in Neovim and use it — the panel reads whatever was collected there. If the note says the engine cannot read telemetry, use an engine that carries `runtime-analysis.nvim` (the bundled one does). |
 | Hierarchy → Types | Type data comes from `lua-language-server`. The engine this app runs is `docmap.nvim`'s Neovim-free build, which has no equivalent — not "not installed", structurally absent. | Run `:DocMap full` inside Neovim, then reopen the project here — the map it writes already carries the type data. |
 
 **The third is temporary, and says so.** Hierarchy → **Calls** and **Module

@@ -561,6 +561,16 @@ const CATALOGS = {
     // where nothing walking `data-i18n` attributes would ever find them.
     "note.telemetry":
       "Telemetry is collected by <code>runtime-analysis.nvim</code> inside a running Neovim session. This app can switch collection on for your next session — <strong>Settings → Telemetry</strong> — but it cannot run your plugin, so it only shows what was collected there.",
+    "note.telemetry.notFound":
+      "This engine cannot read telemetry: it does not find <code>runtime-analysis.nvim</code>. The panel's “no data” does not mean nothing was collected.",
+    "note.telemetry.loadFailed":
+      "This engine cannot read telemetry: <code>runtime-analysis.nvim</code> is there but does not load. The panel's “no data” does not mean nothing was collected.<br><code>{reason}</code>",
+    "note.telemetry.loadFailed.bare":
+      "This engine cannot read telemetry: <code>runtime-analysis.nvim</code> is there but does not load. The panel's “no data” does not mean nothing was collected.",
+    "note.telemetry.otherReason":
+      "This engine cannot read telemetry. The panel's “no data” does not mean nothing was collected.<br><code>{reason}</code>",
+    "note.telemetry.noCapability":
+      "This engine cannot read telemetry: <code>runtime-analysis.nvim</code> is missing from it or does not load. The panel's “no data” does not mean nothing was collected.",
     "note.types":
       "Type data comes from <code>lua-language-server</code> (<code>:DocMap full</code>, inside Neovim). The standalone engine this app runs has no equivalent, so it cannot produce it.",
     "note.calls":
@@ -1463,6 +1473,16 @@ const CATALOGS = {
     "prefs.telemetry.note": "Erhoben von <strong>runtime-analysis.nvim</strong> in Neovim, pro Plugin. Wenn du es hier umschaltest, gilt das ab deiner nächsten Neovim-Sitzung — in diesem Fenster läuft dein Plugin nicht.",
     "note.telemetry":
       "Telemetry erhebt <code>runtime-analysis.nvim</code> in einer laufenden Neovim-Sitzung. Diese App kann die Erhebung für deine nächste Sitzung einschalten — <strong>Einstellungen → Telemetry</strong> —, aber sie kann dein Plugin nicht ausführen und zeigt daher nur, was dort erhoben wurde.",
+    "note.telemetry.notFound":
+      "Diese Engine kann keine Telemetry lesen: sie findet <code>runtime-analysis.nvim</code> nicht. „Keine Daten“ im Panel heißt nicht, dass nichts erhoben wurde.",
+    "note.telemetry.loadFailed":
+      "Diese Engine kann keine Telemetry lesen: <code>runtime-analysis.nvim</code> ist da, lädt aber nicht. „Keine Daten“ im Panel heißt nicht, dass nichts erhoben wurde.<br><code>{reason}</code>",
+    "note.telemetry.loadFailed.bare":
+      "Diese Engine kann keine Telemetry lesen: <code>runtime-analysis.nvim</code> ist da, lädt aber nicht. „Keine Daten“ im Panel heißt nicht, dass nichts erhoben wurde.",
+    "note.telemetry.otherReason":
+      "Diese Engine kann keine Telemetry lesen. „Keine Daten“ im Panel heißt nicht, dass nichts erhoben wurde.<br><code>{reason}</code>",
+    "note.telemetry.noCapability":
+      "Diese Engine kann keine Telemetry lesen: <code>runtime-analysis.nvim</code> fehlt ihr oder lädt nicht. „Keine Daten“ im Panel heißt nicht, dass nichts erhoben wurde.",
     "note.types":
       "Typdaten kommen von <code>lua-language-server</code> (<code>:DocMap full</code>, in Neovim). Die eigenständige Engine, die diese App ausführt, hat dafür keine Entsprechung und kann sie deshalb nicht erzeugen.",
     "note.calls":

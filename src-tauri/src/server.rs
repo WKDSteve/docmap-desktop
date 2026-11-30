@@ -310,6 +310,16 @@ fn engine_api(cfg: &ServeConfig, route: &str, param: Option<&str>) -> Result<Str
     Ok(body)
 }
 
+/// One of the fixed `ROUTES`, asked of the engine. The window reads why there is no telemetry off the answer of
+/// `telemetry` on its way to the page (`telemetry_reason`), instead of asking the route itself.
+fn fixed_route(cfg: &ServeConfig, name: &str, param: Option<&str>) -> Result<String, AppError> {
+    let answer = engine_api(cfg, name, param)?;
+    if name == "telemetry" {
+        crate::telemetry_reason::record(&cfg.root, &answer);
+    }
+    Ok(answer)
+}
+
 /// The most bytes of a request head (the request line and the headers).
 const MAX_HEAD: u64 = 16 * 1024;
 /// How long a client has to send its head, and to take an answer.
@@ -486,7 +496,7 @@ fn handle(cfg: &ServeConfig, port: u16, stream: &mut TcpStream) {
             .split('&')
             .find_map(|kv| kv.strip_prefix("snapshot="))
             .or_else(|| query.split('&').find_map(|kv| kv.strip_prefix("n=")));
-        return match engine_api(cfg, name, param) {
+        return match fixed_route(cfg, name, param) {
             // Passed through verbatim: the engine already produced the exact
             // JSON the page expects, including its `available:false` +
             // `reason` shape for "nothing to show". Re-encoding it here would
@@ -925,5 +935,72 @@ Host: evil.example
         assert!(!safe_sha("abc1234; rm -rf /"));
         assert!(!safe_sha("abc1234 --upload-pack=evil"));
         assert!(!safe_sha("abc1234\" & calc.exe & \""));
+    }
+
+    /// What docmap.nvim's engine answers when `runtime-analysis.nvim` is found but throws while loading
+    /// (`docs/hosting.md`: no `telemetry` in `--capabilities`, `reason_code` from `--api=telemetry`). The bundled
+    /// engine carries the module, so it cannot be made to throw; this one answers the documented shape.
+    const CAPS_WITHOUT_TELEMETRY: &str = r#"{"capabilities":["api","languages","schema"],"schema":4,"build":{"commit":"810e092c9d21","committed_at":"2026-11-29T17:29:58+01:00","dirty":false},"routes":["telemetry"]}"#;
+    const TELEMETRY_LOAD_FAILED: &str = r#"{"available":false,"namespace":"fixture","reason_code":"runtime-analysis-load-failed","reason":"runtime-analysis.nvim is installed but does not load: boom from the test"}"#;
+
+    fn engine_whose_soft_dependency_throws(dir: &std::path::Path) -> std::path::PathBuf {
+        #[cfg(windows)]
+        {
+            let engine = dir.join("docmap.cmd");
+            let script = format!(
+                "@echo off\r\nif \"%~1\"==\"--capabilities\" goto caps\r\necho {TELEMETRY_LOAD_FAILED}\r\nexit /b 0\r\n:caps\r\necho {CAPS_WITHOUT_TELEMETRY}\r\nexit /b 0\r\n"
+            );
+            fs::write(&engine, script).unwrap();
+            engine
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let engine = dir.join("docmap");
+            let script = format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--capabilities\" ]; then\n  echo '{CAPS_WITHOUT_TELEMETRY}'\nelse\n  echo '{TELEMETRY_LOAD_FAILED}'\nfi\n"
+            );
+            fs::write(&engine, script).unwrap();
+            fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).unwrap();
+            engine
+        }
+    }
+
+    #[test]
+    fn the_reason_an_engine_gives_for_no_telemetry_is_read_on_its_way_to_the_page() {
+        let (root, map) = project("telemetry-reason");
+        let engine = engine_whose_soft_dependency_throws(&root);
+        let engine = engine.display().to_string();
+        let cfg = super::ServeConfig {
+            root: root.display().to_string(),
+            map_dir: map.display().to_string(),
+            engine: Some(engine.clone()),
+            grammars: None,
+        };
+
+        // The capability is missing, and the engine is new enough that this means it cannot read telemetry.
+        let caps = crate::agent::engine::capabilities_answer(&engine, None)
+            .unwrap()
+            .expect("the engine answers --capabilities");
+        assert_eq!(crate::telemetry_reason::capability(&caps), Some(false));
+
+        // The page gets the engine's answer unchanged; the window gets its reason.
+        let body = super::fixed_route(&cfg, "telemetry", None).unwrap();
+        let passed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            passed,
+            serde_json::from_str::<serde_json::Value>(TELEMETRY_LOAD_FAILED).unwrap()
+        );
+        let seen = crate::telemetry_reason::seen(&cfg.root).expect("the reason is kept");
+        assert_eq!(seen.code, "runtime-analysis-load-failed");
+        assert_eq!(
+            seen.reason.as_deref(),
+            Some("runtime-analysis.nvim is installed but does not load: boom from the test")
+        );
+        let shown = crate::telemetry_reason::answer(Some(false), Some(seen));
+        assert_eq!(
+            shown.reason_code.as_deref(),
+            Some("runtime-analysis-load-failed")
+        );
     }
 }

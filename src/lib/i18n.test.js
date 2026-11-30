@@ -186,7 +186,8 @@ test("contextNoteFor returns catalog keys, never prose", () => {
   assert.ok(returns.length >= 3, `expected the note branches, found ${returns.length}`);
   for (const r of returns) {
     assert.ok(
-      r === "null" || r.startsWith("t("),
+      // `fillParams(t(...), ...)`: a catalog sentence with the engine's own words put into it.
+      r === "null" || r.startsWith("t(") || r.startsWith("fillParams(t("),
       `contextNoteFor returns ${r} — a note shown to a reader belongs in the catalog`
     );
   }

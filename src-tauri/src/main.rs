@@ -38,6 +38,7 @@ mod server;
 mod shellopen;
 mod stats;
 mod telemetry;
+mod telemetry_reason;
 #[cfg(test)]
 mod testutil;
 mod traffic;
@@ -185,6 +186,7 @@ fn main() {
             nvim::set_nvim_cache_dir,
             nvim::import_from_nvim_config,
             engine::serve_project,
+            engine::telemetry_engine,
             views::set_menu,
             views::open_map_in_browser,
             views::reveal_project,

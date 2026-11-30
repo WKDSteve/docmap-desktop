@@ -50,6 +50,7 @@ import { summarizeEngineLog, generatedMessage, PER_CHECK } from "./lib/engine-lo
 import { createRunReport, createTaskLog } from "./lib/run-report.js";
 import { createLiveStatus } from "./lib/live-status.js";
 import { errorText, fillParams } from "./lib/errors.js";
+import { telemetryNote } from "./lib/telemetry-note.js";
 import { contractVerdict } from "./lib/contract.js";
 import {
   trend as trendOf,
@@ -308,6 +309,8 @@ const viewStore = createStore({
   mapBase: null,
   mapTab: null,
   mapNode: null,
+  mapContext: null,
+  telNote: null,
   openNode: null,
   mapWatch: null,
   mapLoaded: false,
@@ -357,6 +360,7 @@ function showPlaceholder(title, body) {
   // show.
   view.mapBase = null;
   view.mapTab = null;
+  view.mapContext = null;
   view.mapNode = null;
   if (view.mapWatch) {
     clearTimeout(view.mapWatch);
@@ -1206,6 +1210,7 @@ function gotoMap(state) {
     .filter((k) => state[k])
     .map((k) => k + "=" + encodeURIComponent(state[k]));
   view.mapTab = null;
+  view.mapContext = null;
   view.mapNode = null;
   const url = mapUrl(view.mapBase).split("#")[0] + "#" + parts.join("&");
   els.frame.src = url;
@@ -1424,6 +1429,7 @@ async function select(id) {
   if (view.selectedId !== id) return;
   view.mapBase = served ?? convertFileSrc(status.index_path);
   view.mapTab = null;
+  view.mapContext = null;
   // An outside request ("open at file:line") is shown once, and then belongs to this map until another is chosen.
   // Selecting the same project again (after a generation) keeps the node it was showing.
   view.mapNode = view.openNode ?? (switched ? null : view.mapNode);
@@ -1522,6 +1528,7 @@ function dropSelection() {
   view.selectedId = null;
   view.mapBase = null;
   view.mapTab = null;
+  view.mapContext = null;
   view.mapNode = null;
   // The report is about the project that was just dropped.
   hideRunReport();
@@ -2245,6 +2252,8 @@ function contextNoteFor(ctx) {
     // this app cannot run somebody's plugin code, so it shows what was
     // collected elsewhere. A note that overstates what the window cannot do
     // is the same failure as one that overstates what it can.
+    // Why the panel is empty, when the engine said why (`telemetry_engine`); the general note otherwise.
+    if (view.telNote && view.telNote.id === view.selectedId) return fillParams(t(view.telNote.key), view.telNote.params);
     return t("note.telemetry");
   }
   if (ctx.tab === "hierarchy" && ctx.view === "types") {
@@ -2304,13 +2313,49 @@ window.addEventListener("message", (ev) => {
     view.mapWatch = null;
   }
   if (data.tab) view.mapTab = data.tab;
+  view.mapContext = data;
   // The node the reader chose, so a reload of the frame returns to it rather than to the node an outside request
   // opened. Another tab (or an older engine) reports none and keeps the last one.
   view.mapNode = reportedNode(view.mapNode, data);
-  const note = contextNoteFor(data);
+  showContextNote(data);
+  if (isTelemetryPanel(data)) refreshTelemetryNote();
+});
+
+/** The note over the panel the page reports. */
+function showContextNote(ctx) {
+  const note = contextNoteFor(ctx);
   renderRich(els.contextNote, note || "");
   els.contextNote.hidden = !note;
-});
+}
+
+function isTelemetryPanel(ctx) {
+  return !!ctx && ctx.tab === "analysis" && ctx.atool === "telemetry";
+}
+
+/**
+ * Ask why the map's Telemetry panel may be empty (`telemetry_engine`: the engine's capability and the reason of the
+ * last `--api=telemetry` answer, read on its way to the page; no route is asked for it), and show it over the panel
+ * while the reader is on it. An older engine, or a window that cannot ask, keeps the general note.
+ */
+async function refreshTelemetryNote() {
+  const id = view.selectedId;
+  if (!id) return;
+  let answer = null;
+  try {
+    answer = await invoke("telemetry_engine", { id });
+  } catch (e) {
+    void e;
+  }
+  if (view.selectedId !== id) return;
+  const n = telemetryNote(answer);
+  view.telNote = n ? { id, key: n.key, params: escapedParams(n.params) } : null;
+  if (isTelemetryPanel(view.mapContext)) showContextNote(view.mapContext);
+}
+
+/** Values put into catalog markup are text: escaped, so the engine's sentence shows as written. */
+function escapedParams(params) {
+  return Object.fromEntries(Object.entries(params ?? {}).map(([k, v]) => [k, escapeHtml(v)]));
+}
 
 /**
  * A request from outside (`docmap-desktop --open-at <repo> <file>:<line>`, or the address of the web page): select
@@ -7451,6 +7496,10 @@ window.addEventListener("resize", closeProjMenu);
 
 {
   const { listen } = window.__TAURI__.event;
+  // The map server saw a new answer of `--api=telemetry` (src-tauri/src/telemetry_reason.rs).
+  listen("telemetry-reason", () => {
+    if (isTelemetryPanel(view.mapContext)) refreshTelemetryNote();
+  });
   listen("menu", (ev) => {
     // The language items are built from the locale list rather than from
     // `menu.rs`, so their ids carry the code after a colon and cannot be

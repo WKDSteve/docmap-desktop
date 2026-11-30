@@ -6,9 +6,9 @@ the commit the tag named when the lock was written, and a build with --locked ta
 later. A tag that was moved (by mistake, or by someone who got write access) would go unnoticed. This reads every
 appkit package of Cargo.lock and asks the repository where its tag points now.
 
-The design tokens (tools/appkit-ui.pin, tools/check-appkit-tokens.py) and the release-kit actions
-(tools/release-kit.pin, tools/check-release-kit-pin.py) are pinned on their own, at tags of their own: this checks the
-crates only. (hub-desktop's tools/check-appkit-pin.py, which this follows, holds its page and its workflows to the
+The design tokens (tools/appkit-ui.pin, tools/check-appkit-tokens.py) are pinned on their own, at a tag of their own.
+The release-kit actions (tools/release-kit.pin) have their own check, tools/check-release-kit-pin.py, which also holds
+the tag of appkit-core in Cargo.toml and of appkit-web in web/package.json to theirs: this checks the lock only. (hub-desktop's tools/check-appkit-pin.py, which this follows, holds its page and its workflows to the
 crates' tag as well.)
 
     python tools/check-appkit-pin.py [--lock src-tauri/Cargo.lock]

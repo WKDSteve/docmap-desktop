@@ -4,8 +4,10 @@
 #
 # It is a pin of its own: the design tokens (tools/appkit-ui.pin) stay on the tag they were copied at, and
 # moving them means looking at the window in both themes. tools/check-release-kit-pin.py checks that the tag
-# still names this commit and that every `uses: WKDSteve/appkit/...@<sha>` of a workflow is this commit.
-# To move to another tag: change both lines and the `uses:` lines of rolling.yml and release.yml, then
+# still names this commit, that every `uses: WKDSteve/appkit/...@<sha>` of a workflow is this commit, and that
+# appkit-web (web/package.json) and appkit-core (src-tauri/Cargo.toml) name the same tag.
+# To move to another tag: appkit's tools/bump-apps.py moves all of them and the lock files; by hand, change both
+# lines, the `uses:` lines of the workflows and those two pins, refresh the locks, then
 #
 #     python tools/check-release-kit-pin.py
 tag = v0.92.2

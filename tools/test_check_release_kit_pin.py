@@ -85,8 +85,20 @@ class Workflows(unittest.TestCase):
         self.assertIn("looked at nothing", problems[0])
 
 
+def package(tag="v0.18.1"):
+    return '{\n  "devDependencies": {\n    "appkit-web": "github:WKDSteve/appkit#' + tag + '&path:web-kit"\n  }\n}\n'
+
+
+def cargo(tag="v0.18.1"):
+    return (
+        "[dependencies]\n"
+        f'appkit-core = {{ git = "https://github.com/WKDSteve/appkit", tag = "{tag}", version = "0.0.0" }}\n'
+    )
+
+
 class Main(unittest.TestCase):
-    def run_main(self, workflows, remote=None, offline=False, pin_text=PIN_FILE):
+    def run_main(self, workflows, remote=None, offline=False, pin_text=PIN_FILE, package_text=None, cargo_text=None):
+        """`package_text` / `cargo_text`: the files at the pin's tag when None, not there when False."""
         with tempfile.TemporaryDirectory() as dir:
             pin_path = os.path.join(dir, "release-kit.pin")
             with open(pin_path, "w", encoding="utf-8") as f:
@@ -96,7 +108,15 @@ class Main(unittest.TestCase):
             for name, text in workflows.items():
                 with open(os.path.join(flows, name), "w", encoding="utf-8") as f:
                     f.write(text)
-            argv = ["--pin", pin_path, "--workflows", flows] + (["--offline"] if offline else [])
+            others = []
+            for flag, text in (("--package", package_text), ("--cargo", cargo_text)):
+                path = os.path.join(dir, flag.strip("-"))
+                default = package() if flag == "--package" else cargo()
+                if text is not False:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(default if text is None else text)
+                others += [flag, path]
+            argv = ["--pin", pin_path, "--workflows", flows] + others + (["--offline"] if offline else [])
             with mock.patch.object(pin, "remote_commit", side_effect=remote or [SHA]), mock.patch(
                 "builtins.print"
             ) as said:
@@ -128,6 +148,37 @@ class Main(unittest.TestCase):
 
     def test_a_broken_pin_file_is_not_a_pass(self):
         self.assertEqual(self.run_main({"a.yml": flow(SHA)}, pin_text="tag = nope\n")[0], 2)
+
+    def test_appkit_web_on_another_tag_fails_and_names_both_tags(self):
+        code, words = self.run_main({"a.yml": flow(SHA)}, package_text=package("v0.17.0"), offline=True)
+        self.assertEqual(code, 1, words)
+        self.assertIn("package: appkit at v0.17.0", words)
+        self.assertIn("v0.18.1", words)
+
+    def test_appkit_core_on_another_tag_fails(self):
+        code, words = self.run_main({"a.yml": flow(SHA)}, cargo_text=cargo("v0.17.0"), offline=True)
+        self.assertEqual(code, 1, words)
+        self.assertIn("cargo: appkit at v0.17.0", words)
+
+    def test_an_other_pin_that_is_gone_or_reads_nothing_is_no_pass(self):
+        for kind in ("package_text", "cargo_text"):
+            for text in (False, "{}\n"):
+                code, words = self.run_main({"a.yml": flow(SHA)}, offline=True, **{kind: text})
+                self.assertEqual(code, 1, f"{kind}={text!r}: {words}")
+
+    def test_the_real_files_of_the_app_are_read(self):
+        """The defaults name the files of this repository, and they hold one tag with tools/release-kit.pin."""
+        root = Path(__file__).resolve().parent.parent
+        with open(root / "tools" / "release-kit.pin", encoding="utf-8") as f:
+            tag, _ = pin.read_pin(f.read())
+        problems = pin.other_pin_problems(
+            {
+                "web/package.json": (pin.PACKAGE_TAG, pin.read_optional(root / "web" / "package.json")),
+                "src-tauri/Cargo.toml": (pin.CARGO_TAG, pin.read_optional(root / "src-tauri" / "Cargo.toml")),
+            },
+            tag,
+        )
+        self.assertEqual(problems, [])
 
 
 class RemoteCommit(unittest.TestCase):

@@ -8,7 +8,10 @@ together with the commit it named when it was taken. This checks that
   * the tag still names that commit (a tag that was moved would change the actions under the same name);
   * every `uses: WKDSteve/appkit/...@<ref>` of a workflow, however it is written (quoted, in another
     case, from the root of the repository), is pinned by that full commit;
-  * at least one such line exists (a pin that looked at nothing is no pass).
+  * at least one such line exists (a pin that looked at nothing is no pass);
+  * the other pins of appkit name the same tag: appkit-web in web/package.json and appkit-core in
+    src-tauri/Cargo.toml (appkit's tools/bump-apps.py moves them together; a pin left behind is drift). The design
+    tokens (tools/appkit-ui.pin) are not among them: they stay on the tag they were copied at.
 
     python tools/check-release-kit-pin.py            against GitHub (git ls-remote)
     python tools/check-release-kit-pin.py --offline  only the workflows against the pin file, no network
@@ -27,6 +30,9 @@ REPO_URL = "https://github.com/WKDSteve/appkit"
 PIN = "tools/release-kit.pin"
 TAG = re.compile(r"^v\d+\.\d+\.\d+$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
+# appkit-web in web/package.json, appkit-core in src-tauri/Cargo.toml: the tag each names
+PACKAGE_TAG = re.compile(r"github:WKDSteve/appkit#(v\d+\.\d+\.\d+)&path:", re.I)
+CARGO_TAG = re.compile(r'git\s*=\s*"https://github\.com/WKDSteve/appkit",\s*tag\s*=\s*"(v\d+\.\d+\.\d+)"', re.I)
 USES = re.compile(
     r"""^\s*-?\s*uses:\s*["']?WKDSteve/appkit(?:/(?P<path>[^@\s"']+))?@(?P<ref>[^\s"'#]+)""",
     re.M | re.I,
@@ -81,6 +87,31 @@ def workflow_problems(texts, commit):
     return steps, problems
 
 
+def other_pin_problems(files, tag):
+    """What is wrong with the other pins of appkit: each file (path -> (pattern, its text, or None when it is not
+    there)) must name appkit, and only by `tag`."""
+    problems = []
+    for path, (pattern, text) in sorted(files.items()):
+        if text is None:
+            problems.append(f"{path}: not there, so its pin of appkit is not checked")
+            continue
+        tags = pattern.findall(text)
+        if not tags:
+            problems.append(f"{path}: no pin of appkit found in it")
+        for other in sorted(set(tags) - {tag}):
+            problems.append(f"{path}: appkit at {other}, {PIN} at {tag}: one tag for every pin")
+    return problems
+
+
+def read_optional(path):
+    """The text of the file, or None when it is not there."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
 def remote_commit(tag):
     """The commit the tag names now: the peeled commit of an annotated tag."""
     refs = [f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"]
@@ -104,6 +135,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--pin", default=PIN)
     parser.add_argument("--workflows", default=".github/workflows")
+    parser.add_argument("--package", default="web/package.json", help="the page's package.json (appkit-web)")
+    parser.add_argument("--cargo", default="src-tauri/Cargo.toml", help="the app's Cargo.toml (appkit-core)")
     parser.add_argument("--offline", action="store_true", help="do not ask GitHub where the tag points")
     args = parser.parse_args(argv)
     try:
@@ -113,6 +146,13 @@ def main(argv=None):
         print(f"cannot read {args.pin}: {err}")
         return 2
     steps, problems = workflow_problems(read_workflows(args.workflows), commit)
+    problems += other_pin_problems(
+        {
+            args.package: (PACKAGE_TAG, read_optional(args.package)),
+            args.cargo: (CARGO_TAG, read_optional(args.cargo)),
+        },
+        tag,
+    )
     if problems:
         for problem in problems:
             print(problem)
@@ -129,7 +169,7 @@ def main(argv=None):
         if now != commit:
             print(f"the tag {tag} names {now} now, {args.pin} pins {commit}: the tag was moved")
             return 1
-    print(f"ok: {steps} step(s) of the workflows at {tag} = {commit[:12]}")
+    print(f"ok: {steps} step(s) of the workflows, appkit-web and appkit-core at {tag} = {commit[:12]}")
     return 0
 
 

@@ -317,3 +317,37 @@ test('a request that leaves the repository or names no known project says so and
   await page.reload();
   await expect(page.locator('#status')).toContainText('has no readable map yet', { timeout: 30_000 });
 });
+
+test('the map in its blob frame keeps to Trusted Types in every tab, and a doc comment with markup stays text', async ({ page }) => {
+  // The page requires Trusted Types (its meta CSP), and the frame of the map is a blob page that inherits the policy:
+  // nothing of the map may assign a string to a sink. A doc comment that holds a script and an image with a handler is
+  // shown as the words it is, and runs nothing.
+  const hostile = '<script>window.__pwned = 1</script> <img src=x onerror="window.__pwned = 2">';
+  const seen = await watchPage(page);
+  await fakeFolders(page, {
+    sample: { ...SAMPLE, 'lua/sample/odd.lua': `---@module 'sample.odd'\n---@brief Odd words: ${hostile}\nreturn {}\n` },
+  });
+  await page.goto(pageUrl());
+  await addAndWait(page, 'sample', 'sample');
+  const frame = mapFrame(page);
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  expect(csp).toContain("require-trusted-types-for 'script'");
+
+  // Every tab of the map, one after the other.
+  const tabs = frame.locator('.tab-btn');
+  const count = await tabs.count();
+  expect(count).toBeGreaterThan(3);
+  for (let i = 0; i < count; i += 1) {
+    if (!(await tabs.nth(i).isVisible())) continue;
+    await tabs.nth(i).click();
+  }
+  // The doc comment is in the map as its words.
+  await frame.locator('.tab-btn').first().click();
+  await expect(frame.locator('body')).toContainText('Odd words', { timeout: 10_000 });
+  await expect(frame.locator('body')).toContainText('onerror');
+  expect(await frame.locator('body').evaluate(() => window.__pwned)).toBeUndefined();
+  expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
+  expect(await frame.locator('body').evaluate(() => window.__violations)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors).toEqual([]);
+});

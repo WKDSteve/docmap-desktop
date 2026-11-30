@@ -51,7 +51,7 @@ test("ci.yml runs cargo fmt --check in hygiene, the quick job, and clippy in the
   assert.ok(fmt, "hygiene does not run `cargo fmt --check`");
   assert.match(fmt.body, /working-directory: src-tauri/, "must run in the crate");
   assert.ok(!exempting(fmt.body), "an `if:` would exempt a run from the gate");
-  for (const job of ["test", "linux"]) {
+  for (const job of ["test", "linux", "macos"]) {
     assert.ok(steps(byJob[job] ?? "").some((s) => /cargo clippy --locked --all-targets -- -D warnings/.test(s.body)), `${job} runs no clippy`);
   }
 });

@@ -44,7 +44,7 @@ import {
   languageRows as statsLanguageRows,
   formatBytes,
 } from "./lib/stats.js";
-import { mapHash, resolveAt } from "./lib/open-at.js";
+import { mapHash, reportedNode, resolveAt } from "./lib/open-at.js";
 import { t, plural, setLocale, initialLocale, LOCALES, keys } from "./lib/i18n.js";
 import { summarizeEngineLog, generatedMessage, PER_CHECK } from "./lib/engine-log.js";
 import { createRunReport, createTaskLog } from "./lib/run-report.js";
@@ -283,7 +283,7 @@ function lastSelection() {
 //   selectedId     the selected project's id, or null
 //   mapBase        the map frame's URL without the theme, or null when no map is showing
 //   mapTab         the panel the page last reported through its one-way channel
-//   mapNode        the node (and function) the map was opened at from outside; kept across reloads
+//   mapNode        the node (and function) the map shows: opened from outside, then the reader's choice; kept across reloads
 //   openNode       the node an outside request resolved to, until `select` shows the map of its project
 //   mapWatch       the blank-pane watchdog's timer
 //   mapLoaded      whether the page has proved it ran
@@ -2304,6 +2304,9 @@ window.addEventListener("message", (ev) => {
     view.mapWatch = null;
   }
   if (data.tab) view.mapTab = data.tab;
+  // The node the reader chose, so a reload of the frame returns to it rather than to the node an outside request
+  // opened. Another tab (or an older engine) reports none and keeps the last one.
+  view.mapNode = reportedNode(view.mapNode, data);
   const note = contextNoteFor(data);
   renderRich(els.contextNote, note || "");
   els.contextNote.hidden = !note;

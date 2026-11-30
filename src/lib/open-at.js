@@ -110,6 +110,23 @@ export function mapHash(tab, node) {
 }
 
 /**
+ * The node the map should be reloaded at, after the page reported where the reader is (`{ tab, id, fn }`, docmap.nvim
+ * `docs/hosting.md` "The page talks to its host"). A reported node replaces the previous one; a report without one
+ * (another tab, nothing chosen, or an older engine that does not send `id`) keeps the previous node, so the last node
+ * the reader chose survives a detour through another tab. The page is not trusted: anything but a non-empty string is
+ * no node.
+ * @param {{ id: string, key: string | null } | null} prev
+ * @param {any} data
+ * @returns {{ id: string, key: string | null } | null}
+ */
+export function reportedNode(prev, data) {
+  const id = data?.id;
+  if (typeof id !== "string" || id === "") return prev;
+  const fn = data.fn;
+  return { id, key: typeof fn === "string" && fn !== "" ? fn : null };
+}
+
+/**
  * `#tab=tree&id=<node>[&fn=<key>]`: what the page reads to select the node (and the function).
  * @param {{ id: string, key: string | null }} hit
  */

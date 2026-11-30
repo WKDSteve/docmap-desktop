@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mapHash, nodeFragment, parseTarget, pickProject, relativePath, resolveAt } from "./open-at.js";
+import { mapHash, nodeFragment, parseTarget, pickProject, relativePath, reportedNode, resolveAt } from "./open-at.js";
 
 const cases = JSON.parse(readFileSync(new URL("./open-at-cases.json", import.meta.url), "utf8"));
 
@@ -69,4 +69,20 @@ test("the fragment is what the page reads, and a reload keeps the node", () => {
   assert.equal(mapHash("analysis", hit), "#tab=analysis");
   assert.equal(mapHash(null, null), "");
   assert.equal(mapHash("graph", null), "#tab=graph");
+});
+
+test("the node the page reports is the one a reload returns to", () => {
+  const opened = { id: "lua/docmap", key: "lua/docmap#inner" };
+  const chosen = reportedNode(opened, { source: "docmap", tab: "tree", id: "lua/other", fn: "lua/other#f" });
+  assert.deepEqual(chosen, { id: "lua/other", key: "lua/other#f" });
+  assert.equal(mapHash("tree", chosen), "#tab=tree&id=lua%2Fother&fn=lua%2Fother%23f");
+  assert.deepEqual(reportedNode(opened, { tab: "tree", id: "m", fn: null }), { id: "m", key: null });
+  // Another tab sends id: null; an older engine sends no id at all; neither forgets the last node.
+  assert.equal(reportedNode(chosen, { tab: "analysis", id: null, fn: null }), chosen);
+  assert.equal(reportedNode(chosen, { tab: "tree" }), chosen);
+  assert.equal(reportedNode(null, { tab: "graph", id: null }), null);
+  // The page is not trusted: only a non-empty string is a node, only a non-empty string a function.
+  for (const id of ["", 3, {}, ["x"]]) assert.equal(reportedNode(chosen, { tab: "tree", id }), chosen);
+  assert.deepEqual(reportedNode(null, { tab: "tree", id: "m", fn: 7 }), { id: "m", key: null });
+  assert.equal(reportedNode(chosen, null), chosen);
 });

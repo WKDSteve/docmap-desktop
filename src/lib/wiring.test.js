@@ -201,6 +201,12 @@ test("only the map frame can speak for the map", () => {
   }
 });
 
+test("the node the page reports is kept for the next reload", () => {
+  const start = MAIN.indexOf("if (data.tab) view.mapTab = data.tab;");
+  assert.ok(start > 0, "the page report sets the tab");
+  assert.match(MAIN.slice(start, start + 400), /view\.mapNode = reportedNode\(view\.mapNode, data\)/);
+});
+
 test("a request to open a file needs a click behind it", () => {
   assert.match(MAIN, /navigator\.userActivation/);
   const start = MAIN.indexOf('data.kind === "open-file"');

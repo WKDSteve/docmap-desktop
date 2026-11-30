@@ -5,22 +5,33 @@
 // Input from outside is untrusted: a path is accepted only when it names a file *inside* a repository, relative to
 // it. Nothing here reads a disk.
 
+// The path rule of code-ref/1 (appkit `schemas/code-ref/1`, "Paths"; `appkit-web/code-ref`, `file`), here because the
+// window has no package manager. web/test/code-ref-paths.test.mjs holds this copy to the kit's module.
+const MAX_PATH = 300;
+// Control characters other than tab, line break and carriage return, and the C1 block.
+const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
+// One word that leaves the repository: an absolute path, a home, a `..` segment (`leavesRepo` of the kit).
+const SPACE = "\\s\\x1c-\\x1f";
+const ESCAPE = new RegExp(
+  `(?:^|[${SPACE}"'=])(?:[/\\\\]|[A-Za-z]:[/\\\\]|~[/\\\\]|\\$\\{?HOME(?![\\p{L}\\p{N}_])|%[A-Za-z]+%)` +
+    `|(?:^|[${SPACE}"'=/\\\\])\\.\\.(?:[/\\\\]|[${SPACE}]|$)`,
+  "u"
+);
+
 /**
- * A repository-relative, forward-slash path, or null when the text is not one: empty, absolute (`/x`, `\\x`, `C:\x`,
- * `C:x`), home or variable (`~`, `$HOME`, `%VAR%`), with a `..` segment, a NUL, or a colon (a stream name).
+ * The path when it is one a code-ref may name as its `file`, else null: repository-relative, forward slashes, at most
+ * 300 characters, no control character, nothing that leaves the repository (absolute `/x` or `C:\x`, `~/`, `$HOME`,
+ * `%VAR%`, a `..` segment), no backslash, colon (a stream name) or NUL, no empty or `.` segment. Never normalized:
+ * there is one spelling of a path, so `a//b`, `./a` and `a\b` are refused rather than read as `a/b`.
  * @param {unknown} raw
  * @returns {string | null}
  */
 export function relativePath(raw) {
-  if (typeof raw !== "string" || raw === "" || raw.includes("\0")) return null;
-  if (/^[\\/~$%]/.test(raw) || raw.includes(":")) return null;
-  const parts = [];
-  for (const part of raw.replace(/\\/g, "/").split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") return null;
-    parts.push(part);
-  }
-  return parts.length ? parts.join("/") : null;
+  if (typeof raw !== "string" || raw === "") return null;
+  if ([...raw].length > MAX_PATH || CONTROL.test(raw) || ESCAPE.test(raw)) return null;
+  if (/[\\:\0]/.test(raw)) return null;
+  if (raw.split("/").some((part) => part === "" || part === ".")) return null;
+  return raw;
 }
 
 /**

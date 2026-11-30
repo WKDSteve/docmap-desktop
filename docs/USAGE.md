@@ -641,8 +641,11 @@ the function that holds the line (the innermost one; for a range, the one the ra
 module when the map has no function there. The node stays selected when the window reloads the map (a theme change, a
 new generation).
 
-What comes from outside is not trusted. An absolute path (`/x`, `C:\x`), `~`, `$HOME`, `..` and a project the app does
-not know are refused with a message in the status line, and nothing is searched for on the disk. A file that is not in
+What comes from outside is not trusted. An absolute path (`/x`, `C:\x`), `~/`, `$HOME`, `%VAR%`, `..` and a project the
+app does not know are refused with a message in the status line, and nothing is searched for on the disk. The path is
+taken in the one spelling a task's `code-ref` block uses (appkit's `code-ref/1`): forward slashes, no backslash or colon,
+no empty or `.` segment (`a//b`, `./a`, a trailing `/`), at most 300 characters. It is not tidied up into another
+spelling, so the app and the task refuse the same paths. A file that is not in
 the map opens the project and says so. The project must be in the workspace that is open; a map must exist (generate
 it first).
 

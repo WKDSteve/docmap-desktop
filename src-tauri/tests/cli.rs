@@ -433,3 +433,141 @@ fn report_joins_the_repositories_of_the_workspace_and_leaves_private_ones_out() 
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// Whether the process `pid` still runs; a zombie (ended, not yet reaped by whoever adopted it) does not. Asked of
+/// `ps`, which Linux and macOS both have.
+#[cfg(unix)]
+fn alive(pid: &str) -> bool {
+    let o = Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .expect("ps starts");
+    let stat = String::from_utf8_lossy(&o.stdout);
+    let stat = stat.trim();
+    !stat.is_empty() && !stat.starts_with('Z')
+}
+
+/// Wait up to `secs` seconds for `done`; whether it came.
+#[cfg(unix)]
+fn within(secs: u64, mut done: impl FnMut() -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    loop {
+        if done() {
+            return true;
+        }
+        if std::time::Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// On Linux and macOS the program is also the watcher of the process group of each child it starts (appkit's
+/// `child::watcher_main`, the first call of `main`): started with `--appkit-child-watcher` it only waits on descriptor
+/// 3, here a pipe with one byte in it (the group released), and ends without a word. Without that call the argument
+/// would be taken for a path and the window would start (the test ends it after a while and fails). In a process group
+/// of its own, so nothing of the test run is ever its group.
+#[cfg(unix)]
+#[test]
+fn the_program_is_the_watcher_of_its_childrens_groups() {
+    use std::io::Write;
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+
+    let _one = serial();
+    let mut watcher = Command::new("/bin/sh")
+        .args(["-c", "exec \"$0\" --appkit-child-watcher 3<&0"])
+        .arg(PROGRAM)
+        .env_clear()
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the program starts");
+    let mut pipe = watcher.stdin.take().unwrap();
+    pipe.write_all(&[1]).unwrap();
+    drop(pipe);
+    let ended = within(20, || watcher.try_wait().unwrap().is_some());
+    if !ended {
+        let _ = watcher.kill();
+    }
+    let out = watcher.wait_with_output().unwrap();
+    assert!(ended, "the watcher did not end: {out:?}");
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
+}
+
+/// The children of the app end with it, also when it is killed (SIGKILL, so none of its own code runs): `report` starts
+/// the engine through `proc` (appkit_core::child), here a script that answers `--capabilities` and then only sleeps;
+/// the app is killed while it waits, and the engine must be gone soon after. On macOS this needs `watcher_main` (no
+/// watcher without it); Linux falls back to a fork of the app as the watcher.
+#[cfg(unix)]
+#[test]
+fn a_killed_app_takes_its_children_with_it() {
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Ends the engine if the test fails before it is gone, so nothing sleeps on after the run.
+    struct Reap(Option<String>);
+    impl Drop for Reap {
+        fn drop(&mut self) {
+            if let Some(pid) = &self.0 {
+                let _ = Command::new("kill").args(["-9", pid]).status();
+            }
+        }
+    }
+
+    let _one = serial();
+    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("killed-app-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let (config, root) = (base.join("config"), base.join("one"));
+    std::fs::create_dir_all(&root).unwrap();
+    let pid_file = base.join("engine.pid");
+    let engine = base.join("engine.sh");
+    write(
+        &engine,
+        &format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = --capabilities ]; then echo '{{\"capabilities\":[\"fleet\"]}}'; exit 0; fi\n\
+             echo $$ > '{p}.tmp' && mv '{p}.tmp' '{p}'\n\
+             exec sleep 600\n",
+            p = pid_file.display()
+        ),
+    );
+    std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write(
+        &config.join("workspace.json"),
+        &serde_json::json!({ "projects": [], "engine": slash(&engine) }).to_string(),
+    );
+
+    let mut app = Command::new(PROGRAM)
+        .args(["report", &slash(&root)])
+        .env("DOCMAP_DESKTOP_CONFIG_DIR", &config)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("the program starts");
+    let started = within(30, || pid_file.is_file());
+    let pid = std::fs::read_to_string(&pid_file)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let mut reap = Reap((!pid.is_empty()).then(|| pid.clone()));
+    if !started {
+        let _ = app.kill();
+        let _ = app.wait();
+        panic!("the engine did not start");
+    }
+    assert!(alive(&pid), "the engine {pid} is not running");
+
+    app.kill().expect("the app is killed");
+    app.wait().expect("the app is reaped");
+    assert!(
+        within(20, || !alive(&pid)),
+        "the engine {pid} outlived the killed app"
+    );
+    reap.0 = None;
+    let _ = std::fs::remove_dir_all(&base);
+}

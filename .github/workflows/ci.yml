@@ -9,12 +9,13 @@
 # placeholder sidecar binary and a placeholder grammars file first: empty files, not a real engine. That is enough for
 # the build script's existence checks and for the one test that exercises sidecar *resolution* (does the configured path
 # resolve to a real file at all) -- a different question from "does the engine actually work", which belongs to
-# docmap.nvim's own CI, not this one. macOS is not built here (the rolling build and the release build it, with the real
-# engine).
+# docmap.nvim's own CI, not this one. Linux and macOS build the tests of the children of the program (jobs linux, macos);
+# their bundles are left to the rolling build and the release, with the real engine.
 #
 # Runs on GitHub-hosted runners for every event: the repository is public, and so is everything it fetches (appkit,
 # docmap.nvim and lib.nvim, the rolling engine), so no job needs a secret or the author's machine. Windows is the only
-# platform built and tested here; Linux is linted (job linux) and runs the quick checks (hygiene). The rolling build
+# platform whose whole suite runs here; Linux and macOS are linted and run the tests of the children (jobs linux,
+# macos), Linux runs the quick checks (hygiene). The rolling build
 # and the release keep their Windows leg on the self-hosted runner. A fork can edit this file in its pull request; the
 # repository requires approval before a workflow of an outside contributor runs, and a pull request never touches the
 # author's machine.
@@ -48,6 +49,8 @@ concurrency:
 
 env:
   PNPM_VERSION: "10.29.2"
+  # The tests of tests/cli.rs that the jobs linux and macos run: the children of the program end with it.
+  UNIX_CHILD_TESTS: the_program_is_the_watcher_of_its_childrens_groups a_killed_app_takes_its_children_with_it
 
 # Git Bash on the Windows images, bash on Linux; both with -e -o pipefail.
 defaults:
@@ -218,9 +221,9 @@ jobs:
         run: cargo test
 
   # The cfg(unix) branches of the Rust code (paths::hand_to_system through appkit_core::launch, views.rs, the editor
-  # start, the proc tests with sh) are compiled by no Windows run. This job compiles and lints them on Linux: clippy
-  # only, no tests and no bundle, with Tauri's system packages and the same kind of placeholder sidecar as above.
-  # macOS is left to the release build.
+  # start, the proc tests with sh) are compiled by no Windows run. This job compiles and lints them on Linux, with
+  # Tauri's system packages and the same kind of placeholder sidecar as above, and runs the tests of the children of
+  # the program (UNIX_CHILD_TESTS); no bundle.
   linux:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.results).linux != 'reuse' }}
@@ -252,6 +255,50 @@ jobs:
       - name: cargo clippy
         working-directory: src-tauri
         run: cargo clippy --locked --all-targets -- -D warnings
+
+      # The program is the watcher of its children's process groups, and a killed app takes its children with it
+      # (tests/cli.rs; appkit_core::child::watcher_main first in main). The other tests of the program are Windows'.
+      - name: the children end with the app
+        working-directory: src-tauri
+        # Both tests ran (a name that matches nothing would leave the step green with 0 tests).
+        run: |
+          cargo test --locked --test cli -- --exact $UNIX_CHILD_TESTS 2>&1 | tee child-tests.log
+          grep -q "test result: ok. 2 passed" child-tests.log
+
+  # The same on macOS, where the watcher of a child's group exists only because main calls watcher_main (without it a
+  # killed app leaves its children running): clippy for the cfg(target_os = "macos") code and the tests of the
+  # children. No bundle: the rolling build and the release build the app.
+  macos:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).macos != 'reuse' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - name: stage a placeholder engine sidecar
+        run: |
+          mkdir -p src-tauri/binaries src-tauri/resources/grammars
+          touch src-tauri/binaries/docmap-aarch64-apple-darwin
+          chmod +x src-tauri/binaries/docmap-aarch64-apple-darwin
+          touch src-tauri/resources/grammars/placeholder.dylib
+
+      - name: cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: the children end with the app
+        working-directory: src-tauri
+        # Both tests ran (a name that matches nothing would leave the step green with 0 tests).
+        run: |
+          cargo test --locked --test cli -- --exact $UNIX_CHILD_TESTS 2>&1 | tee child-tests.log
+          grep -q "test result: ok. 2 passed" child-tests.log
 
   # axe on the window, light and dark, with a hover, a focus and the dialogs open, in the Chrome of the image.
   page:

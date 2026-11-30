@@ -9,6 +9,7 @@ visibility: public
 # The app: the Rust of src-tauri, which embeds the window (src/) and checks the contract (contract/).
 test = @common,src-tauri,src,contract,assets
 linux = @common,src-tauri,src,contract,assets
+macos = @common,src-tauri,src,contract,assets
 # The window in Chrome.
 page = @common,src,assets
 # No paths: engine and web compare with the rolling engine of docmap.nvim, which moves without a change here.

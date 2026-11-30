@@ -45,7 +45,7 @@ gix = { version = "0.90.0", default-features = false, features = ["dirwalk", "sh
 # Every process this app starts for its own work (src/proc.rs): appkit_core::child binds it to the app
 # (job object, process group), limits time and output and logs the start; appkit_core::launch starts a
 # program of the person's (open, xdg-open). By tag; Cargo.lock pins the commit.
-appkit-core = { git = "https://github.com/WKDSteve/appkit", tag = "v0.59.0", version = "0.0.0" }
+appkit-core = { git = "https://github.com/WKDSteve/appkit", tag = "v0.92.2", version = "0.0.0" }
 # The runtime appkit_core::child runs on is Tauri's own; `rt-multi-thread` for `block_in_place` (proc.rs).
 # The version tauri already has in the tree: no new package.
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "macros"] }

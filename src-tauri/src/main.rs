@@ -119,6 +119,11 @@ pub(crate) fn portable(path: &std::path::Path) -> String {
 }
 
 fn main() {
+    // Before anything else: on Linux and macOS this program is also the watcher of the process group of each child it
+    // starts (`proc`, appkit_core::child). Started with `--appkit-child-watcher` it only waits for this app to end and
+    // never returns here; without the call macOS has no watcher and a killed app leaves its children running
+    // (docs/PROCESSES.md of appkit, 'Limits'). Nothing on Windows, where a job object does that work.
+    appkit_core::child::watcher_main();
     // The command line first: `--version`, `--help`, `status`, `stop` and the words of the setup end here, before a
     // window exists (`cli`). Everything else, `--open-at` and a path among it, starts the window as it always did.
     let args: Vec<String> = std::env::args().skip(1).collect();

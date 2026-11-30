@@ -42,8 +42,18 @@ mod imp {
         OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+        EnumWindows, GetWindowLongW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+        GWL_EXSTYLE, WM_CLOSE, WS_EX_TOOLWINDOW,
     };
+
+    /// Is a window one a person closes with its close button? Visible, and no tool window. The event loop of the app
+    /// (tao) keeps a window of its own that the system reports as visible (it needs `WS_VISIBLE` for its messages) and
+    /// marks as a tool window so it never shows in the taskbar. A `WM_CLOSE` to that one destroys it, the event loop
+    /// loses its target, and the app stays as a process without any window that nothing can close any more: what
+    /// `stop` did in every run before it left that window alone (measured on the release build of 0.6.0).
+    pub(super) fn closable(visible: bool, ex_style: u32) -> bool {
+        visible && ex_style & WS_EX_TOOLWINDOW == 0
+    }
 
     /// A path as the system writes it, compared the way Windows compares: without the verbatim prefix, without case,
     /// with one kind of separator.
@@ -127,7 +137,10 @@ mod imp {
         unsafe { GetWindowThreadProcessId(window, &mut pid) };
         // SAFETY: as above; a message to a window that is gone meanwhile is refused by the system, not undefined.
         let visible = unsafe { IsWindowVisible(window) } != 0;
-        if visible
+        // SAFETY: as above; the extended style is a plain value of the window (0 for a window that is gone).
+        #[allow(clippy::cast_sign_loss)] // the style bits, read as the signed value the API returns
+        let ex_style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+        if closable(visible, ex_style)
             && closing.pids.contains(&pid)
             && unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } != 0
         {
@@ -136,8 +149,8 @@ mod imp {
         1
     }
 
-    /// Ask the visible windows of the processes `pids` to close, as their close button does. Returns how many windows
-    /// were asked.
+    /// Ask the windows of the processes `pids` a person can close ([`closable`]) to close, as their close button does.
+    /// Returns how many windows were asked.
     pub(crate) fn close_windows(pids: &[u32]) -> usize {
         let mut closing = Closing { pids, posted: 0 };
         // SAFETY: the callback only runs inside this call, while `closing` is alive.
@@ -151,8 +164,24 @@ mod imp {
 #[cfg(windows)]
 #[cfg(test)]
 mod tests {
-    use super::imp::{close_windows, others, plain};
+    use super::imp::{closable, close_windows, others, plain};
     use std::path::Path;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        WS_EX_WINDOWEDGE,
+    };
+
+    /// The window of the app is closed; the event-loop window of tao (a visible tool window) is left alone, since
+    /// closing it leaves a process without any window behind; a hidden window is not asked.
+    #[test]
+    fn only_a_window_a_person_closes_is_asked() {
+        assert!(closable(true, WS_EX_WINDOWEDGE | WS_EX_APPWINDOW));
+        assert!(closable(true, 0));
+        let tao_event_target =
+            WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW;
+        assert!(!closable(true, tao_event_target));
+        assert!(!closable(false, WS_EX_WINDOWEDGE));
+    }
 
     #[test]
     fn a_path_is_compared_as_windows_does() {

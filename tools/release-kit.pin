@@ -8,5 +8,5 @@
 # To move to another tag: change both lines and the `uses:` lines of rolling.yml and release.yml, then
 #
 #     python tools/check-release-kit-pin.py
-tag = v0.90.1
-commit = ee62ddf701bde58c6efa43e7d1312913cc5d4af7
+tag = v0.92.2
+commit = 35d219e0dc86f17dd8a33bed1eae730b95da0ad2

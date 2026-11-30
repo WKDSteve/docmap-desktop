@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        uses: WKDSteve/appkit/ci-kit/plan@ee62ddf701bde58c6efa43e7d1312913cc5d4af7 # v0.90.1
+        uses: WKDSteve/appkit/ci-kit/plan@35d219e0dc86f17dd8a33bed1eae730b95da0ad2 # v0.92.2
         with:
           full: ${{ inputs.full }}
           token: ${{ github.token }}
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
       # The shape of this workflow (appkit ci-kit/check, from the pinned kit): every action on a commit, the kit on one,
       # plan first and read by every job, every job of .github/ci-plan.txt present, no always().
-      - uses: WKDSteve/appkit/ci-kit/check@ee62ddf701bde58c6efa43e7d1312913cc5d4af7 # v0.90.1
+      - uses: WKDSteve/appkit/ci-kit/check@35d219e0dc86f17dd8a33bed1eae730b95da0ad2 # v0.92.2
       - if: ${{ !cancelled() }}
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:

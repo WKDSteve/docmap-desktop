@@ -639,7 +639,7 @@ mod tests {
     // not get tested unless something actually exercises it — this is
     // that something, for the Rust half.
     fn tmp(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("docmap-serve-{name}"));
+        let dir = crate::testutil::temp_root().join(format!("docmap-serve-{name}"));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

@@ -67,12 +67,106 @@ pub fn unc_host() -> String {
     format!("203.0.113.{n}")
 }
 
-/// An empty directory under the temp directory, canonical (on Windows that is
-/// the `\\?\` form), emptied first if an earlier run left it behind.
+/// The folder of this test process for its scratch directories: `docmap-tests/<pid>` under the temp directory, made
+/// on first use (not canonical, like `temp_dir()`). A name the tests choose is unique only within one process: two
+/// test runs at once (two sessions, two worktrees, `cargo test` beside an editor's) each empty their own folders,
+/// never the other's. Folders left by runs that ended more than a day ago are taken away on first use.
+pub fn temp_root() -> PathBuf {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        let base = std::env::temp_dir().join("docmap-tests");
+        let root = base.join(std::process::id().to_string());
+        fs::create_dir_all(&root).unwrap();
+        let day = std::time::Duration::from_secs(24 * 60 * 60);
+        for entry in fs::read_dir(&base).into_iter().flatten().flatten() {
+            let old = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > day);
+            if old && entry.path() != root {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        root
+    })
+    .clone()
+}
+
+/// An empty directory in this process's folder of the temp directory
+/// (`temp_root`), canonical (on Windows that is the `\\?\` form), emptied
+/// first if an earlier test of the same run left it behind.
 pub fn fresh_dir(name: &str) -> PathBuf {
-    let root = fs::canonicalize(std::env::temp_dir()).unwrap();
+    let root = fs::canonicalize(temp_root()).unwrap();
     let dir = root.join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     fs::canonicalize(&dir).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Another test run at the same time used the same name (before, every run took `<temp>/<name>` itself and emptied
+    /// it first, so one run took the other's run away while it was being read: the agent runner's tests failed at
+    /// random when two `cargo test` ran at once). A folder of the same name outside this process's own stays.
+    #[test]
+    fn a_scratch_directory_leaves_another_runs_folder_of_the_same_name_alone() {
+        let name = format!("docmap-testutil-other-run-{}", std::process::id());
+        let theirs = std::env::temp_dir().join(&name);
+        fs::create_dir_all(&theirs).unwrap();
+        fs::write(theirs.join("run.json"), "{}").unwrap();
+
+        let mine = fresh_dir(&name);
+        assert!(
+            theirs.join("run.json").is_file(),
+            "the other run's folder was emptied"
+        );
+        assert!(mine.starts_with(fs::canonicalize(temp_root()).unwrap()));
+        assert!(
+            fs::read_dir(&mine).unwrap().next().is_none(),
+            "mine is empty"
+        );
+        let _ = fs::remove_dir_all(&theirs);
+    }
+
+    /// The folder is this process's: its id is the last part of the path.
+    #[test]
+    fn the_root_is_named_after_this_process() {
+        let root = temp_root();
+        assert_eq!(
+            root.file_name().unwrap().to_string_lossy(),
+            std::process::id().to_string()
+        );
+        assert!(root.is_dir());
+    }
+
+    /// No test takes the temp directory itself any more: a fixed name there is shared by every run on the machine.
+    #[test]
+    fn no_test_takes_the_temp_directory_itself() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut stack = vec![src];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.ends_with("testutil.rs")
+                {
+                    let text = fs::read_to_string(&path).unwrap();
+                    if text.contains(concat!("env::", "temp_dir()")) {
+                        found.push(path.display().to_string());
+                    }
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "take crate::testutil::temp_root() instead: {found:?}"
+        );
+    }
 }

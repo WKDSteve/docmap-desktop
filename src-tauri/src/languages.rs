@@ -452,7 +452,7 @@ mod tests {
     /// running in parallel (which `cargo test` does by default) cannot see
     /// each other's files.
     fn tree(name: &str, files: &[&str]) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("docmap-langs-{name}"));
+        let root = crate::testutil::temp_root().join(format!("docmap-langs-{name}"));
         let _ = fs::remove_dir_all(&root);
         for rel in files {
             let path = root.join(rel);

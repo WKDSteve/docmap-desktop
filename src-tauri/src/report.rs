@@ -318,7 +318,8 @@ mod tests {
 
     #[test]
     fn the_engine_of_the_settings_wins_when_its_file_is_there() {
-        let dir = std::env::temp_dir().join(format!("docmap-report-engine-{}", std::process::id()));
+        let dir = crate::testutil::temp_root()
+            .join(format!("docmap-report-engine-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("docmap.exe");
         std::fs::write(&file, b"").unwrap();
@@ -409,7 +410,8 @@ mod tests {
     /// The projects of the active workspace are read without the app, and nothing is written.
     #[test]
     fn the_workspace_is_read_without_the_app_and_left_as_it_is() {
-        let dir = std::env::temp_dir().join(format!("docmap-report-ws-{}", std::process::id()));
+        let dir =
+            crate::testutil::temp_root().join(format!("docmap-report-ws-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("workspaces")).unwrap();
         // nothing there: an empty default workspace, and no folder made

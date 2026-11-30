@@ -1130,7 +1130,7 @@ mod config_dir_tests {
     #[test]
     fn the_variable_moves_the_config_dir_and_empty_counts_as_unset() {
         let fallback = || Ok(PathBuf::from("real"));
-        let abs = std::env::temp_dir().join("docmap-fake-config");
+        let abs = crate::testutil::temp_root().join("docmap-fake-config");
         let moved = config_dir_from(Some(abs.clone().into()), fallback).expect("a dir");
         assert_eq!(moved, abs);
         let unset = config_dir_from(None, fallback).expect("a dir");

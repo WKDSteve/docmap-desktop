@@ -1085,7 +1085,7 @@ mod tests {
     use std::io::Write;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("docmap-traffic-{name}"));
+        let d = crate::testutil::temp_root().join(format!("docmap-traffic-{name}"));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

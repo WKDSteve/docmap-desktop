@@ -684,7 +684,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn a_target_that_is_not_there_is_an_error_of_the_app() {
-        let dir = std::env::temp_dir().join(format!("docmap-open-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join(format!("docmap-open-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let missing = dir.join("Foo & Bar").join("file.txt");
         let missing = missing.to_string_lossy();
@@ -825,7 +825,7 @@ mod tests {
 
     #[test]
     fn a_path_is_refused_on_its_shape_before_the_disk_is_touched() {
-        let root = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let root = fs::canonicalize(crate::testutil::temp_root()).unwrap();
         // Absolute, drive-lettered and rooted forms all escape `join`.
         // By the *message*: a refusal after the disk had been touched ends
         // in `Err` too (the UNC form would only make the test slow while
@@ -847,7 +847,7 @@ mod tests {
 
     #[test]
     fn a_path_inside_the_root_resolves_and_one_that_leaves_it_does_not() {
-        let root = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let root = fs::canonicalize(crate::testutil::temp_root()).unwrap();
         let dir = root.join("docmap-resolve-inside");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("sub")).unwrap();
@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn only_documents_whose_open_is_to_show_them_go_to_the_desktop() {
-        let dir = std::env::temp_dir().join("docmap-inert");
+        let dir = crate::testutil::temp_root().join("docmap-inert");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         for (name, inert) in [
@@ -899,7 +899,7 @@ mod tests {
     fn the_execute_bit_alone_does_not_make_a_document_a_program() {
         // A FAT or exFAT volume reports every file as 0755.
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join("docmap-inert-fat");
+        let dir = crate::testutil::temp_root().join("docmap-inert-fat");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("README.md");
@@ -911,7 +911,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_link_to_another_machine_is_refused_before_it_is_followed() {
-        let root = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let root = fs::canonicalize(crate::testutil::temp_root()).unwrap();
         let dir = root.join("docmap-network-link");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -1668,7 +1668,7 @@ mod tests {
         // `l.png -> d\i.png` and `d -> \\host\share`: the second link is in the
         // *middle* of the first one's target, where a look at the last
         // component alone does not see it.
-        let root = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let root = fs::canonicalize(crate::testutil::temp_root()).unwrap();
         let dir = root.join("docmap-network-chain");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -1690,7 +1690,7 @@ mod tests {
 
     #[test]
     fn dot_dot_is_collapsed_before_anything_is_opened() {
-        let root = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let root = fs::canonicalize(crate::testutil::temp_root()).unwrap();
         let dir = root.join("docmap-collapse");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("a")).unwrap();
@@ -1719,7 +1719,7 @@ mod tests {
     #[test]
     fn an_executable_is_never_inert_whatever_it_is_called() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join("docmap-inert-exec");
+        let dir = crate::testutil::temp_root().join("docmap-inert-exec");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("run.md");
@@ -1893,7 +1893,7 @@ mod tests {
     /// A scratch directory under the OS temp dir, cleared first so a
     /// previous run's leftovers cannot pass this one.
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("docmap-subdirs-{name}"));
+        let dir = crate::testutil::temp_root().join(format!("docmap-subdirs-{name}"));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -2260,7 +2260,8 @@ mod tests {
 
     #[test]
     fn the_sidecar_is_looked_up_beside_the_executable() {
-        let dir = std::env::temp_dir().join(format!("docmap-sidecar-{}", std::process::id()));
+        let dir =
+            crate::testutil::temp_root().join(format!("docmap-sidecar-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let deps = dir.join("deps");
         let other = dir.join("other");

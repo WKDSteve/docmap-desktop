@@ -699,7 +699,8 @@ mod remove_tests {
     #[test]
     fn a_partial_clone_is_removed_once_the_file_held_open_is_let_go() {
         use std::os::windows::fs::OpenOptionsExt;
-        let dir = std::env::temp_dir().join(format!("docmap-partial-clone-{}", std::process::id()));
+        let dir = crate::testutil::temp_root()
+            .join(format!("docmap-partial-clone-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(".git")).unwrap();
         let pack = dir.join(".git").join("tmp_pack_x");
         std::fs::write(&pack, b"pack").unwrap();
@@ -722,7 +723,7 @@ mod remove_tests {
 
     #[test]
     fn a_folder_that_is_not_there_counts_as_removed() {
-        let dir = std::env::temp_dir().join("docmap-partial-clone-never-made");
+        let dir = crate::testutil::temp_root().join("docmap-partial-clone-never-made");
         assert!(remove_dir_patiently(&dir, Duration::from_millis(10)));
     }
 

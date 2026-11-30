@@ -143,7 +143,8 @@ mod tests {
     use super::*;
 
     fn missing(name: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("docmap-shellopen-{}", std::process::id()));
+        let dir =
+            crate::testutil::temp_root().join(format!("docmap-shellopen-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir.join(name).to_string_lossy().into_owned()
     }
@@ -175,7 +176,7 @@ mod tests {
     #[test]
     #[ignore = "opens two Explorer windows"]
     fn hand_check_open_and_reveal() {
-        let dir = std::env::temp_dir().join("docmap-shellopen-hand-check");
+        let dir = crate::testutil::temp_root().join("docmap-shellopen-hand-check");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("select me & see.txt");
         std::fs::write(&file, b"x").unwrap();

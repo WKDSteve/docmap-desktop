@@ -222,7 +222,7 @@ mod tests {
 
     /// A map directory holding one artifact with the given nodes.
     fn map_with(name: &str, nodes: serde_json::Value) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("docmap-deps-{name}"));
+        let dir = crate::testutil::temp_root().join(format!("docmap-deps-{name}"));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let doc = serde_json::json!({ "meta": { "schema": 5 }, "nodes": nodes });
@@ -323,7 +323,7 @@ mod tests {
         // `HOSTING.md`'s reading rule: tolerate forward. A node with no
         // `module` and no `requires_external` contributes nothing and must
         // not abort the file.
-        let dir = std::env::temp_dir().join("docmap-deps-tolerant");
+        let dir = crate::testutil::temp_root().join("docmap-deps-tolerant");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(

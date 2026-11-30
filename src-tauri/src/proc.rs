@@ -715,7 +715,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_child_takes_the_exe_of_a_name_and_skips_a_batch_file_earlier_on_path() {
-        let root = std::env::temp_dir().join(format!("docmap-resolve-{}", std::process::id()));
+        let root =
+            crate::testutil::temp_root().join(format!("docmap-resolve-{}", std::process::id()));
         let (early, late) = (root.join("early"), root.join("late"));
         std::fs::create_dir_all(&early).unwrap();
         std::fs::create_dir_all(&late).unwrap();

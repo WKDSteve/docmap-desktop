@@ -644,7 +644,7 @@ mod tests {
     // per request. Now once per engine, and again only when the file changes.
     #[test]
     fn capabilities_are_asked_once_per_engine_file() {
-        let dir = std::env::temp_dir().join(format!("docmap-caps-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join(format!("docmap-caps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let engine = counting_engine(&dir, "1");
@@ -698,7 +698,8 @@ echo '{\"capabilities\":[\"api\"]}'
     // restarted; only exit 0 and the old engine's exit 2 are remembered.
     #[test]
     fn a_one_off_failure_of_capabilities_is_asked_again() {
-        let dir = std::env::temp_dir().join(format!("docmap-caps-flaky-{}", std::process::id()));
+        let dir =
+            crate::testutil::temp_root().join(format!("docmap-caps-flaky-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let engine = flaky_engine(&dir);
@@ -748,7 +749,7 @@ echo '{\"capabilities\":[\"api\"]}'
 
     #[test]
     fn a_plain_path_goes_as_it_is() {
-        let file = TempAnswer::write_in(&std::env::temp_dir(), "answer", "{}").unwrap();
+        let file = TempAnswer::write_in(&crate::testutil::temp_root(), "answer", "{}").unwrap();
         if file.path().to_str().is_some_and(str::is_ascii) {
             assert_eq!(answer_arg(file.path()), file.path());
         }
@@ -757,7 +758,7 @@ echo '{\"capabilities\":[\"api\"]}'
     #[cfg(windows)]
     #[test]
     fn a_path_outside_the_code_page_goes_in_its_short_ascii_form() {
-        let dir = std::env::temp_dir().join(format!("docmap-中-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join(format!("docmap-中-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("docmap-answer-1.txt");
         std::fs::write(&file, "{}").unwrap();
@@ -813,7 +814,7 @@ echo '{\"capabilities\":[\"api\"]}'
     #[test]
     fn the_answer_file_holds_the_text_and_goes_away() {
         let text = "{\"results\": []}\nline two";
-        let file = TempAnswer::write_in(&std::env::temp_dir(), "answer", text).unwrap();
+        let file = TempAnswer::write_in(&crate::testutil::temp_root(), "answer", text).unwrap();
         let path = file.path().to_path_buf();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         drop(file);

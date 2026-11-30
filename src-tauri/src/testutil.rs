@@ -70,7 +70,8 @@ pub fn unc_host() -> String {
 /// The folder of this test process for its scratch directories: `docmap-tests/<pid>` under the temp directory, made
 /// on first use (not canonical, like `temp_dir()`). A name the tests choose is unique only within one process: two
 /// test runs at once (two sessions, two worktrees, `cargo test` beside an editor's) each empty their own folders,
-/// never the other's. Folders left by runs that ended more than a day ago are taken away on first use.
+/// never the other's. On first use, the folders of other runs whose own entry was last changed more than a day ago
+/// (a new scratch directory in it changes it; nothing the test writes deeper does) are taken away.
 pub fn temp_root() -> PathBuf {
     static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     ROOT.get_or_init(|| {

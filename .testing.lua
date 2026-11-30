@@ -164,6 +164,27 @@ return {
 					RULES_TRUST = "",
 				},
 			},
+			-- The fixture project with an engine whose runtime-analysis.nvim throws while loading (a script with the
+			-- documented answers, telemetry-reason-config.mjs): the note over Analysis -> Telemetry says why.
+			["window-telemetry-reason"] = {
+				build = {
+					{ "cargo", "tauri", "build", "--no-bundle", "--", "--locked" },
+					{ "node", "scripts/e2e/map-history-fixture.mjs" },
+				},
+				build_timeout_ms = 1800000,
+				prepare = { "node", "scripts/e2e/telemetry-reason-config.mjs", "${temp}/config" },
+				run = {
+					"src-tauri/target/release/docmap-desktop.exe",
+					"--open-at=project|lua/app/core/init.lua:3",
+				},
+				env = {
+					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
+					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					LOCALAPPDATA = "${temp}/local",
+					RULES_VAULT = "",
+					RULES_TRUST = "",
+				},
+			},
 		},
 	},
 }

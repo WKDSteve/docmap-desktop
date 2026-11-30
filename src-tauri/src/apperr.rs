@@ -445,6 +445,7 @@ mod tests {
         ("main.rs", include_str!("main.rs")),
         ("menu.rs", include_str!("menu.rs")),
         ("nvim.rs", include_str!("nvim.rs")),
+        ("offscreen.rs", include_str!("offscreen.rs")),
         ("open_at.rs", include_str!("open_at.rs")),
         ("paths.rs", include_str!("paths.rs")),
         ("proc.rs", include_str!("proc.rs")),

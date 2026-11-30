@@ -15,6 +15,11 @@
 // "...\msedgewebview2.exe" that took the focus on the runner. tauri-driver 2.1 cannot carry `excludeSwitches`, it
 // replaces `ms:edgeOptions` wholesale; on Windows it does nothing but that mapping, which `nativeCapabilities` does
 // here.
+//
+// And not even the app's window where anyone looks: the rolling build runs this on a runner that is a person's own
+// desktop. The driver starts the app with DOCMAP_DESKTOP_OFFSCREEN=1 (inherited), so its window is created outside
+// every screen, without focus and without a taskbar button; it is still shown and renders, which is what is checked.
+// On Windows the smoke also checks that it really is out there. DOCMAP_E2E_VISIBLE=1 shows it, to look at it.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -53,9 +58,11 @@ if (windows && !native) skip('msedgedriver not found (version of the installed W
 const outDir = resolve(process.env.DOCMAP_E2E_OUT ?? resolve(root, 'src-tauri/target/e2e'));
 const port = 4500 + Math.floor(Math.random() * 400);
 const wd = `http://127.0.0.1:${port}`;
+const offscreen = process.env.DOCMAP_E2E_VISIBLE !== '1';
+const env = { ...process.env, ...(offscreen ? { DOCMAP_DESKTOP_OFFSCREEN: '1' } : {}) };
 const proc = windows
-  ? spawn(native, [`--port=${port}`, '--host=127.0.0.1'], { stdio: 'ignore', windowsHide: true })
-  : spawn(driver, ['--port', String(port)], { stdio: 'ignore', windowsHide: true });
+  ? spawn(native, [`--port=${port}`, '--host=127.0.0.1'], { stdio: 'ignore', windowsHide: true, env })
+  : spawn(driver, ['--port', String(port)], { stdio: 'ignore', windowsHide: true, env });
 const failures = [];
 const check = (cond, msg) => {
   console.log(`${cond ? '  ok   ' : '  FAIL '}${msg}`);
@@ -99,6 +106,13 @@ try {
   check(body > 0, `the page is rendered (${body} characters of text)`);
   const rect = await call('GET', `${s}/window/rect`);
   check(rect.width > 300 && rect.height > 200, `the window has a size (${rect.width}x${rect.height})`);
+  // (Windows only: a Linux window manager may place a window where it likes.)
+  if (offscreen && windows) {
+    check(
+      rect.x + rect.width < 0 && rect.y + rect.height < 0,
+      `the window is outside every screen (${rect.x},${rect.y}), DOCMAP_DESKTOP_OFFSCREEN`,
+    );
+  }
 
   mkdirSync(outDir, { recursive: true });
   const png = await call('GET', `${s}/screenshot`);

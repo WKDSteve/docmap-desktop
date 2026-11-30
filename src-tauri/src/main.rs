@@ -27,6 +27,7 @@ mod instances;
 mod languages;
 mod menu;
 mod nvim;
+mod offscreen;
 mod open_at;
 mod paths;
 mod proc;
@@ -130,8 +131,17 @@ fn main() {
     if let Some(code) = cli::early(&args) {
         std::process::exit(code);
     }
+    let mut context = tauri::generate_context!();
+    // The smoke of a release build opens the real window where nobody sees it (`offscreen`).
+    let outside = offscreen::wanted(std::env::var(offscreen::ENV).ok().as_deref());
+    if outside {
+        offscreen::place(&mut context.config_mut().app.windows);
+    }
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
+            if outside {
+                offscreen::show_outside(app)?;
+            }
             // Registered once. `set_menu` replaces the menu on every
             // language and selection change, and a handler registered per
             // rebuild would fire once per rebuild it outlived.
@@ -254,7 +264,7 @@ fn main() {
             rules::commands::rules_predicate_source,
             rules::commands::rules_judged
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("docmap-desktop failed to start")
         .run(|app, event| {
             // A run that outlives the app would spend money with nobody

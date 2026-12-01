@@ -222,7 +222,9 @@ leg is not experimental, no archive listing is piped into `grep -q`.
 **Tauri smoke.** Before the installer goes up, the rolling build opens the real window of exactly that build
 (`scripts/e2e/tauri_smoke.mjs`: title, rendered page, size, a screenshot as the artifact `tauri-smoke-windows`). The
 window opens outside every screen, without focus and without a taskbar button (`DOCMAP_DESKTOP_OFFSCREEN=1`, which
-the smoke sets; `DOCMAP_E2E_VISIBLE=1` shows it): the runner is a desktop someone works on. On
+the smoke sets; `DOCMAP_E2E_VISIBLE=1` shows it): the runner is a desktop someone works on. Its last step on
+Windows is `docmap-desktop stop` of that same file: the app it started must be gone within 5 s (exit 0); `stop` finds
+only windows of that file, never an installed docmap-desktop that is open. On
 Windows it needs an `msedgedriver` of the installed WebView2 on the runner's PATH (`tauri-driver` only on Linux: on
 Windows the smoke talks to msedgedriver itself, so WebView2 starts without `--enable-logging`, which would give it a
 console window of its own; every program it starts is hidden), installed once (the driver from `msedgedriver.microsoft.com/<version>/edgedriver_win64.zip`, its

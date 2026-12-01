@@ -20,6 +20,9 @@
 // desktop. The driver starts the app with DOCMAP_DESKTOP_OFFSCREEN=1 (inherited), so its window is created outside
 // every screen, without focus and without a taskbar button; it is still shown and renders, which is what is checked.
 // On Windows the smoke also checks that it really is out there. DOCMAP_E2E_VISIBLE=1 shows it, to look at it.
+//
+// Its last step on Windows: `<exe> stop` must end the app it started within 5 s (exit 0, the process gone). `stop`
+// finds only windows of this very file, never an installed docmap-desktop the person has open.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -27,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SKIP = 77;
+// how long `stop` may take until the app process is gone (measured: about 250 ms)
+const STOP_LIMIT_MS = 5000;
 const skip = (why) => {
   console.log(`SKIP: ${why}`);
   process.exit(SKIP);
@@ -118,6 +123,32 @@ try {
   const png = await call('GET', `${s}/screenshot`);
   writeFileSync(resolve(outDir, 'docmap_window.png'), Buffer.from(png, 'base64'));
   console.log(`screenshot: ${resolve(outDir, 'docmap_window.png')}`);
+
+  // Last, on Windows: `stop` (the command line of this very file) closes the window it started, within seconds and
+  // without force. docmap-desktop@4d71e0d: it asks only windows a person would close; asked the hidden tool window of
+  // the event loop as well, the app stayed open and stop gave up after its wait. The WebDriver session is gone after it.
+  if (windows) {
+    const cli = (word) => spawnSync(app, [word], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+    const alive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const open = cli('status');
+    const pid = Number((open.stdout ?? '').match(/process (\d+)/)?.[1] ?? 0);
+    check(open.status === 0 && pid > 0, `status finds the started app: ${(open.stdout ?? '').trim()}`);
+    const t0 = Date.now();
+    const stopped = cli('stop');
+    check(stopped.status === 0, `stop: ${(stopped.stdout ?? '').trim() || '(nothing said)'} (exit ${stopped.status})`);
+    while (pid > 0 && alive(pid) && Date.now() - t0 < STOP_LIMIT_MS) await new Promise((r) => setTimeout(r, 100));
+    const ms = Date.now() - t0;
+    const gone = pid > 0 && !alive(pid);
+    check(gone && ms <= STOP_LIMIT_MS, `the app process ${pid} ended within ${STOP_LIMIT_MS} ms of stop (${ms} ms)`);
+    if (gone) session = undefined;
+  }
 } catch (e) {
   failures.push(String(e));
   console.log(`  FAIL ${e}`);

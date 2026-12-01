@@ -423,6 +423,7 @@ mod tests {
         ("agent/runner.rs", include_str!("agent/runner.rs")),
         ("agent/store.rs", include_str!("agent/store.rs")),
         ("apperr.rs", include_str!("apperr.rs")),
+        ("check_start.rs", include_str!("check_start.rs")),
         ("cli.rs", include_str!("cli.rs")),
         ("command_entry.rs", include_str!("command_entry.rs")),
         ("command_entry/env.rs", include_str!("command_entry/env.rs")),

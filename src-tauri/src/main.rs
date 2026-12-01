@@ -11,6 +11,7 @@
 
 mod agent;
 mod apperr;
+mod check_start;
 mod cli;
 mod command_entry;
 mod contract;
@@ -128,10 +129,18 @@ fn main() {
     // The command line first: `--version`, `--help`, `status`, `stop` and the words of the setup end here, before a
     // window exists (`cli`). Everything else, `--open-at` and a path among it, starts the window as it always did.
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The context holds the page this binary embeds (no window yet): `--check-start` checks it, the window loads it.
+    let mut context = tauri::generate_context!();
+    // `--check-start`: would the app start? One line, no window, no work of the engine (`check_start`).
+    if let Some(asked) = appkit_core::check_start::requested(&args) {
+        std::process::exit(match asked {
+            Ok(()) => check_start::run(&context),
+            Err(why) => appkit_core::check_start::usage(&format!("{}: {why}", cli::COMMAND)),
+        });
+    }
     if let Some(code) = cli::early(&args) {
         std::process::exit(code);
     }
-    let mut context = tauri::generate_context!();
     // The smoke of a release build opens the real window where nobody sees it (`offscreen`).
     let outside = offscreen::wanted(std::env::var(offscreen::ENV).ok().as_deref());
     if outside {

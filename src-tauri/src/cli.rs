@@ -110,6 +110,9 @@ pub(crate) fn help_text() -> String {
   {COMMAND} report [<root>...] [--json] [--top=<n>] [--with-generated]
                                           duplicates, quicks and findings over many repositories (default:
                                           the projects of the workspace); progress on stderr, the report on stdout
+  {COMMAND} --check-start                would the app start? one line of JSON (appkit-check-start/1): its
+                                          configuration, page, engine and WebView2, without a window; no
+                                          proof that it renders. Exit 0 yes, 1 a check failed
   {COMMAND} version | --version          the version
   {COMMAND} help [<command>]             this text, or what one command does (also <command> --help)
 The setup of the app makes the command `{COMMAND}` for every new terminal; the engine `docmap.exe` next to it is

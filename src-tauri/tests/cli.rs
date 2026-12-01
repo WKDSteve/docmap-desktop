@@ -571,3 +571,64 @@ fn a_killed_app_takes_its_children_with_it() {
     reap.0 = None;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// `--check-start`: one line `appkit-check-start/1` on stdout, no window. A workspace that does not read is a red check
+/// and exit 1; the switch with other words is wrong usage.
+#[test]
+fn check_start_answers_in_one_line_without_a_window() {
+    let _one = serial();
+    let config = Dir::new("check-start");
+    let run_in = |dir: &Path, args: &[&str]| {
+        Command::new(PROGRAM)
+            .args(args)
+            .env("DOCMAP_DESKTOP_CONFIG_DIR", dir)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("the program starts")
+    };
+    let started = std::time::Instant::now();
+    let o = run_in(&config.0, &["--check-start"]);
+    let took = started.elapsed();
+    let text = out(&o);
+    assert_eq!(text.lines().count(), 1, "one line: {text:?}");
+    let doc: serde_json::Value = serde_json::from_str(text.trim()).expect("JSON");
+    assert_eq!(doc["schema"], "appkit-check-start/1");
+    assert_eq!(doc["proves"], "no window");
+    assert_eq!(doc["version"], VERSION);
+    let names: Vec<&str> = doc["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["config", "assets", "engine", "webview2"]);
+    assert_eq!(
+        doc["checks"][0]["ok"], true,
+        "no workspace yet is a first start: {doc}"
+    );
+    assert_eq!(doc["checks"][1]["ok"], true, "the page is embedded: {doc}");
+    assert_eq!(
+        o.status.code(),
+        Some(if doc["ok"] == true { 0 } else { 1 }),
+        "the exit code says what ok says: {doc}"
+    );
+    assert!(
+        took.as_secs() < 20,
+        "no window, no engine: it answers at once ({took:?})"
+    );
+
+    std::fs::write(config.0.join("workspace.json"), "{ not json").unwrap();
+    let red = run_in(&config.0, &["--check-start"]);
+    let doc: serde_json::Value = serde_json::from_str(out(&red).trim()).expect("JSON");
+    assert_eq!(doc["ok"], false);
+    assert_eq!(
+        doc["checks"][0]["ok"], false,
+        "a workspace that does not read: {doc}"
+    );
+    assert_eq!(red.status.code(), Some(1));
+
+    let wrong = run_in(&config.0, &["--check-start", "--headed"]);
+    assert_eq!(wrong.status.code(), Some(2));
+    assert!(out(&wrong).is_empty(), "wrong usage writes no line");
+    assert!(err(&wrong).contains("--headed"), "{}", err(&wrong));
+}

@@ -8,7 +8,9 @@ return {
 			-- The release build of this checkout in the WebView2 of its own window, started by tauri-driver (engine
 			-- "webview"). Everything it writes goes to a folder of the run: its config directory (projects, workspaces,
 			-- clones; DOCMAP_DESKTOP_CONFIG_DIR), the page's storage (WEBVIEW2_USER_DATA_FOLDER) and the Neovim folders it
-			-- reads (LOCALAPPDATA). Never the user's own.
+			-- reads (LOCALAPPDATA). Never the user's own. Every window opens outside the screens (DOCMAP_DESKTOP_OFFSCREEN,
+			-- src-tauri/src/offscreen.rs): no window pops up, takes the focus or shows in the taskbar while a sheet runs;
+			-- WebView2 still renders, so screenshots stay whole.
 			["window"] = {
 				build = { "cargo", "tauri", "build", "--no-bundle", "--", "--locked" },
 				-- A release rebuild alone takes about 8 minutes and more on a busy machine: 30 minutes per build step
@@ -18,6 +20,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					-- The rulesets of a sheet are the fixture's, never a vault or a trusted folder of whoever runs it.
 					RULES_VAULT = "",
@@ -36,6 +39,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -54,6 +58,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -72,6 +77,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -95,6 +101,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -119,6 +126,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -139,6 +147,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -159,6 +168,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",
@@ -180,6 +190,7 @@ return {
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+					DOCMAP_DESKTOP_OFFSCREEN = "1",
 					LOCALAPPDATA = "${temp}/local",
 					RULES_VAULT = "",
 					RULES_TRUST = "",

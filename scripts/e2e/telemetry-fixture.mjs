@@ -17,9 +17,10 @@
 //
 // Exit 0: written. Exit 1: no engine or no grammars, or the engine failed (what it said is printed).
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RESTAGE, requireCurrentEngine, stagedEngine } from './staged-engine.mjs';
 
 export const NAMESPACE = 'docmap-sheet-telemetry';
 
@@ -32,14 +33,10 @@ const fail = (why) => {
   process.exit(1);
 };
 
-const bins = join(root, 'src-tauri', 'binaries');
-const engine = existsSync(bins)
-  ? readdirSync(bins)
-      .filter((n) => n.startsWith('docmap-'))
-      .map((n) => join(bins, n))
-      .find((p) => statSync(p).size > 0)
-  : undefined;
-if (!engine) fail(`no engine in ${bins}: stage one first (scripts/build-install.ps1 -BuildOnly does)`);
+const engine = stagedEngine(root);
+if (!engine) fail(`no engine in src-tauri/binaries: stage one first (${RESTAGE} does)`);
+// An engine older than engine.lock writes maps without what the sheets look for: refused here, with the cause.
+requireCurrentEngine(root, engine);
 const grammars = join(root, 'src-tauri', 'resources', 'grammars');
 if (!existsSync(grammars)) fail(`no grammars in ${grammars}: without them the map has no functions`);
 

@@ -298,8 +298,12 @@ The real window has test sheets of testing.nvim (`TESTS/sheets/`, engine
 run, never your own: `DOCMAP_DESKTOP_CONFIG_DIR` (an absolute path; a
 relative one is refused) moves the app's config directory (projects,
 workspaces, clones), `WEBVIEW2_USER_DATA_FOLDER` the
-page's storage, `LOCALAPPDATA` the Neovim folders it reads. Not part of CI (the
-window needs a desktop):
+page's storage, `LOCALAPPDATA` the Neovim folders it reads. The window opens
+outside the screens (`DOCMAP_DESKTOP_OFFSCREEN=1`), so nothing pops up while a
+sheet runs. The sheets with a fixture project use the engine staged in
+`src-tauri/binaries`; one older than `engine.lock` is refused with the command
+that stages a current one (`scripts/build-install.ps1 -BuildOnly
+-RefreshEngine`). Not part of CI (the window needs a desktop):
 
 ```bash
 testing sheets run --sheet engine-panel

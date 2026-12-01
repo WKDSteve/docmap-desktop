@@ -158,12 +158,12 @@ jobs:
       - name: node --check (the frontend actually parses)
         if: ${{ !cancelled() }}
         run: |
-          for f in src/*.js src/lib/*.js; do
+          for f in src/*.js src/lib/*.js scripts/e2e/*.mjs; do
             node --check "$f"
           done
       - name: node --test
         if: ${{ !cancelled() }}
-        run: node --test src/lib/*.test.js
+        run: node --test src/lib/*.test.js scripts/e2e/*.test.mjs
 
   test:
     needs: plan

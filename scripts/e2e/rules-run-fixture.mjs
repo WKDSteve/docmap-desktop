@@ -19,9 +19,10 @@
 // Exit 0: written. Exit 1: no engine, or the engine did not plan or validate as expected (what it said is printed).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RESTAGE, requireCurrentEngine, stagedEngine } from './staged-engine.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const dest = join(root, 'src-tauri', 'target', 'sheet-fixtures', 'rules-decide');
@@ -35,14 +36,10 @@ const fail = (why) => {
   process.exit(1);
 };
 
-const bins = join(root, 'src-tauri', 'binaries');
-const engine = existsSync(bins)
-  ? readdirSync(bins)
-      .filter((n) => n.startsWith('docmap-'))
-      .map((n) => join(bins, n))
-      .find((p) => statSync(p).size > 0)
-  : undefined;
-if (!engine) fail(`no engine in ${bins}: stage one first (scripts/build-install.ps1 -BuildOnly does)`);
+const engine = stagedEngine(root);
+if (!engine) fail(`no engine in src-tauri/binaries: stage one first (${RESTAGE} does)`);
+// An engine older than engine.lock writes maps without what the sheets look for: refused here, with the cause.
+requireCurrentEngine(root, engine);
 
 rmSync(dest, { recursive: true, force: true });
 mkdirSync(dest, { recursive: true });

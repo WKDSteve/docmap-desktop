@@ -17,6 +17,9 @@ return {
 				-- (testing.nvim: build_timeout_ms, default 10).
 				build_timeout_ms = 1800000,
 				run = { "src-tauri/target/release/docmap-desktop.exe" },
+				-- `testing check-start`: the same program asked without a window (appkit-check-start/1: config, embedded
+				-- page, engine, WebView2 runtime). No render is proven; the sheets and the rolling smoke stay the real start.
+				check_start = { exe = "src-tauri/target/release/docmap-desktop.exe", args = { "--check-start" } },
 				env = {
 					DOCMAP_DESKTOP_CONFIG_DIR = "${temp}/config",
 					WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",

@@ -13,9 +13,7 @@
 > **know your project**
 
 A desktop workspace for the module maps [docmap.nvim](https://github.com/WKDSteve/docmap.nvim)
-generates: add several projects, look at any of them, switch between them
-quickly. The kind of shell an IDE or Blender put in front of a
-project — a list you load from, not one window per thing.
+generates: add several projects, open any of them and switch between them.
 
 **Status: beta.** In use and released in versions (newest: v0.6.0); the surface is not frozen yet.
 

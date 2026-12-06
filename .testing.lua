@@ -1,8 +1,103 @@
 -- .testing.lua -- what the test sheets of this repository run against (testing.nvim, docs/SHEETS.md there). The sheets
 -- in TESTS/sheets only name an app; how it starts is here, under testing.nvim's trust gate. docmap-desktop has no Lua
 -- spec.
+--
+-- `ci`: the pipeline of `testing ci` / `testing ci commit` (testing.nvim docs/CI.md, "Native apps") as process steps,
+-- so a commit is checked in a worktree of its own and never in the checkout other sessions work in. docmap-desktop has
+-- no Lua spec, so `--quick` has no spec selection to make: `quick` is the cheap part that reaches every diff (format,
+-- the repository's own checks, the Node tests of the frontend and of the web page), `full` adds clippy and the Rust
+-- tests, as the jobs hygiene, test and web of the CI. `browser` is the e2e tests of the web page (Playwright, the
+-- Chrome of the machine): not in `full`; run it by name (`--profile=browser`). The engine comes from the machine, not
+-- from a download: without DOCMAP_TEST_ENGINE (cargo test) and DOCMAP_WEB_SIDECAR (the web tests) the tests that
+-- compare with it skip, so set them in the environment that starts the run to include them. A worktree has no
+-- `target/`, no `node_modules` and no engine beside the app (`sidecar` stages empty stand-ins, as the CI does, so that
+-- Tauri builds): start the run with CARGO_TARGET_DIR set to the target of the main checkout (cargo locks it), pnpm
+-- links from its store. cargo and node live on Windows, not in WSL2: start a quick run with `--no-wsl`.
+
+-- On Windows pnpm is a shell script libuv cannot spawn, so the step starts the pnpm.cmd shim; elsewhere it is `pnpm`.
+local pnpm = package.config:sub(1, 1) == "\\" and "pnpm.cmd" or "pnpm"
+local manifest = "src-tauri/Cargo.toml"
+
+-- the empty stand-ins of the engine and its grammars that tauri.windows.conf.json names; a file that is there stays
+local sidecar = table.concat({
+	"import pathlib",
+	"for f in ('src-tauri/binaries/docmap-x86_64-pc-windows-msvc.exe',"
+		.. " 'src-tauri/resources/grammars/placeholder.dll'):",
+	"    p = pathlib.Path(f); p.parent.mkdir(parents=True, exist_ok=True)",
+	"    p.exists() or p.touch()",
+}, "\n")
+
+-- node --check on src/*.js, src/lib/*.js and scripts/e2e/*.mjs (the loop of the job hygiene); the first failure ends it
+local node_check = table.concat({
+	"import glob, shutil, subprocess, sys",
+	"node = shutil.which('node')",
+	"for f in sorted(glob.glob('src/*.js') + glob.glob('src/lib/*.js') + glob.glob('scripts/e2e/*.mjs')):",
+	"    if subprocess.run([node, '--check', f]).returncode: sys.exit(f'node --check failed: {f}')",
+}, "\n")
 
 return {
+	ci = {
+		default = "full",
+		profiles = {
+			quick = {
+				"fmt",
+				"tools-test",
+				"appkit-tokens",
+				"colors",
+				"dist-size",
+				"process-starts",
+				"node-check",
+				"node-test",
+				"web-install",
+				"web-test",
+			},
+			full = { "quick", "sidecar", "clippy", "rust-test" },
+			browser = { "web-install", "web-build", "web-e2e" },
+		},
+		steps = {
+			fmt = { run = { "cargo", "fmt", "--manifest-path", manifest, "--check" } },
+			["tools-test"] = {
+				run = { "python", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py" },
+				timeout = "5m",
+			},
+			["appkit-tokens"] = { run = { "python", "tools/check-appkit-tokens.py" }, timeout = "2m" },
+			colors = { run = { "python", "tools/check-colors.py" }, timeout = "2m" },
+			["dist-size"] = {
+				run = { "python", "tools/check-dist-size.py", "src", "--budget", "1155" },
+				timeout = "2m",
+			},
+			["process-starts"] = { run = { "python", "tools/check-process-starts.py" }, timeout = "2m" },
+			-- the frontend parses: node --check on each file of the CI's loop
+			["node-check"] = { run = { "python", "-c", node_check }, timeout = "5m" },
+			["node-test"] = {
+				run = { "node", "--test", "src/lib/*.test.js", "scripts/e2e/*.test.mjs" },
+				timeout = "10m",
+			},
+			["web-install"] = {
+				run = { pnpm, "--dir", "web", "install", "--frozen-lockfile", "--prefer-offline" },
+				timeout = "10m",
+			},
+			["web-test"] = { run = { pnpm, "--dir", "web", "test" }, timeout = "10m" },
+			sidecar = { run = { "python", "-c", sidecar }, timeout = "1m", when = { os = { "windows" } } },
+			clippy = {
+				run = {
+					"cargo",
+					"clippy",
+					"--manifest-path",
+					manifest,
+					"--locked",
+					"--all-targets",
+					"--",
+					"-D",
+					"warnings",
+				},
+				timeout = "40m",
+			},
+			["rust-test"] = { run = { "cargo", "test", "--manifest-path", manifest, "--locked" }, timeout = "40m" },
+			["web-build"] = { run = { pnpm, "--dir", "web", "build" }, timeout = "10m" },
+			["web-e2e"] = { run = { pnpm, "--dir", "web", "e2e" }, timeout = "30m" },
+		},
+	},
 	sheets = {
 		apps = {
 			-- The release build of this checkout in the WebView2 of its own window, started by tauri-driver (engine

@@ -2151,7 +2151,7 @@ async function generateAll(only) {
  * Ask the engine whether the map would come out different, and write nothing.
  *
  * **The staleness mark and this answer different questions**, and the wording
- * below is the whole point of having both. The mark compares modification
+ * below is the point of having both. The mark compares modification
  * times: it says "something was touched since this was written", and a file
  * saved without an edit in it counts. This runs the analysis and compares the
  * output byte for byte, which is the only thing that settles it — and it is

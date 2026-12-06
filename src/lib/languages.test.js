@@ -298,7 +298,7 @@ test("engineVerdict says not found before anything else", () => {
 // ---------------------------------------------------------------------------
 // callsSupportFor — the join behind the note over an empty Calls panel.
 //
-// The whole point is telling two identical-looking screens apart, so every
+// The point is telling two identical-looking screens apart, so every
 // case below is one way of getting that wrong.
 // ---------------------------------------------------------------------------
 

@@ -166,7 +166,7 @@ pub(crate) const SKIP_DIRS: &[&str] = &[
 
 /// Extension (lowercase, no dot) to display name.
 ///
-/// Broader than the engine can read on purpose — the whole point is to name
+/// Broader than the engine can read on purpose — the point is to name
 /// the languages it *cannot* read yet. Names are the conventional display
 /// spelling ("C++", not "cpp"), because this string is shown to a person.
 ///

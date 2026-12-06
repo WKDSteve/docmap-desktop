@@ -63,7 +63,7 @@ pub struct Entry {
     pub untracked: bool,
     /// On disk, and `.gitignore` covers it.
     ///
-    /// Distinct from `skipped`, and the distinction is the whole point of
+    /// Distinct from `skipped`, and the distinction is the point of
     /// carrying both. `skipped` is *this tool's* rule — `node_modules`,
     /// `target`, a nested checkout — and is the same in every repository.
     /// This is the *repository's own* rule, which only its author knows, and

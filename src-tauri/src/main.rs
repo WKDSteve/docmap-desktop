@@ -1785,7 +1785,7 @@ mod tests {
     // link fine, which is why this only ever failed on one of the three.
     //
     // Gated rather than rewritten against `mock_context(noop_assets())`:
-    // the whole point of this test is that it reads *this crate's real*
+    // the point of this test is that it reads *this crate's real*
     // `tauri.conf.json`, and a fake context would leave it asserting
     // against a configuration nobody ships.
     fn args_of(cmd: &crate::proc::Cmd) -> Vec<String> {

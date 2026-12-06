@@ -236,7 +236,7 @@ Each row says the project's name and one sentence about its map:
 | **made by an older engine** | There is a map, but a newer engine is installed now. The page is built at generation time, so anything the engine learned since is simply not in it. |
 | **changed since it was made** | Files in the repository are newer than the map. |
 | **up to date** | Nothing found. |
-| **nothing found, though not everything was checked** | The freshness walk hit its file limit, so this is the honest version of *up to date*. |
+| **nothing found, though not everything was checked** | The freshness walk hit its file limit, so this is *up to date* with that caveat. |
 
 **Why that order, and not newest-changes-first.** Because the obvious order
 was measured and it lost. Over the author's own tree — 54 repositories, 30
@@ -1229,7 +1229,7 @@ that tree was clean. A binary built from a modified tree carries a commit
 that does not describe it, so About says so rather than quoting a sha that
 would send a reader to the wrong diff.
 
-There is a copy button, because the whole point of the block is a bug
+There is a copy button, because the block is meant for a bug
 report, and the links to the repository and its license.
 
 ## Sending feedback

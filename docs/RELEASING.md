@@ -323,7 +323,7 @@ ever install, and the walkthrough below — install it, open it, click four
 things — would have been done on software that was already history.
 
 So: **the check is part of the cut, not a task for later.** If a draft
-cannot be opened within a day or so of building it, the honest move is to
+cannot be opened within a day or so of building it, the right move is to
 let it go stale on purpose and re-cut from `main` when there is time to
 check it.
 

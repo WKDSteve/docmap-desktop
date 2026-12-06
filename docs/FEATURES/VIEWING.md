@@ -11,7 +11,7 @@ first row — **All projects** — is how you get back to it.
 
 Each row says one sentence about that project's map: *no map yet*, *made by
 an older engine*, *changed since it was made*, *up to date*, or *nothing
-found, though not everything was checked* — the honest version of "up to
+found, though not everything was checked* — the version of "up to
 date" when the freshness walk hit its file limit.
 
 **Why that order, and not newest-changes-first.** Because the obvious order

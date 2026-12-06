@@ -49,7 +49,7 @@ test("within a row the heaviest user comes first", () => {
 });
 
 test("a module reached by more projects ranks above one reached often by few", () => {
-  // The edge carries no per-module count, so the only honest cross-project
+  // The edge carries no per-module count, so the only accurate cross-project
   // rank is how many projects name it. It is also the better one.
   const row = usedBy(
     [

@@ -1,7 +1,7 @@
 // Presenting `scan_languages` results, and caching them.
 //
 // The Rust side counts; everything here is about saying it in the smallest
-// space that is still honest. Two rules drive the shapes below, both from
+// space that is still accurate. Two rules drive the shapes below, both from
 // ROADMAP.md's language section:
 //
 //   * The sidebar is a list, not a report. A project line gets a couple of

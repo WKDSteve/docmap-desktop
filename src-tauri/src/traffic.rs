@@ -1284,7 +1284,7 @@ mod tests {
     #[test]
     fn a_newer_schema_is_refused_by_name_even_when_its_shape_changed() {
         // `views` became a string in schema 2: read as schema 1 that is a type
-        // error, and the honest message is "newer", not "unexpected shape".
+        // error, and the correct message is "newer", not "unexpected shape".
         let body = r#"{"schema": 2, "repo": "o/n", "views": "restructured"}"#;
         assert_eq!(parse(body.as_bytes()), Err(LoadError::Newer(2)));
     }

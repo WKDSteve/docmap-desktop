@@ -42,7 +42,7 @@ export function usedBy(edges, names) {
     for (const m of e.modules || []) {
       // The edge lists a project's modules most-required first but carries
       // no per-module count, so the rank across projects is how many
-      // projects reach for it. That is the honest aggregate of what is
+      // projects reach for it. That is the correct aggregate of what is
       // there, and it is also the better question: a module twelve projects
       // touch is load-bearing whether or not one of them calls it fifty
       // times.

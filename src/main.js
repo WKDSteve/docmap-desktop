@@ -2063,7 +2063,7 @@ els.gen.addEventListener("click", () => view.selectedId && generateFor(view.sele
 /// **Sequential on purpose.** Each run is a separate engine process doing
 /// CPU-bound parsing; starting a dozen at once would finish no sooner and
 /// would make the machine unusable while it happened. The counter in the
-/// button is there because the honest alternative to a progress indication
+/// button is there because the correct alternative to a progress indication
 /// on a minutes-long job is a window that looks hung.
 ///
 /// Unlike `autoGenerate` this *does* overwrite existing maps, and that is

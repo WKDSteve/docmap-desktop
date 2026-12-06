@@ -113,7 +113,7 @@ fn secs(t: SystemTime) -> Option<u64> {
 /// (`--ignored=matching`).
 ///
 /// **Not being a git repository is a real answer, not an error.** Every entry
-/// then reports `false` for both, which is the honest state: absence of git
+/// then reports `false` for both, which is the correct state: absence of git
 /// is not evidence about a file. The same holds for a repository that cannot
 /// be read — the pane still lists the directory, and simply says less about
 /// it.

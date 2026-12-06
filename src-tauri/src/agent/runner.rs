@@ -2,7 +2,7 @@
 //!
 //! A run is a thread that works through the batches of a frozen plan in order.
 //! Closing the window does not stop it (that is the point: the run window of
-//! the next task only *watches*), so what keeps it honest is in this file:
+//! the next task only *watches*), so what keeps it accurate is in this file:
 //!
 //! - **Cancel stops the queue and abandons the request in flight.** What
 //!   already came back is kept: its batch is done, its proposals are written.

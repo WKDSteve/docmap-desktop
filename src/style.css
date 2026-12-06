@@ -1719,7 +1719,7 @@ button:focus-visible {
 
 /* Telemetry snapshots. A list, not a picker: choosing one would need
    somewhere to show it, and this window renders no telemetry — the map's own
-   Analysis panel does, from data it reads itself. What this can honestly do
+   Analysis panel does, from data it reads itself. What this can do
    is say which captures exist and when they were taken. */
 .prefs-snaplabel {
   margin: 8px 0 4px;

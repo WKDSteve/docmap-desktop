@@ -48,17 +48,23 @@ inside. Built by [`.github/workflows/release.yml`](.github/workflows/release.yml
 pushed `vX.Y.Z` tag (Windows on the self-hosted runner of the author, Linux and macOS on GitHub-hosted runners); see [Build](#build) below to build one yourself
 instead. [Download the latest release](https://github.com/WKDSteve/docmap-desktop/releases/latest).
 
-**Or install it with a script** — for the current user, no administrator rights, and
-nothing for SmartScreen to stop (a file the script downloads carries no
-"from the internet" mark; the script checks it against `SHA256SUMS` instead and
-runs nothing that does not match). In your own PowerShell, not elevated:
+**On Windows**, for the current user, without administrator rights. Download, check, start; nothing runs a script
+from the internet:
 
-```powershell
-# the newest state of main (the pre-release "latest", Windows x86-64)
-irm https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.ps1 | iex
+1. Download the setup and `SHA256SUMS` in the browser: in a
+   [release](https://github.com/WKDSteve/docmap-desktop/releases/latest) `docmap-desktop_<version>_x64-setup.exe`, on
+   the [rolling build](https://github.com/WKDSteve/docmap-desktop/releases/tag/latest) (the newest green state of
+   `main`, for trying what is new) `docmap-desktop-windows-x86_64-setup.exe`. The browser marks both as coming from
+   the internet, so Windows checks them as any download.
+2. Check it in a PowerShell session in the download folder (`$f` is the file you downloaded; a wrong or missing
+   checksum says WRONG):
 
-# a release: the same with the tag in place of latest, e.g. .../releases/download/v0.6.0/install.ps1
-```
+   ```powershell
+   $f = 'docmap-desktop-windows-x86_64-setup.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
+
+3. Start the setup with a double click and answer its wizard. It is not signed: SmartScreen asks first
+   ("Windows protected your PC": "More info", then "Run anyway").
 
 On **Linux x86-64**, in a terminal (not as root; the AppImage needs FUSE 2, `libfuse2`, or run it with
 `--appimage-extract-and-run`):
@@ -74,15 +80,9 @@ uninstalls it. On **macOS (Apple silicon)** download `docmap-desktop-macos-aarch
 `docmap-desktop.app` to `/Applications`; it is not signed, so the first start needs a right click, then Open
 (`install.sh` stops on macOS: it knows the AppImage only).
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
-
-The script of a release installs exactly that release, the script of `latest`
-the rolling build ([`rolling.yml`](.github/workflows/rolling.yml), rebuilt after
-every green CI run on `main`, for trying what is new). It runs the NSIS
-setup silently. The script is the one of appkit's
-[release-kit](https://github.com/WKDSteve/appkit/tree/main/release-kit), stamped
-for this app and the channel when it is attached. This route is written from the script's documented
-behaviour and the workflow's own check; the anonymous download has not been tried by hand yet.
+Every build also carries the install script of appkit's
+[release-kit](https://github.com/WKDSteve/appkit/tree/main/release-kit), stamped for this app and the channel: it is
+for build machines (the CI runs it on what was just published), not the way a person installs.
 
 ### The command in the terminal
 
@@ -114,8 +114,8 @@ runs silently for the current user. A file built on the machine carries no mark 
 .\scripts\uninstall.ps1
 ```
 
-`uninstall.ps1` runs the uninstaller of the installation silently, whichever way it came (this script, the
-setup or the install line: all three are the same per-user setup); your settings and projects stay.
+`uninstall.ps1` runs the uninstaller of the installation silently, whichever way it came (this script or the
+downloaded setup: both are the same per-user setup); your settings and projects stay.
 
 You will also need `docmap.nvim`'s standalone engine binary — this
 app runs it, it does not replace it. See [The engine](#the-engine).

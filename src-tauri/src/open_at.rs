@@ -82,7 +82,7 @@ pub(crate) fn relative_path(raw: &str) -> Result<String, AppError> {
     if raw.is_empty()
         || raw.chars().count() > MAX_PATH
         || raw.chars().any(is_control)
-        || leaves_repo(raw)
+        || appkit_core::code_ref::leaves_repo(raw)
         || raw.contains(['\\', ':', '\0'])
         || raw.split('/').any(|part| part.is_empty() || part == ".")
     {
@@ -91,87 +91,8 @@ pub(crate) fn relative_path(raw: &str) -> Result<String, AppError> {
     Ok(raw.to_string())
 }
 
-// `leaves_repo` and its helpers are appkit-core's `code_ref` at v0.90.1 (crates/appkit-core/src/code_ref.rs), copied:
-// this app takes appkit-core at an older tag, and the rule must be the one the readers of code-ref/1 apply.
-
-fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-fn is_slash(c: char) -> bool {
-    c == '/' || c == '\\'
-}
-
 fn is_control(c: char) -> bool {
     matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{7f}'..='\u{9f}')
-}
-
-/// An absolute path, a home or a variable, starting at `at`.
-fn starts_absolute(chars: &[char], at: usize) -> bool {
-    let Some(&first) = chars.get(at) else {
-        return false;
-    };
-    let at_is = |i: usize, f: fn(char) -> bool| chars.get(i).copied().is_some_and(f);
-    if is_slash(first) {
-        return true;
-    }
-    if first.is_ascii_alphabetic() && chars.get(at + 1) == Some(&':') && at_is(at + 2, is_slash) {
-        return true;
-    }
-    if first == '~' && at_is(at + 1, is_slash) {
-        return true;
-    }
-    if first == '$' {
-        let rest = if chars.get(at + 1) == Some(&'{') {
-            at + 2
-        } else {
-            at + 1
-        };
-        // `\$\{?HOME\b`: the braces are optional, and the word must end there.
-        for start in [rest, at + 1] {
-            let home = ['H', 'O', 'M', 'E'];
-            if (0..4).all(|k| chars.get(start + k) == Some(&home[k])) && !at_is(start + 4, is_word)
-            {
-                return true;
-            }
-        }
-    }
-    if first == '%' {
-        let letters = chars[at + 1..]
-            .iter()
-            .take_while(|c| c.is_ascii_alphabetic())
-            .count();
-        return letters > 0 && chars.get(at + 1 + letters) == Some(&'%');
-    }
-    false
-}
-
-/// A `..` segment, starting at `at`.
-fn starts_dotdot(chars: &[char], at: usize) -> bool {
-    chars.get(at) == Some(&'.')
-        && chars.get(at + 1) == Some(&'.')
-        && chars
-            .get(at + 2)
-            .is_none_or(|&c| is_slash(c) || is_space(c))
-}
-
-/// Does `text` hold one word that leaves the repository: an absolute path, a home, a `..` segment?
-fn leaves_repo(text: &str) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    // A match begins at the start of the text, or after one boundary character that it consumes.
-    if starts_absolute(&chars, 0) || starts_dotdot(&chars, 0) {
-        return true;
-    }
-    chars.iter().enumerate().any(|(i, &c)| {
-        let first_half = is_space(c) || matches!(c, '"' | '\'' | '=');
-        let second_half = first_half || is_slash(c);
-        (first_half && starts_absolute(&chars, i + 1))
-            || (second_half && starts_dotdot(&chars, i + 1))
-    })
 }
 
 /// `file:line` or `file:first-last` (1-based).

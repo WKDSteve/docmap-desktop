@@ -4,24 +4,38 @@
 //
 // Only the tags below exist. Anything else that looks like a tag (the catalog
 // has `gate:<name>` and `snapshot <name>` as plain text) stays text, and a
-// character reference is decoded to the character it names, so a value
-// escaped with `escapeHtml` and put through `fill` shows exactly as typed.
+// character reference in the template is decoded to the character it names. Values the program puts into a sentence (a path, an error, a name) are
+// passed as `params` to `parseRich`/`renderRich`: they become text nodes and are never read as markup, so there is
+// nothing to escape.
 
 const TOKEN = /<(?:(\/)?(strong|code|em)|(br)|(span class="detail")|(\/span))>/g;
 const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };
 
 const decode = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (m) => ENTITIES[m]);
 
+const SLOT = /\{([a-zA-Z0-9_]+)\}/g;
+
 /**
- * Markup to a tree: `{ text }`, `{ br: true }` or `{ tag, cls?, kids }`.
+ * `{name}` in a text of the template replaced from `params`, in one pass: a value is the subject and is never read
+ * for placeholders or entities itself. A placeholder with no value stays visible.
+ */
+function slots(text, params) {
+  if (!params) return text;
+  return text.replace(SLOT, (whole, name) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole
+  );
+}
+
+/**
+ * Markup to a tree: `{ text }`, `{ br: true }` or `{ tag, cls?, kids }`. `params` fill `{name}` slots as text.
  * Pure, so it is tested without a DOM.
  */
-export function parseRich(markup) {
+export function parseRich(markup, params) {
   const root = { kids: [] };
   const stack = [root];
   const top = () => stack[stack.length - 1];
   const text = (s) => {
-    if (s) top().kids.push({ text: decode(s) });
+    if (s) top().kids.push({ text: slots(decode(s), params) });
   };
   let at = 0;
   for (const m of String(markup).matchAll(TOKEN)) {
@@ -62,12 +76,7 @@ function build(doc, nodes) {
   });
 }
 
-/** Replace the content of `el` with the markup, built from DOM nodes. */
-export function renderRich(el, markup, doc = el.ownerDocument) {
-  el.replaceChildren(...build(doc, parseRich(markup ?? "")));
-}
-
-/** Text as markup text: what `renderRich` shows as exactly `text`. */
-export function escapeHtml(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Replace the content of `el` with the markup, built from DOM nodes; `params` fill its `{name}` slots as text. */
+export function renderRich(el, markup, params, doc = el.ownerDocument) {
+  el.replaceChildren(...build(doc, parseRich(markup ?? "", params)));
 }

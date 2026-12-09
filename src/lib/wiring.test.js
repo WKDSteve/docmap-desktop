@@ -210,7 +210,7 @@ test("the node the page reports is kept for the next reload", () => {
 
 test("the Telemetry panel's note asks why, and again when the map server saw a new answer", () => {
   const start = MAIN.indexOf("function contextNoteFor(");
-  assert.match(MAIN.slice(start, start + 1600), /view\.telNote\.id === view\.selectedId\) return fillParams\(t\(view\.telNote\.key\)/);
+  assert.match(MAIN.slice(start, start + 1600), /currentTelNote\(\)\) return t\(currentTelNote\(\)\.key\)/);
   assert.match(MAIN, /if \(isTelemetryPanel\(data\)\) refreshTelemetryNote\(\);/);
   assert.match(MAIN, /listen\("telemetry-reason"/);
   assert.match(RUST, /engine::telemetry_engine,/);

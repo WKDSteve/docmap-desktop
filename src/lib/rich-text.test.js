@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { parseRich, renderRich, escapeHtml } from "./rich-text.js";
+import { parseRich, renderRich } from "./rich-text.js";
 import { t, setLocale, keys, LOCALES } from "./i18n.js";
 
 /** The text a tree shows, tags dropped. */
@@ -54,7 +54,7 @@ test("nothing but those tags becomes an element: it stays text", () => {
     assert.equal(flat(tree), evil, evil);
     const doc = fakeDoc();
     const el = doc.createElement("p");
-    renderRich(el, evil, doc);
+    renderRich(el, evil, undefined, doc);
     assert.ok(el.children.every((c) => c.text !== undefined), `an element came out of ${evil}`);
   }
 });
@@ -64,22 +64,37 @@ test("a placeholder in angle brackets is text, a stray closing tag too", () => {
   assert.equal(flat(parseRich("a</code>b")), "a</code>b");
 });
 
-test("character references are decoded once, and escapeHtml round-trips", () => {
+test("character references of the template are decoded once", () => {
   assert.equal(flat(parseRich("&lt;name&gt; &amp; &quot;x&quot;")), '<name> & "x"');
-  for (const v of ["<b>x</b>", "a & b", "&lt;", "C:\\a<b>\\c", "<code>"]) {
-    assert.equal(flat(parseRich(escapeHtml(v))), v);
-    assert.equal(parseRich(escapeHtml(v)).every((n) => n.text !== undefined), true, v);
+});
+
+test("params are text: never markup, never decoded, never read for slots again", () => {
+  for (const v of ["<b>x</b>", "a & b", "&lt;", "C:\a<b>\c", "<code>", "{other}", "$&"]) {
+    const tree = parseRich("<strong>{v}</strong>!", { v, other: "no" });
+    assert.equal(flat(tree), v + "!", v);
+    assert.equal(tree[0].tag, "strong");
+    assert.deepEqual(tree[0].kids, [{ text: v }], v);
+  }
+  // a slot with no value stays visible
+  assert.equal(flat(parseRich("a {missing} b", {})), "a {missing} b");
+});
+
+test("no caller escapes a value into markup text", () => {
+  const dir = new URL("..", import.meta.url);
+  for (const f of ["main.js", "lib/rich-text.js"]) {
+    const src = readFileSync(new URL(f, dir), "utf8");
+    assert.doesNotMatch(src, /escapeHtml/, f);
   }
 });
 
 test("renderRich builds nodes with the document it is given", () => {
   const doc = fakeDoc();
   const el = doc.createElement("p");
-  renderRich(el, 'x<br><span class="detail">y</span> <strong>z</strong>', doc);
+  renderRich(el, 'x<br><span class="detail">y</span> <strong>z</strong>', undefined, doc);
   assert.equal(el.children.map(dump).join(" "), '"x" br[] span.detail["y"] " " strong["z"]');
-  renderRich(el, "", doc);
+  renderRich(el, "", undefined, doc);
   assert.deepEqual(el.children, []);
-  renderRich(el, null, doc);
+  renderRich(el, null, undefined, doc);
   assert.deepEqual(el.children, []);
 });
 
@@ -110,7 +125,7 @@ test("main.js assigns no HTML: no innerHTML, outerHTML, insertAdjacentHTML, docu
 test("renderRich marks <code> as not translatable, and nothing else", () => {
   const doc = fakeDoc();
   const el = doc.createElement("p");
-  renderRich(el, "Run <code>nvim</code> in <strong>docs</strong>", doc);
+  renderRich(el, "Run <code>nvim</code> in <strong>docs</strong>", undefined, doc);
   const [, code, , strong] = el.children;
   assert.equal(code.tag, "code");
   assert.equal(code.attrs.translate, "no");

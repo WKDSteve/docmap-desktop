@@ -21,7 +21,7 @@
 import { withBusyButton, withBusyHint } from "./lib/busy-button.js";
 import { showFieldError, clearFieldError } from "./lib/field-error.js";
 import { imeComposing, onEnterSubmit } from "./lib/enter-submit.js";
-import { escapeHtml, renderRich } from "./lib/rich-text.js";
+import { renderRich } from "./lib/rich-text.js";
 import { closeOnBackdrop } from "./lib/backdrop.js";
 import { guardDirty } from "./lib/dirty-close.js";
 import { nvimImportSummary } from "./lib/nvim-import.js";
@@ -267,9 +267,8 @@ function lastSelection() {
   }
 }
 
-// `escapeHtml` (lib/rich-text.js) turns a value into markup text for
-// `showPlaceholder` and the other `renderRich` callers: language names come
-// from a fixed table in Rust, but a path or a file name may follow.
+// A value put into a sentence with markup (a path, a file name, an error) is passed as `params` to `renderRich`,
+// `showPlaceholder` or `showTaskPlaceholder` (lib/rich-text.js): it becomes a text node, never markup.
 
 // The view state of the window, in one store (`lib/store.js`). Code reads and
 // assigns `view.<name>`; what has to follow a change subscribes to it below
@@ -350,7 +349,7 @@ function makeOpenable(li, handler) {
 }
 
 /** Show a message in the view area instead of a map. */
-function showPlaceholder(title, body) {
+function showPlaceholder(title, body, params) {
   els.frame.hidden = true;
   els.frame.removeAttribute("src");
   // The message takes the map's place, so there is no map in the frame any
@@ -377,7 +376,7 @@ function showPlaceholder(title, body) {
   const h2 = document.createElement("h2");
   h2.textContent = title;
   const p = document.createElement("p");
-  renderRich(p, body);
+  renderRich(p, body, params);
   els.placeholder.replaceChildren(h2, p);
   // Overlays the iframe specifically; nothing to explain about a panel
   // that is not even on screen.
@@ -390,8 +389,8 @@ function showPlaceholder(title, body) {
  * a message painted under one was never seen — the engine's report for
  * "Check exactly" went to a placeholder nobody could look at.
  */
-function showTaskPlaceholder(title, body) {
-  showPlaceholder(title, body);
+function showTaskPlaceholder(title, body, params) {
+  showPlaceholder(title, body, params);
   if (view.selectedId && (filesOpen || statsOpen || rulesOpen)) setPane("map");
 }
 
@@ -1404,7 +1403,8 @@ async function select(id) {
     showPlaceholder(
       t("ph.nomap.title"),
       (view.engine.path ? t("ph.nomap.generate") : t("ph.nomap.noengine")) +
-        (langLine ? `<br><span class="detail">${escapeHtml(langLine)}</span>` : "")
+        (langLine ? '<br><span class="detail">{langLine}</span>' : ""),
+      { langLine }
     );
     say(p.root);
     renderEngine();
@@ -1576,17 +1576,10 @@ function shortPath(p) {
  */
 function renderGrammarDiagnosis() {
   const diag = grammarDiagnosis(view.engineLangs, view.grammarDir);
-  const html = diag
-    ? fill(
-        t(diag.key),
-        Object.fromEntries(
-          Object.entries(diag.params).map(([k, v]) => [k, escapeHtml(String(v))])
-        )
-      )
-    : "";
+  const html = diag ? t(diag.key) : "";
   for (const el of [els.engineGrammars, document.getElementById("prefs-grammars-state")]) {
     if (!el) continue;
-    renderRich(el, html);
+    renderRich(el, html, diag?.params);
     el.hidden = !html;
   }
 }
@@ -1930,7 +1923,8 @@ async function generateFor(id, full = false) {
   // generated page itself had to fix in its own fetch-backed panels.
   showTaskPlaceholder(
     t("ph.generating.title"),
-    t("ph.generating.body").replace("{root}", escapeHtml(p.root))
+    t("ph.generating.body"),
+    { root: p.root }
   );
   say("Generating " + p.name);
 
@@ -1984,7 +1978,7 @@ async function generateFor(id, full = false) {
       { restoreDisabled: false }
     );
   } catch (e) {
-    if (here()) showTaskPlaceholder(t("ph.enginefail.title"), escapeHtml(errorText(e)));
+    if (here()) showTaskPlaceholder(t("ph.enginefail.title"), "{error}", { error: errorText(e) });
     say(errorText(e));
   } finally {
     renderEngine();
@@ -2174,7 +2168,8 @@ async function checkMap(id) {
 
   showTaskPlaceholder(
     t("ph.check.title"),
-    t("ph.check.body").replace("{root}", escapeHtml(p.root))
+    t("ph.check.body"),
+    { root: p.root }
   );
   say(t("check.running"));
 
@@ -2253,7 +2248,7 @@ function contextNoteFor(ctx) {
     // collected elsewhere. A note that overstates what the window cannot do
     // is the same failure as one that overstates what it can.
     // Why the panel is empty, when the engine said why (`telemetry_engine`); the general note otherwise.
-    if (view.telNote && view.telNote.id === view.selectedId) return fillParams(t(view.telNote.key), view.telNote.params);
+    if (currentTelNote()) return t(currentTelNote().key);
     return t("note.telemetry");
   }
   if (ctx.tab === "hierarchy" && ctx.view === "types") {
@@ -2324,7 +2319,7 @@ window.addEventListener("message", (ev) => {
 /** The note over the panel the page reports. */
 function showContextNote(ctx) {
   const note = contextNoteFor(ctx);
-  renderRich(els.contextNote, note || "");
+  renderRich(els.contextNote, note || "", currentTelNote()?.params);
   els.contextNote.hidden = !note;
 }
 
@@ -2348,13 +2343,13 @@ async function refreshTelemetryNote() {
   }
   if (view.selectedId !== id) return;
   const n = telemetryNote(answer);
-  view.telNote = n ? { id, key: n.key, params: escapedParams(n.params) } : null;
+  view.telNote = n ? { id, key: n.key, params: n.params ?? {} } : null;
   if (isTelemetryPanel(view.mapContext)) showContextNote(view.mapContext);
 }
 
-/** Values put into catalog markup are text: escaped, so the engine's sentence shows as written. */
-function escapedParams(params) {
-  return Object.fromEntries(Object.entries(params ?? {}).map(([k, v]) => [k, escapeHtml(v)]));
+/** The engine's reason for an empty Telemetry panel, while it is about the selected project. */
+function currentTelNote() {
+  return view.telNote && view.telNote.id === view.selectedId ? view.telNote : null;
 }
 
 /**
@@ -2976,7 +2971,8 @@ function watchMapLoad(url) {
     if (view.mapLoaded || !view.mapBase) return;
     showPlaceholder(
       t("map.blank.title"),
-      t("map.blank.body") + '<br><span class="detail">' + escapeHtml(url) + "</span>"
+      t("map.blank.body") + '<br><span class="detail">{url}</span>',
+      { url }
     );
   }, 8000);
 }
@@ -7072,7 +7068,7 @@ async function openScope() {
   // name, and the name is the one substituted value — escaped, because a
   // directory name is not this program's text. Same rule the placeholder
   // bodies follow.
-  renderRich(lead, fill(t("scope.lead"), { name: escapeHtml(p.name) }));
+  renderRich(lead, t("scope.lead"), { name: p.name });
 
   const problem = document.getElementById("scope-problem");
   problem.hidden = true;

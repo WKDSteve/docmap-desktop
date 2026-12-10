@@ -69,7 +69,10 @@ test("character references of the template are decoded once", () => {
 });
 
 test("params are text: never markup, never decoded, never read for slots again", () => {
-  for (const v of ["<b>x</b>", "a & b", "&lt;", "C:\a<b>\c", "<code>", "{other}", "$&"]) {
+  const winPath = "C:\\a<b>\\c";
+  // the backslashes must survive the string literal, or the Windows-path case silently stops being tested
+  assert.equal(winPath.length, 9);
+  for (const v of ["<b>x</b>", "a & b", "&lt;", winPath, "<code>", "{other}", "$&"]) {
     const tree = parseRich("<strong>{v}</strong>!", { v, other: "no" });
     assert.equal(flat(tree), v + "!", v);
     assert.equal(tree[0].tag, "strong");

@@ -173,22 +173,20 @@ test("every placeholder key exists in both shipped locales", () => {
 });
 
 // The same guard as the placeholders, over the other function that writes
-// prose into the window. `contextNoteFor` is the note shown over a panel
+// prose into the window. `contextNote` is the note shown over a panel
 // this app's engine cannot fill, and it was built as English literals --
 // invisible to the `data-i18n` walk, so no amount of translating the markup
 // would ever have reached it. Asserting the shape rather than the strings,
 // for the reason the placeholder guard gives.
-test("contextNoteFor returns catalog keys, never prose", () => {
-  const src = readSource("../main.js");
-  const body = src.slice(src.indexOf("function contextNoteFor"));
-  const fn = body.slice(0, body.indexOf("\n}\n") + 3);
-  const returns = [...fn.matchAll(/return\s+([^;]+);/g)].map((m) => m[1].trim());
+test("contextNote returns catalog keys, never prose", () => {
+  const src = readSource("./context-note.js");
+  const returns = [...src.matchAll(/return\s+([^;]+);/g)].map((m) => m[1].trim()).filter((r) => r !== "null");
   assert.ok(returns.length >= 3, `expected the note branches, found ${returns.length}`);
   for (const r of returns) {
+    // `{ key: "note.x" }`, or the key of the engine's own reason (`tel.key`) with its values
     assert.ok(
-      // `fillParams(t(...), ...)`: a catalog sentence with the engine's own words put into it.
-      r === "null" || r.startsWith("t(") || r.startsWith("fillParams(t("),
-      `contextNoteFor returns ${r} — a note shown to a reader belongs in the catalog`
+      /^\{ key: "note\.[a-z.]+"/.test(r) || r.startsWith("{ key: tel.key"),
+      `contextNote returns ${r} -- a note shown to a reader belongs in the catalog`
     );
   }
 });

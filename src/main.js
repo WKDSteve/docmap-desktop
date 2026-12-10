@@ -51,6 +51,7 @@ import { createRunReport, createTaskLog } from "./lib/run-report.js";
 import { createLiveStatus } from "./lib/live-status.js";
 import { errorText, fillParams } from "./lib/errors.js";
 import { telemetryNote } from "./lib/telemetry-note.js";
+import { contextNote } from "./lib/context-note.js";
 import { contractVerdict } from "./lib/contract.js";
 import {
   trend as trendOf,
@@ -221,7 +222,7 @@ const els = {
  * Whether the selected project has call extraction behind it.
  *
  * Kept here rather than asked for when the note is rendered, because
- * `contextNoteFor` runs synchronously inside a `postMessage` handler and the
+ * `showContextNote` runs synchronously inside a `postMessage` handler and the
  * answer needs a directory walk. Recomputed with the language badge, which
  * is already fetched per selected project, and reset to `"unknown"` while
  * that is in flight — saying nothing is the right answer between two
@@ -2239,39 +2240,6 @@ async function generateStale() {
 /// "older engine without --api" already follow elsewhere in this
 /// sidebar. `null` for every other panel: most of them need no
 /// explanation at all.
-function contextNoteFor(ctx) {
-  if (ctx.tab === "analysis" && ctx.atool === "telemetry") {
-    // **Requalified once start/stop landed.** This used to end "nothing here
-    // can generate it", which stopped being true: collection can be switched
-    // on from Settings. The half that stays true is the one that matters —
-    // this app cannot run somebody's plugin code, so it shows what was
-    // collected elsewhere. A note that overstates what the window cannot do
-    // is the same failure as one that overstates what it can.
-    // Why the panel is empty, when the engine said why (`telemetry_engine`); the general note otherwise.
-    if (currentTelNote()) return t(currentTelNote().key);
-    return t("note.telemetry");
-  }
-  if (ctx.tab === "hierarchy" && ctx.view === "types") {
-    return t("note.types");
-  }
-  // **An empty panel that says why.** The Calls and Module Calls views draw
-  // nothing for nineteen of the engine's twenty-three backends, and they
-  // draw nothing in exactly the same way for a project that genuinely has
-  // no calls in it. The reader cannot tell those apart, and the second is
-  // the one worth explaining.
-  //
-  // Only on `"no"`. `"unknown"` is a real third answer — no scan yet, or an
-  // engine too old to have the field — and a guess would be wrong for
-  // precisely the reader who most needs it to be right.
-  if (
-    ctx.tab === "hierarchy" &&
-    (ctx.view === "calls" || ctx.view === "modulecalls") &&
-    view.callsSupport === "no"
-  ) {
-    return t("note.calls");
-  }
-  return null;
-}
 
 window.addEventListener("message", (ev) => {
   const data = ev.data;
@@ -2318,8 +2286,8 @@ window.addEventListener("message", (ev) => {
 
 /** The note over the panel the page reports. */
 function showContextNote(ctx) {
-  const note = contextNoteFor(ctx);
-  renderRich(els.contextNote, note || "", currentTelNote()?.params);
+  const note = contextNote(ctx, { tel: currentTelNote(), callsSupport: view.callsSupport });
+  renderRich(els.contextNote, note ? t(note.key) : "", note?.params);
   els.contextNote.hidden = !note;
 }
 

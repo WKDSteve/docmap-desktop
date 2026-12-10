@@ -134,6 +134,7 @@ test("no English catalog key is dead", () => {
     read("./contract.js"),
     read("./nvim-import.js"),
     read("./telemetry-note.js"),
+    read("./context-note.js"),
     // A command's error names its key in Rust: `apperr::ENGLISH` lists every
     // one, and `errors.test.js` holds that list against the catalog.
     read("../../src-tauri/src/apperr.rs"),
@@ -209,8 +210,8 @@ test("the node the page reports is kept for the next reload", () => {
 });
 
 test("the Telemetry panel's note asks why, and again when the map server saw a new answer", () => {
-  const start = MAIN.indexOf("function contextNoteFor(");
-  assert.match(MAIN.slice(start, start + 1600), /currentTelNote\(\)\) return t\(currentTelNote\(\)\.key\)/);
+  // what the note says is `context-note.test.js`'s; here only that the window asks the module with the engine's answer
+  assert.match(MAIN, /contextNote\(ctx, \{ tel: currentTelNote\(\)/);
   assert.match(MAIN, /if \(isTelemetryPanel\(data\)\) refreshTelemetryNote\(\);/);
   assert.match(MAIN, /listen\("telemetry-reason"/);
   assert.match(RUST, /engine::telemetry_engine,/);

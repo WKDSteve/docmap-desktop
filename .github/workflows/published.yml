@@ -1,5 +1,6 @@
-# What a user does, on what was just published: install.ps1 of `latest`, the way `irm | iex` does it, then the installed
-# app has to start and stay up, and its uninstaller has to take it away. A wrong checksum has to stop the install.
+# What a user does, on what was just published: install.ps1 of `latest`, the way `irm | iex` does it, then the Start menu
+# has its shortcut and no autostart was set, the app started from the shortcut shows its window and ends when that is
+# closed, and its uninstaller takes app, shortcut and entry away. A wrong checksum has to stop the install.
 #
 # On windows-latest, a throwaway VM, on purpose: the self-hosted runner is the maintainer's machine, and the silent setup
 # would replace the app installed there. Windows PowerShell 5.1 is the shell, the one a person has by default.
@@ -55,7 +56,7 @@ jobs:
       # The attestation is required here: the gh of the VM checks it with the token of the job. Without a token gh fails,
       # install.ps1 only notes that, and gh's exit code stays in $LASTEXITCODE, which the shell of the step then returns
       # as the step's own (red from 2026-11-14 on, without a message): the step therefore ends with its own `exit 0`.
-      - name: Install from latest, start, uninstall
+      - name: Install from latest, Start menu, window, uninstall
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,15 +71,50 @@ jobs:
           if (-not $folder) { $folder = Split-Path -Parent ($entry.UninstallString -replace '"', '' -replace ' /.*$', '') }
           $app = Get-ChildItem -Path $folder -Filter 'docmap-desktop.exe' -Recurse | Select-Object -First 1
           if (-not $app) { throw "no docmap-desktop.exe in $folder" }
-          # No window to look at on this VM: alive after a while is the claim, a start that fails ends the process.
-          $process = Start-Process -FilePath $app.FullName -PassThru
-          Start-Sleep -Seconds 15
-          if ($process.HasExited) { throw "the app ended by itself, exit code $($process.ExitCode)" }
-          Stop-Process -Id $process.Id -Force
+          # What a person sees after the setup: the shortcut in the Start menu, no autostart (the app sets none), and on
+          # start a window of the app on the desktop of the VM (UI Automation, the session of the runner is a real one).
+          $programs = [Environment]::GetFolderPath('Programs')
+          $shortcut = Get-ChildItem -Path $programs -Filter '*docmap*.lnk' -Recurse | Select-Object -First 1
+          if (-not $shortcut) { throw "no shortcut in the Start menu ($programs)" }
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut.FullName).TargetPath
+          if ($target -ne $app.FullName) { throw "the shortcut points at $target, not at $($app.FullName)" }
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $autostart = (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).PSObject.Properties |
+            Where-Object { "$($_.Value)" -like '*docmap*' }
+          if ($autostart) { throw "the setup wrote an autostart: $($autostart.Name)" }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $auto = [System.Windows.Automation.AutomationElement]
+          $process = Start-Process -FilePath $shortcut.FullName -PassThru
+          $window = $null
+          $deadline = [DateTime]::UtcNow.AddSeconds(60)
+          while ([DateTime]::UtcNow -lt $deadline -and -not $window) {
+            Start-Sleep -Milliseconds 500
+            $ids = @(Get-Process -Name 'docmap-desktop' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+            $window = $auto::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,
+              [System.Windows.Automation.Condition]::TrueCondition) |
+              Where-Object { $ids -contains $_.Current.ProcessId -and $_.Current.Name -like 'docmap*' } |
+              Select-Object -First 1
+          }
+          if (-not $window) { throw 'no window of the app within 60 s of its start from the Start menu' }
+          $pattern = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+          $state = $pattern.Current.WindowVisualState
+          if ($window.Current.IsOffscreen -or "$state" -eq 'Minimized') { throw "the window is not visible ($state)" }
+          Write-Host "window: '$($window.Current.Name)', $state"
+          Start-Sleep -Seconds 5
+          if (-not (Get-Process -Name 'docmap-desktop' -ErrorAction SilentlyContinue)) { throw 'the app ended by itself' }
+          # Closed as its close button does: the app has to end by itself, no kill.
+          $pattern.Close()
+          $deadline = [DateTime]::UtcNow.AddSeconds(30)
+          while ([DateTime]::UtcNow -lt $deadline -and (Get-Process -Name 'docmap-desktop' -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 500 }
+          if (Get-Process -Name 'docmap-desktop' -ErrorAction SilentlyContinue) { throw 'the app is still running 30 s after its window was closed' }
           $uninstaller = $entry.UninstallString -replace '"', '' -replace ' /.*$', ''
           Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
           $deadline = [DateTime]::UtcNow.AddSeconds(60)
           while ([DateTime]::UtcNow -lt $deadline -and (Test-Path $app.FullName)) { Start-Sleep -Seconds 1 }
           if (Test-Path $app.FullName) { throw "the uninstall left $($app.FullName)" }
-          Write-Host 'installed, started, still running after 15 s, uninstalled'
+          if (Test-Path $shortcut.FullName) { throw "the uninstall left the shortcut $($shortcut.FullName)" }
+          $left = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like '*docmap*' }
+          if ($left) { throw 'the uninstall left its entry in Settings > Apps' }
+          Write-Host 'installed, Start menu shortcut, no autostart, window up and closed, uninstalled without a trace'
           exit 0

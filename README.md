@@ -340,6 +340,8 @@ reports `focusKept: null` if `focus()` still had no effect). It is a layout chec
 commands do is looked at in the installed app.
 
 <!-- connections:begin (written by the app-icons tool of the workshop; change integrations.json there, not this block) -->
+
+Debug and test builds carry line tables only (`[profile.dev] debug = "line-tables-only"`): backtraces keep file and line, but a debugger shows no local variables. For that, build once with `CARGO_PROFILE_DEV_DEBUG=full`.
 ## Connections
 
 ![docmap-desktop: what it uses and what uses it](assets/graphs/docmap-desktop.png)

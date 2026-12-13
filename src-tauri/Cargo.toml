@@ -83,3 +83,9 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+# Line tables only in debug and test builds: backtraces keep file and line, a clean build is about
+# a third faster and target/ half the size. For a debugger session that needs local variables,
+# build once with CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"

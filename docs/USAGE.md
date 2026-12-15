@@ -1153,7 +1153,10 @@ the window and capped, and it ends with the window, also when the window
 crashes or is killed (on Windows the system ends it through a job object, with
 everything it started). None of them may ask anything: `git` and `gh` are told
 not to prompt, since there is no terminal to answer in. The first start of each
-kind is written to `processes.log` in the app's log folder.
+kind is written to `processes.log` in the app's log folder; so are the engine
+runs of `docmap-desktop report`, whose stderr keeps only its own progress
+(with `DOCMAP_DESKTOP_CONFIG_DIR` set, the log is `logs/processes.log` below
+that folder).
 
 A clone of a large repository can take minutes: **Stop**, or closing the
 dialog, ends `git` and everything it started, and removes the half-cloned

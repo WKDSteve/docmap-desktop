@@ -414,6 +414,40 @@ pub(crate) fn config_dir_without_app() -> Result<PathBuf, AppError> {
     })
 }
 
+/// The log folder for a caller that has no app, where `docmap-desktop report` writes its process log: below
+/// `DOCMAP_DESKTOP_CONFIG_DIR` when that is set (a test or a sheet then leaves the user's folders alone), else the
+/// folder `app_log_dir` names. None when neither can be told; the lines stay on stderr then.
+pub(crate) fn log_dir_without_app() -> Option<PathBuf> {
+    match std::env::var_os(CONFIG_DIR_ENV) {
+        // a relative value is refused by `config_dir_without_app`, and then nothing is logged into it either
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir))
+            .filter(|d| d.is_absolute())
+            .map(|d| d.join("logs")),
+        _ => platform_log_dir(|name| std::env::var_os(name)),
+    }
+}
+
+/// The folder `app_log_dir` of Tauri names, from the environment `var` reads: `%LOCALAPPDATA%\<id>\logs` on Windows,
+/// `~/Library/Logs/<id>` on macOS, `$XDG_DATA_HOME` or `~/.local/share`, then `<id>/logs`, elsewhere.
+pub(crate) fn platform_log_dir(
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let absolute = |v: Option<std::ffi::OsString>| {
+        v.filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    if cfg!(windows) {
+        return absolute(var("LOCALAPPDATA")).map(|d| d.join(IDENTIFIER).join("logs"));
+    }
+    if cfg!(target_os = "macos") {
+        return absolute(var("HOME")).map(|home| home.join("Library/Logs").join(IDENTIFIER));
+    }
+    absolute(var("XDG_DATA_HOME"))
+        .or_else(|| absolute(var("HOME")).map(|h| h.join(".local/share")))
+        .map(|d| d.join(IDENTIFIER).join("logs"))
+}
+
 /// The configuration folder of the platform, from the environment `var` reads; only an absolute path counts.
 pub(crate) fn platform_config_dir(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,

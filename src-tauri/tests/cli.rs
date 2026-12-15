@@ -434,6 +434,41 @@ fn report_joins_the_repositories_of_the_workspace_and_leaves_private_ones_out() 
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// The line appkit writes for the first child of a kind goes to the process log, as in the window, not onto stderr
+/// between the progress lines; with `DOCMAP_DESKTOP_CONFIG_DIR` that log lies below it, not in the user's log folder.
+/// The engine here is this test program: it answers `--capabilities` with an error of its own, which is enough to
+/// start one child and fail the probe.
+#[test]
+fn report_writes_the_lines_of_its_children_into_the_process_log() {
+    let _one = serial();
+    let dir = Dir::new("report-log");
+    let config = dir.0.join("config");
+    let engine = std::env::current_exe().expect("the test program");
+    write(
+        &config.join("workspace.json"),
+        &serde_json::json!({ "projects": [], "engine": slash(&engine) }).to_string(),
+    );
+    let o = Command::new(PROGRAM)
+        .args(["report", &slash(&dir.0)])
+        .env("DOCMAP_DESKTOP_CONFIG_DIR", &config)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the program starts");
+    let stderr = err(&o);
+    assert_eq!(o.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("cannot report over many repositories"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("child started by"), "{stderr}");
+    let log = std::fs::read_to_string(config.join("logs/processes.log"))
+        .expect("the process log below the config folder");
+    assert!(
+        log.contains("child started by docmap-desktop report"),
+        "{log}"
+    );
+}
+
 /// Whether the process `pid` still runs; a zombie (ended, not yet reaped by whoever adopted it) does not. Asked of
 /// `ps`, which Linux and macOS both have.
 #[cfg(unix)]

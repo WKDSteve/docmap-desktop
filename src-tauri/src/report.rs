@@ -143,6 +143,10 @@ pub(crate) fn run(args: &ReportArgs) -> i32 {
         eprintln!("{COMMAND} report: {text}");
         1
     };
+    // The line of every child goes to the process log of the window, not between the progress lines on stderr.
+    if let Some(dir) = workspace::log_dir_without_app() {
+        proc::log_to(dir.join("processes.log"));
+    }
     let ws =
         match workspace::config_dir_without_app().and_then(|d| workspace::read_workspace_in(&d)) {
             Ok(ws) => ws,
@@ -403,6 +407,33 @@ mod tests {
             assert_eq!(
                 workspace::platform_config_dir(env(&[("HOME", "/h")])),
                 Some(PathBuf::from("/h/.config"))
+            );
+        }
+
+        // the log folder is the one of `app_log_dir`
+        let id = workspace::IDENTIFIER;
+        if cfg!(windows) {
+            assert_eq!(
+                workspace::platform_log_dir(env(&[("LOCALAPPDATA", "C:\\L")])),
+                Some(PathBuf::from("C:\\L").join(id).join("logs"))
+            );
+            assert_eq!(
+                workspace::platform_log_dir(env(&[("LOCALAPPDATA", "L")])),
+                None
+            );
+        } else if cfg!(target_os = "macos") {
+            assert_eq!(
+                workspace::platform_log_dir(env(&[("HOME", "/h")])),
+                Some(PathBuf::from("/h/Library/Logs").join(id))
+            );
+        } else {
+            assert_eq!(
+                workspace::platform_log_dir(env(&[("XDG_DATA_HOME", "/x/data"), ("HOME", "/h")])),
+                Some(PathBuf::from("/x/data").join(id).join("logs"))
+            );
+            assert_eq!(
+                workspace::platform_log_dir(env(&[("HOME", "/h")])),
+                Some(PathBuf::from("/h/.local/share").join(id).join("logs"))
             );
         }
     }

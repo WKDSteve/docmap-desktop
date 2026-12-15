@@ -264,6 +264,9 @@ is the one runtime dependency worth knowing about: WebView2 on Windows
 it), WKWebView on macOS (part of the system), WebKitGTK on Linux (a package
 dependency).
 
+Debug and test builds carry line tables only (`[profile.dev] debug = "line-tables-only"`): backtraces keep file and
+line, but a debugger shows no local variables. For that, build once with `CARGO_PROFILE_DEV_DEBUG=full`.
+
 ### Tests
 
 `cd src-tauri && cargo test` for the Rust side. CI also gates on formatting and
@@ -340,8 +343,6 @@ reports `focusKept: null` if `focus()` still had no effect). It is a layout chec
 commands do is looked at in the installed app.
 
 <!-- connections:begin (written by the app-icons tool of the workshop; change integrations.json there, not this block) -->
-
-Debug and test builds carry line tables only (`[profile.dev] debug = "line-tables-only"`): backtraces keep file and line, but a debugger shows no local variables. For that, build once with `CARGO_PROFILE_DEV_DEBUG=full`.
 ## Connections
 
 ![docmap-desktop: what it uses and what uses it](assets/graphs/docmap-desktop.png)

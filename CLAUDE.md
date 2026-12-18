@@ -43,4 +43,5 @@ Commits: conventional style with a scope (`fix(import): …`, `build(engine): �
   `web/pnpm-workspace.yaml` applies): `cd web && DISABLE_TELEMETRY=1 pnpm exec modern-web-guidance legacy-scan ../src --json`
   (and `src` for the page). CI runs it as an informative step. `.claude/settings.json` turns the tool's telemetry off
   and allows only `npx -y modern-web-guidance@latest *` (the skill's search).
+- CSS is checked against the target of `.mwgrc` by Biome's `useBaseline` (`biome.jsonc` at the root, exact devDependency of `web`): `cd web && pnpm lint:css`, a CI gate. A feature outside Baseline widely available goes behind `@supports` with its fallback before it; `user-select` needs `-webkit-user-select` right before it (a test holds that).
 - Git: in a cloud session (`CLAUDE_CODE_REMOTE` is set) never push to `main`, only to your own `claude/…` branch; a local session lands it by rebase and the device key re-signs it. Landing on `main` directly applies to local sessions only.

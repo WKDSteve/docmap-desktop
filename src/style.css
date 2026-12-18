@@ -109,9 +109,14 @@ body {
      last of it, and the whole Neovim panel, were cut off and unreachable. */
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: thin;
   background: var(--panel);
   border-right: 1px solid var(--line);
+}
+
+@supports (scrollbar-width: thin) {
+  #sidebar {
+    scrollbar-width: thin;
+  }
 }
 
 #sidebar header {
@@ -581,6 +586,7 @@ button:focus-visible {
   max-width: 60ch;
   margin-left: auto;
   margin-right: auto;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -980,6 +986,7 @@ button:focus-visible {
   line-height: 1.45;
   white-space: pre-wrap;
   color: var(--muted);
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1431,9 +1438,14 @@ button:focus-visible {
 }
 
 .fb-body {
-  resize: vertical;
   min-height: 96px;
   line-height: 1.45;
+}
+
+@supports (resize: vertical) {
+  .fb-body {
+    resize: vertical;
+  }
 }
 
 .fb-check {
@@ -1797,7 +1809,12 @@ button:focus-visible {
   font-family: var(--mono);
   font-size: 1rem;
   width: 100%;
-  resize: vertical;
+}
+
+@supports (resize: vertical) {
+  .scope-exclude {
+    resize: vertical;
+  }
 }
 
 /* ------------------------------------------------------- context menu
@@ -2567,11 +2584,16 @@ body.has-bar {
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
   /* No padding at the top: what scrolls would show through above the heads
      that stay in view. The first block brings its own. */
   padding: 0 16px;
   background: var(--bg);
+}
+
+@supports (scrollbar-width: thin) {
+  .rules {
+    scrollbar-width: thin;
+  }
 }
 
 .rules[hidden] {
@@ -2891,9 +2913,14 @@ body.has-bar {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+@supports (line-clamp: 2) {
+  .rules-text {
+    line-clamp: 2;
+  }
 }
 
 .rules-mech,
@@ -3267,10 +3294,15 @@ body.has-bar {
   padding: 0;
   max-height: 46vh;
   overflow: auto;
-  scrollbar-width: thin;
   list-style: none;
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+
+@supports (scrollbar-width: thin) {
+  .rules-run-queue {
+    scrollbar-width: thin;
+  }
 }
 
 .rules-run-row {
@@ -3371,7 +3403,12 @@ body.has-bar {
 .rules-run-detail-head .rules-text {
   display: block;
   -webkit-line-clamp: unset;
-  line-clamp: unset;
+}
+
+@supports (line-clamp: unset) {
+  .rules-run-detail-head .rules-text {
+    line-clamp: unset;
+  }
 }
 
 .rules-run-proposal {
@@ -3451,7 +3488,13 @@ body.has-bar {
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
-  resize: vertical;
+}
+
+@supports (resize: vertical) {
+  .rules-decide-field input,
+  .rules-decide-field textarea {
+    resize: vertical;
+  }
 }
 
 .rules-decide-bar {
@@ -3525,7 +3568,12 @@ body.has-bar {
   list-style: none;
   max-height: 40vh;
   overflow: auto;
-  scrollbar-width: thin;
+}
+
+@supports (scrollbar-width: thin) {
+  .rules-chat-log {
+    scrollbar-width: thin;
+  }
 }
 
 .rules-chat-msg {
@@ -3579,7 +3627,12 @@ body.has-bar {
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
-  resize: vertical;
+}
+
+@supports (resize: vertical) {
+  .rules-chat-input textarea {
+    resize: vertical;
+  }
 }
 
 /* A person's decision in the Agent column of the Rules tab. */
@@ -3668,7 +3721,13 @@ body.has-bar {
   color: var(--ink);
   font: inherit;
   font-size: 1rem;
-  resize: vertical;
+}
+
+@supports (resize: vertical) {
+  .runbox-field input,
+  .runbox-field textarea {
+    resize: vertical;
+  }
 }
 
 .run-batches {

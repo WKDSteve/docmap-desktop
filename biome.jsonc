@@ -1,0 +1,32 @@
+// Biome checks one thing here: that the CSS of the window (../src) and of the web page (src) uses only features of
+// the browser target, Baseline "widely" available (`.mwgrc` of the repository; web/test/baseline.test.mjs keeps both the
+// same). Code inside `@supports` is not checked: that is the feature detection a newer feature needs.
+// Formatting and every other rule stay off.
+//
+//   pnpm lint:css        (in web/: web/lint-css.mjs runs biome lint from here, then web/test/baseline.test.mjs)
+{
+  "$schema": "web/node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": false },
+  "files": {
+    "includes": ["src/**/*.css", "web/src/**/*.css"]
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "suspicious": {
+        "useBaseline": {
+          "level": "error",
+          "options": {
+            "available": "widely",
+            // Safari knows only `-webkit-user-select`, which stands right before it (web/test/baseline.test.mjs holds
+            // that); the two together reach every browser of the target.
+            "allowProperties": ["user-select"]
+          }
+        }
+      }
+    }
+  }
+}

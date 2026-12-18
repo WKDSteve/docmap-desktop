@@ -157,10 +157,9 @@ short and nothing is published. On top come `install.ps1`, `install.sh` and `SHA
 | macOS, Apple silicon | `docmap-desktop_<version>_aarch64.app.tar.gz` | no (experimental) |
 
 Both Unix legs open the bundle they made and look for the engine and the grammars in it (the AppImage unpacks itself
-with `--appimage-extract`; the macOS archive is listed into a file). **`install.sh` knows two kinds, `hub` and
-`appimage`:** it installs the AppImage on Linux x86-64 and stops on every other system. The macOS archive is therefore
-a plain download (listed in `SHA256SUMS`); a kind for it in the release-kit is the task
-`appkit/release-kit-install-sh-kind-for-a-macos-app-bundle`.
+with `--appimage-extract`; the macOS archive is listed into a file). **`install.sh` installs by system:** the AppImage
+on Linux x86-64 (`unix-*` inputs of the publish action) and the macOS app into `~/Applications` on Apple silicon
+(`macos-kind: app`, `macos-program: docmap-desktop.app`, the two `macos-*-asset` names); it stops on every other system.
 
 The engine sidecar is downloaded from `docmap.nvim`'s own `standalone-latest` rolling release and staged where
 `tauri.windows.conf.json`, `tauri.linux.conf.json` or `tauri.macos.conf.json` expects it (the local action
@@ -198,7 +197,8 @@ tag again after deleting the draft, if there is one). If nothing happens at all,
 Both channels carry `install.ps1`, stamped for the channel (the release-kit of appkit, v0.23.1 and later, which
 also runs on a Windows runner; [its README](https://github.com/WKDSteve/appkit/tree/main/release-kit)).
 `install.sh` installs the AppImage on Linux x86-64 (`~/.local/bin/docmap-desktop`, `chmod +x`, no root) and checks it
-against `SHA256SUMS` first; to remove it, delete that file. Why a script and not only the
+against `SHA256SUMS` first; to remove it, delete that file. On a Mac (Apple silicon) it unpacks the app into `~/Applications`
+(`docmap-desktop.app`, swapped in for an earlier copy); to remove it, delete that folder. Why a script and not only the
 installer: a file the browser downloads is marked as coming from the internet and SmartScreen stops an unsigned
 setup with that mark (on a managed workstation it may not be run at all); a file the script downloads has no
 mark, and the script checks it against `SHA256SUMS` of the same release and runs nothing that does not match.

@@ -310,4 +310,8 @@ jobs:
           unix-program: docmap-desktop
           unix-release-asset: docmap-desktop_{version}_amd64.AppImage
           unix-rolling-asset: docmap-desktop-linux-x86_64.AppImage
+          macos-kind: app
+          macos-program: docmap-desktop.app
+          macos-release-asset: docmap-desktop_{version}_aarch64.app.tar.gz
+          macos-rolling-asset: docmap-desktop-macos-aarch64.app.tar.gz
           notes-file: .github/release-notes.md

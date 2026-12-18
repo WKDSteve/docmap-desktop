@@ -15,6 +15,6 @@ Run it again to update to the newest rolling build. Or take the file yourself:
 - **Linux:** `docmap-desktop-linux-x86_64.AppImage`, with the engine inside. `chmod +x` it and run it; it needs FUSE 2 (`libfuse2`), or run it with `--appimage-extract-and-run`.
 - `SHA256SUMS` holds the checksums of all files.
 
-- **macOS (Apple silicon, experimental, unsigned):** `docmap-desktop-macos-aarch64.app.tar.gz`, the app with the engine inside. `install.sh` does not install it: check it against `SHA256SUMS`, unpack it and move `docmap-desktop.app` to `/Applications`; the first start needs a right click, then Open. The file is missing from a run whose macOS build failed.
+- **macOS (Apple silicon, experimental, unsigned):** `docmap-desktop-macos-aarch64.app.tar.gz`, the app with the engine inside. `install.sh` installs it on a Mac into `~/Applications` (it checks the archive against `SHA256SUMS` first); the app is not signed, so a copy downloaded in a browser needs a right click, then Open. The file is missing from a run whose macOS build failed.
 
 The installers are named by their platform, not by a version: `docmap-desktop --version` does not exist, the window's **Help → About** names the engine and the build.

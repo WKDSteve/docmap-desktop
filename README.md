@@ -75,10 +75,9 @@ curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/latest/i
 ```
 
 It checks the AppImage against `SHA256SUMS` and puts it at `~/.local/bin/docmap-desktop`; removing that file
-uninstalls it. On **macOS (Apple silicon)** download `docmap-desktop-macos-aarch64.app.tar.gz` (rolling) or
-`docmap-desktop_<version>_aarch64.app.tar.gz` from the release, check it against `SHA256SUMS`, unpack it and move
-`docmap-desktop.app` to `/Applications`; it is not signed, so the first start needs a right click, then Open
-(`install.sh` stops on macOS: it knows the AppImage only).
+uninstalls it. On **macOS (Apple silicon)** the same line installs `docmap-desktop.app` into `~/Applications` (it checks
+`docmap-desktop-macos-aarch64.app.tar.gz` or `docmap-desktop_<version>_aarch64.app.tar.gz` against `SHA256SUMS`); the app
+is not signed, so a copy you download in a browser needs a right click, then Open.
 
 Every build also carries the install script of appkit's
 [release-kit](https://github.com/WKDSteve/appkit/tree/main/release-kit), stamped for this app and the channel: it is

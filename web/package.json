@@ -15,7 +15,7 @@
     "lint:css": "node lint-css.mjs"
   },
   "dependencies": {
-    "appkit-web": "github:WKDSteve/appkit#v0.109.0&path:web-kit",
+    "appkit-web": "github:WKDSteve/appkit#v0.113.4&path:web-kit",
     "wasmoon": "1.16.0"
   },
   "devDependencies": {

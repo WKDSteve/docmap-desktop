@@ -72,7 +72,7 @@ jobs:
       short: ${{ steps.prepare.outputs.short }}
     steps:
       - id: prepare
-        uses: WKDSteve/appkit/release-kit/prepare@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+        uses: WKDSteve/appkit/release-kit/prepare@31534a19e20178e03b3fa295f74bf7b37a39ffd9 # v0.113.4
         with:
           sha: ${{ github.event.inputs.sha }}
           channels: latest
@@ -275,7 +275,7 @@ jobs:
             echo "::warning::no macOS archive in this run (experimental leg)"
           fi
           echo "count=$count" >> "$GITHUB_OUTPUT"
-      - uses: WKDSteve/appkit/release-kit/publish@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+      - uses: WKDSteve/appkit/release-kit/publish@31534a19e20178e03b3fa295f74bf7b37a39ffd9 # v0.113.4
         with:
           token: ${{ github.token }}
           tag: latest

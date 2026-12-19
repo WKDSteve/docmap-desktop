@@ -213,6 +213,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("api.badRequest", "not a request this server understands"),
     ("api.foreign", "only the page of this server may ask"),
     ("api.sha", "not a commit hash"),
+    ("api.blame", "not a line number and a file"),
     ("api.route", "no such endpoint"),
     ("api.path", "bad path"),
     ("api.notFound", "not found"),

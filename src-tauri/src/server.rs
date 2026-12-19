@@ -6,7 +6,7 @@
 //! The window used to load the map through Tauri's asset protocol
 //! (`convertFileSrc`). That shows the page but answers no request: the
 //! generated page fetches `/api/telemetry`, `/api/loaded`, `/api/checklist`,
-//! `/api/commits`, `/api/commit/<sha>`, `/api/shape/<sha>[/<sha>]` and two snapshot-listing routes, and
+//! `/api/commits`, `/api/commit/<sha>`, `/api/shape/<sha>[/<sha>]`, `/api/blame/<line>?select=<path>` and two snapshot-listing routes, and
 //! nothing was listening. On Windows it was worse than silent —
 //! `convertFileSrc` hands out `http://asset.localhost/…`, so the page's own
 //! "is a server behind this origin" test said *yes*, fetched, got the asset
@@ -34,7 +34,8 @@
 //!    source.
 //! 2. **Whitelist the route before it reaches the subprocess.** A request
 //!    path is otherwise argument injection into the engine. Fixed-name
-//!    routes go through a literal list; `commit/<sha>` and `shape/<sha>[/<sha>]`
+//!    routes go through a literal list; `blame/<line>` takes one whole number and a
+//!    decoded path (`safe_blame_line`, `decode_select`); `commit/<sha>` and `shape/<sha>[/<sha>]`
 //!    go through `safe_sha`, the same `^[0-9a-f]{7,40}$` shape check
 //!    `docmap.core.api.safe_sha` enforces on the Lua side. Both are
 //!    whitelists, not escapes.
@@ -136,6 +137,50 @@ fn safe_shape_route(name: &str) -> bool {
         return false;
     }
     second.is_none_or(safe_sha)
+}
+
+/// The most a `blame/<line>` route may name: the engine's `docmap.core.api.BLAME_MAX_LINE`.
+const BLAME_MAX_LINE: u64 = 10_000_000;
+
+/// The line of `blame/<line>` (one whole number from 1 to [`BLAME_MAX_LINE`], digits only), or `None`.
+///
+/// Mirrors the route's own check in `docmap.core.api.answer`; the name reaches the engine unchanged.
+fn safe_blame_line(name: &str) -> Option<u64> {
+    let digits = name.strip_prefix("blame/")?;
+    if digits.is_empty() || digits.len() > 8 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let line: u64 = digits.parse().ok()?;
+    (1..=BLAME_MAX_LINE).contains(&line).then_some(line)
+}
+
+/// The most bytes of the path a `blame` request may carry.
+const MAX_SELECT: usize = 4096;
+
+/// The `select=` value of a query string, decoded as `docmap.core.api.decode_param` does (`+` is a space, `%XX` a
+/// byte), or `None`: absent, empty, a broken `%` escape, not UTF-8, longer than [`MAX_SELECT`] or holding a control
+/// character. Which paths are source files of the map is the engine's to say; this keeps what is not text out of the
+/// argument of the subprocess.
+fn decode_select(query: &str) -> Option<String> {
+    let raw = query.split('&').find_map(|kv| kv.strip_prefix("select="))?;
+    let mut out = Vec::with_capacity(raw.len());
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let hex = raw.get(i + 1..i + 3)?;
+                out.push(u8::from_str_radix(hex, 16).ok()?);
+                i += 2;
+            }
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    let text = String::from_utf8(out).ok()?;
+    (!text.is_empty() && text.len() <= MAX_SELECT && !text.chars().any(char::is_control))
+        .then_some(text)
 }
 
 /// A request path segment is servable only if it is a bare filename.
@@ -482,6 +527,19 @@ fn handle(cfg: &ServeConfig, port: u16, stream: &mut TcpStream) {
             };
         }
 
+        // `blame/<line>?select=<path>`: the commit that last touched one line of a source file (the click on a snippet
+        // line). One whole number in the name, the path decoded from the query; the engine then checks the path
+        // against the files of the map.
+        if name.starts_with("blame/") {
+            let Some(select) = safe_blame_line(name).and_then(|_| decode_select(query)) else {
+                return respond_json_error(stream, 400, &AppError::new("api.blame"));
+            };
+            return match engine_api(cfg, name, Some(&select)) {
+                Ok(body) => respond(stream, 200, "application/json", body.as_bytes()),
+                Err(e) => respond_json_error(stream, 500, &e),
+            };
+        }
+
         if !ROUTES.contains(&name) {
             // Deliberately not echoed back: refusing to repeat an
             // unvalidated value is free, and this is the input that would
@@ -612,8 +670,9 @@ pub fn url(port: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        api_asked_by_own_page, asked_by_own_page, lock_servers, read_head, safe_sha,
-        safe_shape_route, servable_file, UntilDeadline, MAX_HEAD,
+        api_asked_by_own_page, asked_by_own_page, decode_select, lock_servers, read_head,
+        safe_blame_line, safe_sha, safe_shape_route, servable_file, UntilDeadline, MAX_HEAD,
+        MAX_SELECT,
     };
     use std::fs;
     use std::sync::Mutex;
@@ -778,6 +837,32 @@ Host: evil.example
         .contains("403"));
     }
 
+    /// `blame/<line>?select=<path>` is a route of the host (it was a 404, "no such endpoint", while the list did not
+    /// know it): a good request gets as far as the engine (none is configured: 500), a bad line or path is a 400.
+    #[test]
+    fn the_blame_route_is_passed_on_and_checked() {
+        let (root, map) = project("blame-route");
+        let port = super::start(super::ServeConfig {
+            root: root.display().to_string(),
+            map_dir: map.display().to_string(),
+            engine: None,
+            grammars: None,
+        })
+        .unwrap();
+        let ask = |target: &str| {
+            status_of(
+                port,
+                &format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
+            )
+        };
+        assert!(ask("/api/blame/7?select=src%2Fmain.rs").contains("500"));
+        assert!(ask("/api/blame/0?select=src%2Fmain.rs").contains("400"));
+        assert!(ask("/api/blame/x?select=src%2Fmain.rs").contains("400"));
+        assert!(ask("/api/blame/7").contains("400"));
+        assert!(ask("/api/blame/7?select=a%00b").contains("400"));
+        assert!(ask("/api/nothing/7").contains("404"));
+    }
+
     #[test]
     fn a_plain_file_in_the_map_directory_is_served() {
         let (root, map) = project("plain");
@@ -926,6 +1011,62 @@ Host: evil.example
         assert!(!safe_shape_route("shape/abc1234 --upload-pack=evil"));
         assert!(!safe_shape_route("commit/abc1234"));
         assert!(!safe_shape_route("shapes/abc1234"));
+    }
+
+    #[test]
+    fn blame_route_takes_one_whole_line_number() {
+        assert_eq!(safe_blame_line("blame/1"), Some(1));
+        assert_eq!(safe_blame_line("blame/42"), Some(42));
+        assert_eq!(safe_blame_line("blame/10000000"), Some(10_000_000));
+    }
+
+    #[test]
+    fn blame_route_refuses_everything_else() {
+        assert_eq!(safe_blame_line("blame/"), None);
+        assert_eq!(safe_blame_line("blame/0"), None);
+        assert_eq!(safe_blame_line("blame/10000001"), None);
+        assert_eq!(safe_blame_line("blame/-1"), None);
+        assert_eq!(safe_blame_line("blame/1.5"), None);
+        assert_eq!(safe_blame_line("blame/12abc"), None);
+        assert_eq!(safe_blame_line("blame/1/2"), None);
+        assert_eq!(safe_blame_line("blame/ 1"), None);
+        assert_eq!(safe_blame_line("blame/123456789"), None); // nine digits
+        assert_eq!(safe_blame_line("shape/1"), None);
+        assert_eq!(safe_blame_line("blames/1"), None);
+    }
+
+    #[test]
+    fn blame_select_is_decoded_like_the_engine_does() {
+        assert_eq!(
+            decode_select("select=src%2Fmain.rs").as_deref(),
+            Some("src/main.rs")
+        );
+        assert_eq!(
+            decode_select("x=1&select=a+b%20c").as_deref(),
+            Some("a b c")
+        );
+        assert_eq!(
+            decode_select("select=%C3%A4.lua").as_deref(),
+            Some("\u{e4}.lua")
+        );
+    }
+
+    #[test]
+    fn blame_select_refuses_what_is_no_path() {
+        assert_eq!(decode_select(""), None);
+        assert_eq!(decode_select("select="), None);
+        assert_eq!(decode_select("n=3"), None);
+        assert_eq!(decode_select("select=%"), None);
+        assert_eq!(decode_select("select=%4"), None);
+        assert_eq!(decode_select("select=%zz"), None);
+        assert_eq!(decode_select("select=a%00b"), None); // NUL
+        assert_eq!(decode_select("select=a%0Ab"), None); // newline
+        assert_eq!(decode_select("select=%FF"), None); // not UTF-8
+        assert_eq!(
+            decode_select(&format!("select={}", "a".repeat(MAX_SELECT + 1))),
+            None
+        );
+        assert!(decode_select(&format!("select={}", "a".repeat(MAX_SELECT))).is_some());
     }
 
     #[test]

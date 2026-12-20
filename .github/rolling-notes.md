@@ -1,17 +1,26 @@
 **This is not a release.** It is the newest state of `main`, rebuilt after every green CI run and replaced each time. Nothing here is signed or tested by hand; use a release for anything that matters.
 
-**Install it with the script** (for the current user, no administrator rights, and no SmartScreen stop: the script downloads the installer itself and checks it against `SHA256SUMS`):
+**Windows:** download, check, start; nothing runs a script from the internet. For the current user, no administrator rights:
+
+1. Download `docmap-desktop-windows-x86_64-setup.exe` (the NSIS setup, with the engine inside) and `SHA256SUMS` from this page in the browser. The browser marks both as coming from the internet, so Windows checks them as any download.
+2. Check the setup in a PowerShell session in the download folder (a wrong or missing checksum says WRONG):
+
+   ```powershell
+   $f = 'docmap-desktop-windows-x86_64-setup.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
+
+3. Start the setup with a double click and answer its wizard. It is not signed: SmartScreen asks first ("Windows protected your PC": "More info", then "Run anyway").
+
+With the GitHub CLI, check the attestation too: `gh attestation verify .\docmap-desktop-windows-x86_64-setup.exe -R WKDSteve/docmap-desktop`. To update to the newest rolling build, run a newer setup the same way.
+
+**Linux x86-64 (not macOS)**, in a terminal: the script takes the AppImage, checks it against `SHA256SUMS` and puts it in place:
 
 ```
-irm https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.ps1 | iex    # Windows, in PowerShell
-curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.sh | sh   # Linux x86-64 (not macOS)
+curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/latest/install.sh | sh
 ```
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
+Or take the files yourself:
 
-Run it again to update to the newest rolling build. Or take the file yourself:
-
-- **Windows:** `docmap-desktop-windows-x86_64-setup.exe`, the NSIS setup, with the engine inside. Windows SmartScreen warns about an unsigned installer you downloaded in the browser: "More info", then "Run anyway".
 - **Linux:** `docmap-desktop-linux-x86_64.AppImage`, with the engine inside. `chmod +x` it and run it; it needs FUSE 2 (`libfuse2`), or run it with `--appimage-extract-and-run`.
 - `SHA256SUMS` holds the checksums of all files.
 

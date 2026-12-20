@@ -1,20 +1,31 @@
 docmap-desktop as an installer for each platform.
 
-## Install
+## Install (Windows)
 
-Without administrator rights, for one user, and without SmartScreen stopping a downloaded installer: the
-`install` script of this release installs exactly this release. It downloads the installer of your system, checks
-it against `SHA256SUMS` and runs it silently. Run it in your own terminal (PowerShell not elevated):
+Without administrator rights, for one user. Download, check, start; nothing runs a script from the internet:
+
+1. Download `docmap-desktop_<version>_x64-setup.exe` (the version is the tag without its `v`) and `SHA256SUMS` from
+   this page in the browser. The browser marks both as coming from the internet, so Windows checks them as any
+   download.
+2. Check the setup in a PowerShell session in the download folder (`$f` is the file you downloaded, with the version
+   in place of `<version>`; a wrong or missing checksum says WRONG):
+
+   ```powershell
+   $f = 'docmap-desktop_<version>_x64-setup.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
+
+3. Start the setup with a double click and answer its wizard. It is not signed: SmartScreen asks first ("Windows
+   protected your PC": "More info", then "Run anyway").
+
+With the GitHub CLI, check the attestation of the file too: `gh attestation verify <file> -R WKDSteve/docmap-desktop`.
+
+## Install (Linux x86-64 and macOS)
+
+For the current user, in a terminal (not as root):
 
 ```
-# Windows
-irm https://github.com/WKDSteve/docmap-desktop/releases/download/{tag}/install.ps1 | iex
-
-# Linux x86-64 and macOS (Apple silicon)
 curl -fsSL https://github.com/WKDSteve/docmap-desktop/releases/download/{tag}/install.sh | sh
 ```
-
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
 
 The Linux script puts the AppImage in `~/.local/bin/docmap-desktop` (it needs FUSE 2, or run it with
 `--appimage-extract-and-run`). On macOS (Apple silicon) the same script unpacks the `.app.tar.gz` into `~/Applications`; an Intel Mac stops rather than fetch a
@@ -37,5 +48,5 @@ Every installer bundles the engine of `docmap.nvim`. The macOS file is missing w
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-The installers are not signed yet: Windows may show SmartScreen for a download made in the browser, macOS may
-refuse to open the app until you allow it. The scripts do not need either.
+The installers are not signed yet: Windows shows SmartScreen for the setup, macOS may refuse to open the app until you
+allow it (the Linux and macOS script downloads are not stopped by either).

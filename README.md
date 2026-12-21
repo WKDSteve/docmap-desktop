@@ -105,7 +105,7 @@ very program file; they never end a process. The engine program `docmap.exe` bes
 
 **Or build this checkout and install it** (Windows; Rust and the Tauri CLI, see [Build](#build)):
 the engine is staged the way the rolling build does it (`standalone-latest` of docmap.nvim, once,
-`-RefreshEngine` fetches it again), `cargo tauri build --bundles nsis` makes the setup, and that setup
+`-RefreshEngine` fetches it again) and checked against its `SHA256SUMS`, `cargo tauri build --bundles nsis` makes the setup, and that setup
 runs silently for the current user. A file built on the machine carries no mark for SmartScreen to stop.
 
 ```

@@ -11,7 +11,8 @@ Mark-of-the-Web, so SmartScreen does not stop it; AppLocker or WDAC stay what th
 
 The engine is the one of docmap.nvim's rolling release standalone-latest. It is downloaded once
 into src-tauri\binaries and src-tauri\resources (both ignored by git); -RefreshEngine fetches it
-again. Like the CI it trusts that release over HTTPS: the release publishes no checksums to compare.
+again. A download is checked against the release's SHA256SUMS before anything is replaced
+(engine-checksum.ps1), like the CI does.
 
 .PARAMETER BuildOnly
 Build the app and its setup and stop (no install).
@@ -40,6 +41,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $triple = 'x86_64-pc-windows-msvc'
 $engineBase = 'https://github.com/WKDSteve/docmap.nvim/releases/download/standalone-latest'
+. (Join-Path $PSScriptRoot 'engine-checksum.ps1')
 
 function Exit-Build([string] $Message) {
     throw "build-install.ps1: $Message"
@@ -93,8 +95,11 @@ try {
             $exe = Join-Path $dl "docmap-$triple.exe"
             $archive = Join-Path $dl "grammars-$triple.tar.gz"
             $unpacked = Join-Path $dl 'grammars'
+            # The sums first: a release without them stops here, and the files are checked before anything is staged.
+            Invoke-WebRequest -UseBasicParsing -Uri "$engineBase/SHA256SUMS" -OutFile (Join-Path $dl 'SHA256SUMS')
             Invoke-WebRequest -UseBasicParsing -Uri "$engineBase/docmap-$triple.exe" -OutFile $exe
             Invoke-WebRequest -UseBasicParsing -Uri "$engineBase/grammars-$triple.tar.gz" -OutFile $archive
+            Assert-EngineChecksum $dl @((Split-Path -Leaf $exe), (Split-Path -Leaf $archive))
             New-Item -ItemType Directory -Path $unpacked | Out-Null
             # tar.exe of Windows (bsdtar), not the GNU tar of Git Bash, which takes "C:\..." for a remote host.
             Invoke-Step 'engine: unpack the grammars' { & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $unpacked }

@@ -523,8 +523,27 @@ impl Store {
     }
 
     fn read_json<T: for<'a> Deserialize<'a>>(&self, path: &Path) -> Result<T, AppError> {
-        let body = fs::read_to_string(path).map_err(|e| path_err("err.path.read", path, e))?;
-        serde_json::from_str(&body).map_err(|e| path_err("err.agent.runUnreadable", path, e))
+        self.read_json_if_there(path)?.ok_or_else(|| {
+            path_err(
+                "err.path.read",
+                path,
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            )
+        })
+    }
+
+    /// `None` only when there is no such file; one that is being replaced is waited for (see `read_replaced`).
+    fn read_json_if_there<T: for<'a> Deserialize<'a>>(
+        &self,
+        path: &Path,
+    ) -> Result<Option<T>, AppError> {
+        crate::read_replaced(path)
+            .map_err(|e| path_err("err.path.read", path, e))?
+            .map(|body| {
+                serde_json::from_str(&body)
+                    .map_err(|e| path_err("err.agent.runUnreadable", path, e))
+            })
+            .transpose()
     }
 
     /// Write `run.json`. The decisions are not part of it (see [`Run::decisions`]).
@@ -542,10 +561,7 @@ impl Store {
     /// The decisions about the proposals of run `id`; none when there is no file.
     pub fn load_decisions(&self, id: &str) -> Result<BTreeMap<String, Decision>, AppError> {
         let path = self.run_dir(id)?.join("decisions.json");
-        if !path.exists() {
-            return Ok(BTreeMap::new());
-        }
-        self.read_json(&path)
+        Ok(self.read_json_if_there(&path)?.unwrap_or_default())
     }
 
     /// Write the decisions of run `id`, all of them.
@@ -574,10 +590,9 @@ impl Store {
 
     pub fn load(&self, id: &str) -> Result<Run, AppError> {
         let path = self.run_dir(id)?.join("run.json");
-        if !path.is_file() {
-            return Err(AppError::new("err.agent.noRun").with("id", id));
-        }
-        let mut run: Run = self.read_json(&path)?;
+        let mut run: Run = self
+            .read_json_if_there(&path)?
+            .ok_or_else(|| AppError::new("err.agent.noRun").with("id", id))?;
         // A damaged decisions file hides the decisions, not the run; the next
         // decision reads it strictly and refuses rather than write over it.
         run.decisions = self.load_decisions(id).unwrap_or_default();
@@ -1070,6 +1085,84 @@ mod tests {
         store.save(&run).unwrap();
         assert_eq!(store.load("r1").unwrap(), run);
         assert!(store.hold("r1").unwrap().is_some());
+    }
+
+    /// The state of a running run is asked for while its thread replaces `run.json`.
+    #[test]
+    fn a_run_is_read_while_its_record_is_replaced() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let root = fresh_dir("docmap-agent-read-while-replaced");
+        let store = Store::new(&root);
+        let run = Run {
+            id: "r1".into(),
+            title: "t".repeat(4000),
+            ..Default::default()
+        };
+        store.save(&run).unwrap();
+        let stop = AtomicBool::new(false);
+        let failed = std::thread::scope(|s| {
+            let readers: Vec<_> = (0..4)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut failed = Vec::new();
+                        while !stop.load(Ordering::Relaxed) {
+                            failed.extend(store.load("r1").err());
+                        }
+                        failed
+                    })
+                })
+                .collect();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while std::time::Instant::now() < until {
+                // The writer may lose against a reader; this test is about the readers.
+                let _ = store.save(&run);
+            }
+            stop.store(true, Ordering::Relaxed);
+            readers
+                .into_iter()
+                .flat_map(|r| r.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert!(failed.is_empty(), "{failed:?}");
+    }
+
+    /// The race above seldom hits the moment; this holds the file the way it is held then, for longer than one try.
+    #[cfg(windows)]
+    #[test]
+    fn a_record_that_is_locked_for_a_moment_is_waited_for() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh_dir("docmap-agent-locked-record");
+        let store = Store::new(&root);
+        let run = Run {
+            id: "r1".into(),
+            ..Default::default()
+        };
+        store.save(&run).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(root.join(DIR).join("r1").join("run.json"))
+            .unwrap();
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                drop(held);
+            });
+            assert_eq!(store.load("r1").unwrap(), run);
+        });
+    }
+
+    /// `is_file()` is false for whatever cannot be looked at. A folder stands in for that: it is there, and cannot be
+    /// read as a file.
+    #[test]
+    fn only_a_missing_record_is_no_run() {
+        let root = fresh_dir("docmap-agent-unreadable-record");
+        let store = Store::new(&root);
+        let dir = root.join(DIR).join("r1");
+        fs::create_dir_all(dir.join("run.json")).unwrap();
+        assert_eq!(store.load("r1").unwrap_err().key(), "err.path.read");
+        fs::remove_dir(dir.join("run.json")).unwrap();
+        assert_eq!(store.load("r1").unwrap_err().key(), "err.agent.noRun");
     }
 
     #[test]

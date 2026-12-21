@@ -89,10 +89,8 @@ impl Store {
     /// read, does not parse or is of another version is `err.rules.trustStore`
     /// and the caller trusts nothing.
     pub fn load(file: &Path) -> Result<Store, AppError> {
-        let text = match fs::read_to_string(file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
-            Err(e) => return Err(unreadable(file, e)),
+        let Some(text) = crate::read_replaced(file).map_err(|e| unreadable(file, e))? else {
+            return Ok(Store::default());
         };
         let parsed: StoreFile = serde_json::from_str(&text).map_err(|e| unreadable(file, e))?;
         if parsed.version != VERSION {

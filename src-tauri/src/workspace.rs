@@ -471,12 +471,7 @@ pub(crate) fn platform_config_dir(
 /// keeps its projects inline, and those are the answer then.
 pub(crate) fn read_workspace_in(dir: &Path) -> Result<Workspace, AppError> {
     let path = dir.join("workspace.json");
-    let mut ws: Workspace = match fs::read_to_string(&path) {
-        Ok(body) => serde_json::from_str(&body)
-            .map_err(|e| path_err("err.workspace.unreadable", &path, e))?,
-        Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => Workspace::default(),
-        Err(e) => return Err(path_err("err.path.read", &path, e)),
-    };
+    let mut ws = read_settings_at(&path)?;
     let name = ws
         .active
         .clone()
@@ -484,10 +479,8 @@ pub(crate) fn read_workspace_in(dir: &Path) -> Result<Workspace, AppError> {
     let list = dir
         .join("workspaces")
         .join(format!("{}.json", workspace_file_name(&name)));
-    if list.is_file() {
-        let body = fs::read_to_string(&list).map_err(|e| path_err("err.path.read", &list, e))?;
-        ws.projects = serde_json::from_str(&body)
-            .map_err(|e| path_err("err.workspace.listUnreadable", &list, e))?;
+    if let Some(projects) = read_project_list(&list)? {
+        ws.projects = projects;
     }
     ws.active = Some(name);
     Ok(ws)
@@ -578,17 +571,85 @@ pub(crate) fn write_atomic(path: &Path, body: impl AsRef<[u8]>) -> std::io::Resu
     })
 }
 
+/// How often, and how long apart, [`read_replaced`] tries again: 100 ms in all, far longer than a replacement takes.
+const READ_TRIES: u32 = 20;
+const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(5);
+
+/// Read a file that [`write_atomic`] replaces: `None` only when there is no such file.
+///
+/// Windows can refuse a reader for the moment in which the name is swapped to the new file (access denied, or a
+/// sharing violation while a scanner holds it). That passes, so it is tried again for a short, bounded time; a file
+/// that stays unreadable is an error. Asking `is_file()` or `exists()` first is what this replaces: both answer
+/// `false` for every error, and "not readable right now" was then taken for "not there".
+///
+/// What is there and is no regular file is an error before it is opened: some of these files lie in a project, and a
+/// link to a device in a cloned repository would be read without end. A look that fails decides nothing, the open does.
+pub(crate) fn read_replaced(path: &Path) -> std::io::Result<Option<String>> {
+    if fs::metadata(path).is_ok_and(|m| !m.is_file()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    let mut tries = READ_TRIES;
+    loop {
+        match fs::read_to_string(path) {
+            Ok(body) => return Ok(Some(body)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if tries > 0 && may_pass(&e) => {
+                tries -= 1;
+                std::thread::sleep(READ_PAUSE);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Whether a failed open can be the moment of a replacement: ERROR_ACCESS_DENIED or ERROR_SHARING_VIOLATION. A rename
+/// on Unix has no such moment.
+fn may_pass(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32))
+}
+
+/// The project list at `path`: `None` when there is no such file.
+fn read_project_list(path: &Path) -> Result<Option<Vec<Project>>, AppError> {
+    read_replaced(path)
+        .map_err(|e| path_err("err.path.read", path, e))?
+        .map(|body| {
+            serde_json::from_str(&body)
+                .map_err(|e| path_err("err.workspace.listUnreadable", path, e))
+        })
+        .transpose()
+}
+
+/// Make the project list at `path` an empty one unless there is a file already. The file system decides that, in one
+/// step: a list that merely could not be looked at must not be emptied.
+fn create_empty_list(path: &Path) -> std::io::Result<()> {
+    use std::io::Write as _;
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(mut file) => file.write_all(b"[]"),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 /// The settings file, without the project list attached.
 pub(crate) fn read_settings(app: &tauri::AppHandle) -> Result<Workspace, AppError> {
-    let path = workspace_path(app)?;
-    match fs::read_to_string(&path) {
-        Ok(body) => {
-            serde_json::from_str(&body).map_err(|e| path_err("err.workspace.unreadable", &path, e))
+    read_settings_at(&workspace_path(app)?)
+}
+
+fn read_settings_at(path: &Path) -> Result<Workspace, AppError> {
+    match read_replaced(path).map_err(|e| path_err("err.path.read", path, e))? {
+        Some(body) => {
+            serde_json::from_str(&body).map_err(|e| path_err("err.workspace.unreadable", path, e))
         }
         // A missing file is the first-run case, not an error. An empty
         // workspace is exactly what a first run should see.
-        Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Workspace::default()),
-        Err(e) => Err(path_err("err.path.read", &path, e)),
+        None => Ok(Workspace::default()),
     }
 }
 
@@ -611,10 +672,8 @@ pub(crate) fn read_workspace(app: &tauri::AppHandle) -> Result<Workspace, AppErr
         .unwrap_or_else(|| DEFAULT_WORKSPACE.to_string());
     let path = workspace_projects_path(app, &name)?;
 
-    if path.is_file() {
-        let body = fs::read_to_string(&path).map_err(|e| path_err("err.path.read", &path, e))?;
-        ws.projects = serde_json::from_str(&body)
-            .map_err(|e| path_err("err.workspace.listUnreadable", &path, e))?;
+    if let Some(projects) = read_project_list(&path)? {
+        ws.projects = projects;
     } else if !ws.projects.is_empty() {
         // Pre-workspace file with projects inline. Written out under the
         // active name so the next read finds it where it now belongs.
@@ -1036,11 +1095,10 @@ pub(crate) fn list_workspaces(app: tauri::AppHandle) -> Result<Vec<WorkspaceEntr
     let mut out = Vec::new();
     for name in workspace_names(&app)? {
         let path = workspace_projects_path(&app, &name)?;
-        let projects = fs::read_to_string(&path)
+        let projects = read_project_list(&path)
             .ok()
-            .and_then(|b| serde_json::from_str::<Vec<Project>>(&b).ok())
-            .map(|p| p.len())
-            .unwrap_or(0);
+            .flatten()
+            .map_or(0, |p| p.len());
         out.push(WorkspaceEntry {
             active: name == active,
             name,
@@ -1078,9 +1136,7 @@ pub(crate) fn switch_workspace(
     // A workspace that has never been written yet is an empty one, and an
     // empty file now is what makes it appear in the list.
     let list_path = workspace_projects_path(&app, &clean)?;
-    if !list_path.is_file() {
-        fs::write(&list_path, "[]").map_err(|e| path_err("err.path.write", &list_path, e))?;
-    }
+    create_empty_list(&list_path).map_err(|e| path_err("err.path.write", &list_path, e))?;
     drop(_guard);
     Ok(read_workspace(&app)?.projects)
 }
@@ -1099,7 +1155,8 @@ pub(crate) fn rename_workspace(
     }
     let src = workspace_projects_path(&app, &from_clean)?;
     let dst = workspace_projects_path(&app, &to_clean)?;
-    if dst.is_file() {
+    // An answer that is not "no" counts as taken: the rename below would replace the other list.
+    if dst.try_exists().unwrap_or(true) {
         return Err(AppError::new("err.workspace.exists").with("name", &to_clean));
     }
     fs::rename(&src, &dst).map_err(|e| {
@@ -1155,6 +1212,68 @@ pub(crate) fn delete_workspace(
         .map_err(|e| path_err("err.path.write", &settings_path, e))?;
 
     list_workspaces(app)
+}
+
+#[cfg(test)]
+mod replaced_file_tests {
+    use super::*;
+    use crate::testutil::fresh_dir;
+
+    #[test]
+    fn a_missing_file_is_none_and_an_unreadable_one_an_error() {
+        let dir = fresh_dir("docmap-read-replaced");
+        let path = dir.join("a.json");
+        assert_eq!(read_replaced(&path).unwrap(), None);
+        write_atomic(&path, "one").unwrap();
+        assert_eq!(read_replaced(&path).unwrap().as_deref(), Some("one"));
+        fs::create_dir(dir.join("b.json")).unwrap();
+        let e = read_replaced(&dir.join("b.json")).unwrap_err();
+        assert_eq!(
+            e.kind(),
+            std::io::ErrorKind::InvalidInput,
+            "refused before it is opened"
+        );
+    }
+
+    /// The wait is bounded: a file that stays locked is an error, not a window that hangs.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_stays_locked_is_an_error() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = fresh_dir("docmap-read-replaced-locked").join("a.json");
+        write_atomic(&path, "one").unwrap();
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert_eq!(read_replaced(&path).unwrap_err().raw_os_error(), Some(32));
+    }
+
+    /// An empty list here would be written back as the workspace's list by the next change.
+    #[test]
+    fn a_project_list_that_cannot_be_read_is_not_an_empty_one() {
+        let dir = fresh_dir("docmap-unreadable-list");
+        assert!(read_workspace_in(&dir).unwrap().projects.is_empty());
+        let list = dir
+            .join("workspaces")
+            .join(format!("{}.json", workspace_file_name(DEFAULT_WORKSPACE)));
+        fs::create_dir_all(&list).unwrap();
+        let Err(e) = read_workspace_in(&dir) else {
+            panic!("an unreadable list was taken for an empty one");
+        };
+        assert_eq!(e.key(), "err.path.read");
+    }
+
+    #[test]
+    fn an_empty_list_is_made_only_where_there_is_none() {
+        let path = fresh_dir("docmap-empty-list").join("a.json");
+        create_empty_list(&path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "[]");
+        fs::write(&path, "[1]").unwrap();
+        create_empty_list(&path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "[1]");
+    }
 }
 
 #[cfg(test)]

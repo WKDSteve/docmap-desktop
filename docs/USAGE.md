@@ -1027,11 +1027,11 @@ docmap.nvim commit it was checked against, the artifact schema that
 commit writes and the routes the window asks it for. The row compares the
 engine's own answer with those lines:
 
-- `schema 6, as checked` — in step.
-- **This engine writes schema 7; this app was checked against 6** — the
+- `schema 7, as checked` — in step.
+- **This engine writes schema 8; this app was checked against 7** — the
   engine is newer. Its maps may lack a field this window reads (a schema bump
   is allowed to remove one), so update the app.
-- **This engine writes schema 5…** — the engine is older. Update the engine,
+- **This engine writes schema 6…** — the engine is older. Update the engine,
   then generate the maps again.
 - **This engine does not answer …** — a route the Telemetry, Loaded,
   Checklist or Commits panel needs is missing; that panel stays empty.

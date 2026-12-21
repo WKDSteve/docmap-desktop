@@ -14,17 +14,11 @@ esac
 
 # /tmp, not $RUNNER_TEMP: GNU tar of Git Bash takes "D:\..." for a remote host.
 dl="${ENGINE_DL:-/tmp/engine-dl}"
-rm -rf "$dl"
-mkdir -p src-tauri/binaries src-tauri/resources/grammars "$dl"
+mkdir -p src-tauri/binaries src-tauri/resources/grammars
 
 # One call for all three files: `standalone-latest` is deleted and made again by each run of docmap.nvim, so two
-# separate downloads could come from two different states.
-gh release download standalone-latest \
-  --repo WKDSteve/docmap.nvim \
-  --pattern "docmap-${TRIPLE}*" \
-  --pattern "grammars-${TRIPLE}.tar.gz" \
-  --pattern SHA256SUMS \
-  --dir "$dl" --clobber
+# separate downloads could come from two different states. download.sh tries again over the time without a release.
+"$BASH" "$(dirname "$0")/download.sh" "$dl" "docmap-${TRIPLE}*" "grammars-${TRIPLE}.tar.gz" SHA256SUMS
 
 if [ ! -f "$dl/SHA256SUMS" ]; then
   echo "::error::the release standalone-latest of docmap.nvim has no SHA256SUMS: the engine cannot be checked, nothing is staged"

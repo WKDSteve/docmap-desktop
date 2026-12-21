@@ -170,6 +170,9 @@ staged (`sha256sum -c`, `shasum -a 256 -c` where there is no `sha256sum`); a mis
 without `SHA256SUMS` stops the build with `::error::`, and the log shows the checked lines
 (`tools/test_engine_sidecar.py`).
 
+docmap.nvim deletes and recreates that release on every build, so every download of it in CI goes through
+`.github/actions/engine-sidecar/download.sh`: up to 5 tries, 5 s before the second and doubled after that.
+
 **Which engine the check actually exercises.** Since 2026-08-20 the bundled
 one wins over anything on `PATH`, so opening the installed app verifies the
 engine that shipped in it — which is the point of the step. Before that

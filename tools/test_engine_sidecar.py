@@ -48,6 +48,9 @@ class StageEngine(unittest.TestCase):
             handle.write(
                 "#!/usr/bin/env bash\n"
                 "set -eu\n"
+                # The first $FAKE_FAILS calls behave like the time in which the release is being made again.
+                'calls=$(cat "$FAKE_RELEASE/../calls" 2>/dev/null || echo 0); echo $((calls + 1)) > "$FAKE_RELEASE/../calls"\n'
+                'if [ "$calls" -lt "${FAKE_FAILS:-0}" ]; then echo "release not found" >&2; exit 1; fi\n'
                 'patterns=(); dir=""\n'
                 'while [ $# -gt 0 ]; do\n'
                 '  case "$1" in\n'
@@ -91,10 +94,12 @@ class StageEngine(unittest.TestCase):
             archive.addfile(info, io.BytesIO(b"abc"))
         return buffer.getvalue()
 
-    def stage(self, triple="x86_64-unknown-linux-gnu"):
+    def stage(self, triple="x86_64-unknown-linux-gnu", fails=0):
         env = dict(os.environ)
         env.update(
             TRIPLE=triple,
+            FAKE_FAILS=str(fails),
+            DOWNLOAD_WAIT="0",
             FAKE_RELEASE=posix(self.release),
             ENGINE_DL=posix(os.path.join(self.tmp, "dl")),
             PATH=posix(self.bin) + os.pathsep + env["PATH"],
@@ -114,6 +119,31 @@ class StageEngine(unittest.TestCase):
         self.assertTrue(self.staged(engine))
         self.assertTrue(os.path.exists(os.path.join(self.work, "src-tauri", "resources", "grammars", "lua.so")))
         self.assertIn(f"{sha(b'engine bytes')}  {engine}", done.stdout)
+
+    def calls(self):
+        with open(os.path.join(self.tmp, "calls"), encoding="utf-8") as handle:
+            return int(handle.read())
+
+    def test_a_release_that_is_being_made_again_is_tried_again(self):
+        engine = self.make_release()
+        done = self.stage(fails=2)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.calls(), 3)
+        self.assertTrue(self.staged(engine))
+
+    def test_the_tries_end_at_the_limit_and_nothing_is_staged(self):
+        engine = self.make_release()
+        done = self.stage(fails=99)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.calls(), 5)
+        self.assertIn("could not be downloaded in 5 tries", done.stdout)
+        self.assertFalse(self.staged(engine))
+
+    def test_the_workflow_downloads_through_the_retrying_script(self):
+        workflows = os.path.join(ROOT, ".github", "workflows")
+        for name in os.listdir(workflows):
+            with open(os.path.join(workflows, name), encoding="utf-8") as handle:
+                self.assertNotIn("gh release download standalone-latest", handle.read(), name)
 
     def test_the_macos_engine_has_no_exe_suffix(self):
         engine = self.make_release("aarch64-apple-darwin")

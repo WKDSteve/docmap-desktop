@@ -203,12 +203,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rm -rf engine-test
-          gh release download standalone-latest \
-            --repo WKDSteve/docmap.nvim \
-            --pattern "docmap-x86_64-pc-windows-msvc.exe" \
-            --pattern "grammars-x86_64-pc-windows-msvc.tar.gz" \
-            --dir engine-test
+          bash .github/actions/engine-sidecar/download.sh engine-test \
+            "docmap-x86_64-pc-windows-msvc.exe" "grammars-x86_64-pc-windows-msvc.tar.gz"
           mkdir -p engine-test/grammars
           tar -xzf engine-test/grammars-x86_64-pc-windows-msvc.tar.gz -C engine-test/grammars
 
@@ -343,11 +339,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rm -rf engine-dl
-          gh release download standalone-latest \
-            --repo WKDSteve/docmap.nvim \
-            --pattern "docmap-x86_64-pc-windows-msvc.exe" \
-            --dir engine-dl
+          bash .github/actions/engine-sidecar/download.sh engine-dl \
+            "docmap-x86_64-pc-windows-msvc.exe"
 
       - name: the engine is in step with engine.lock
         run: python tools/check-engine-lock.py --binary "$(cygpath -m "$PWD")/engine-dl/docmap-x86_64-pc-windows-msvc.exe"
@@ -385,11 +378,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rm -rf engine-web
-          gh release download standalone-latest \
-            --repo WKDSteve/docmap.nvim \
-            --pattern "docmap-x86_64-pc-windows-msvc.exe" \
-            --dir engine-web
+          bash .github/actions/engine-sidecar/download.sh engine-web \
+            "docmap-x86_64-pc-windows-msvc.exe"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

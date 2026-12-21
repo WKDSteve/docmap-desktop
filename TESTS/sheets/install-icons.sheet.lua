@@ -7,7 +7,7 @@
 return {
 	id = "docmap-desktop.install-icons",
 	title = "docmap-desktop: installed again, the program, its links and its window show the current icon",
-	task = "ALL/handlauf-hub-rules-und-docmap-neu-installieren-damit-program",
+	task = "all-desktop/handlauf-hub-rules-und-docmap-neu-installieren-damit-program",
 	engine = "manual",
 	steps = {
 		{ ask = "In a normal terminal (not a Claude session), scripts\\build-install.ps1 built and installed docmap?" },

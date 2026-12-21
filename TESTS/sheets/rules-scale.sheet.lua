@@ -41,7 +41,7 @@ local NO_SIDEWAYS = "document.documentElement.scrollWidth <= window.innerWidth"
 return {
 	id = "docmap-desktop.rules-scale",
 	title = "docmap-desktop: the Rules tab with 332 rules at 900x600: list, filter, range, mixed run, trust by Enter",
-	task = "docmap-desktop/rules-tab-in-der-installierten-app-ansehen",
+	task = "docmap-desktop/abnahme-runde-docmap-desktop-in-der-echten-app-im-browser",
 	engine = "webview",
 	app = "window-scale",
 	sizes = { { cols = 900, rows = 600 } },

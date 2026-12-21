@@ -806,8 +806,19 @@ mod tests {
         answer.lines().next().unwrap_or("").to_owned()
     }
 
+    /// `start` keeps one server per process: a second root stops the listener of the first. Tests that start one hold
+    /// this for as long as they talk to it, or the parallel test threads stop each other's server.
+    static STARTED: Mutex<()> = Mutex::new(());
+
+    fn one_server_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        STARTED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[test]
     fn a_real_server_answers_its_own_page_and_refuses_another_host() {
+        let _alone = one_server_at_a_time();
         let (root, map) = project("real-server");
         let port = super::start(super::ServeConfig {
             root: root.display().to_string(),
@@ -841,6 +852,7 @@ Host: evil.example
     /// know it): a good request gets as far as the engine (none is configured: 500), a bad line or path is a 400.
     #[test]
     fn the_blame_route_is_passed_on_and_checked() {
+        let _alone = one_server_at_a_time();
         let (root, map) = project("blame-route");
         let port = super::start(super::ServeConfig {
             root: root.display().to_string(),

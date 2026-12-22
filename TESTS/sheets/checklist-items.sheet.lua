@@ -75,8 +75,8 @@ return {
 		{ click = "#rules-items-ask" },
 		{ wait = "document.querySelector('#runbox').open", timeout = 5000 },
 		{
-			expect = "/^CHECKLIST\\.md:5 /.test(document.querySelector('#run-title').value)",
-			note = "the title names the item by its place",
+			expect = "/^CHECKLIST\\.md:5, CHECKLIST\\.md:8 /.test(document.querySelector('#run-title').value)",
+			note = "the title names the items by their place",
 		},
 		{
 			wait = "document.querySelector('#run-preview-state').textContent === ''"

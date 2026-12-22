@@ -18,13 +18,13 @@ Project items are greyed when nothing is selected.
 
 The sidebar can be **pinned** (the default) or fold to a thin edge and open as
 an overlay while the pointer is on it, so the map gets the whole width and the
-controls are one hover away. Toggled with the pin in its corner or **View →
+controls are one hover away. Toggled with the pin in its corner or **Options →
 Auto-hide sidebar**; remembered per machine. It also opens on keyboard focus,
 and does not close while a dropdown inside it is in use. `Ctrl+B` still hides it
 altogether.
 
 - **Module:** `src/main.js`, `src/style.css`
-- **Usercmds:** the pin, View → Auto-hide sidebar, View → Sidebar (`Ctrl+B`)
+- **Usercmds:** the pin, Options → Auto-hide sidebar, Options → Sidebar (`Ctrl+B`)
 - **Docs:** [USAGE.md](../USAGE.md#the-window)
 
 ## Keyboard shortcuts
@@ -62,7 +62,7 @@ reason it exists.
 
 ## Export the current view
 
-**File → Export current view…** (`Ctrl+E`) saves the diagram the map is
+**View → Export current view…** (`Ctrl+E`) saves the diagram the map is
 showing as a standalone SVG.
 
 The map is a separate document from a separate origin, so this window cannot
@@ -75,7 +75,7 @@ Only Hierarchy draws a diagram. On any other tab this says so rather than
 writing a file of the last diagram that happened to be drawn.
 
 - **Module:** `src/main.js`
-- **Usercmds:** File → Export current view… (`Ctrl+E`)
+- **Usercmds:** View → Export current view… (`Ctrl+E`)
 - **Docs:** [USAGE.md](../USAGE.md#export-the-current-view)
 
 ## About — including the engine's own build
@@ -100,7 +100,7 @@ Turning "this should be better" into a filed report, from inside the app.
 
 ## Interface language
 
-The app's own UI language, switchable from View → Language and from
+The app's own UI language, switchable from Options → Language and from
 Settings → Appearance. Error messages from the backend are translated too:
 a failing command answers with a catalog key, named parameters and the
 untranslated detail (the OS error, `git`'s or `gh`'s output), never with an
@@ -117,7 +117,7 @@ rules-desktop are built on, so the three windows look alike. This window has
 no package manager, so the kit's token file is a checked-in copy pinned to
 one tag; CI fails when the copy drifts from that tag or when a colour is
 written anywhere but in the tokens. Light, dark and the explicit choice in
-View → Theme behave as in the other apps.
+Options → Theme behave as in the other apps.
 
 Kept on purpose, not aligned:
 

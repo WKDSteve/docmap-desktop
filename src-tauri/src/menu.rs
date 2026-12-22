@@ -59,6 +59,9 @@ pub struct ViewState {
     /// catalog — and the labels are endonyms, never translated: a language
     /// name spelled the reader's own way is how they find it.
     pub locales: Vec<Locale>,
+    /// The main pane is showing the map of the selected project.
+    #[serde(default)]
+    pub map: bool,
     /// The main pane is showing the filetree rather than the map.
     pub files: bool,
     /// The main pane is showing the project statistics.
@@ -138,12 +141,10 @@ const GROUPS: &[Group] = &[
             item("menu.file.open_browser", Some("CmdOrCtrl+Shift+O"), true),
             item("menu.file.reveal", None, true),
             item("menu.file.copy_path", None, true),
-            item("menu.file.export", Some("CmdOrCtrl+E"), true),
             Node::Separator,
             item("menu.file.remove", Some("Delete"), true),
             Node::Separator,
             item("menu.file.workspaces", Some("CmdOrCtrl+Shift+W"), false),
-            item("menu.file.settings", Some("CmdOrCtrl+,"), false),
         ],
     },
     Group {
@@ -171,9 +172,33 @@ const GROUPS: &[Group] = &[
             item("menu.project.scope", None, true),
         ],
     },
+    // What fills the main pane, and nothing else but the way to take it along:
+    // the order the menus of the family share. How the window looks and
+    // behaves is in Options.
+    //
+    // An item that moved kept its id (`menu.view.theme`, `menu.file.settings`):
+    // the id is what the page, the sheets and the web menu know it by, not the
+    // place it has here.
     Group {
         id: "menu.view",
         items: &[
+            check("menu.view.map", None, true),
+            check("menu.view.files", Some("CmdOrCtrl+Shift+F"), false),
+            check("menu.view.stats", None, false),
+            // The tab reads the selected project's rulesets: nothing to show
+            // without one. No accelerator: Ctrl+Shift+R, the one that would
+            // pair with Ctrl+Shift+F, is a reload key of WebView2.
+            check("menu.view.rules", None, true),
+            Node::Separator,
+            // One command, so no submenu: a menu that opens on a single entry
+            // is a click for nothing.
+            item("menu.file.export", Some("CmdOrCtrl+E"), true),
+        ],
+    },
+    Group {
+        id: "menu.options",
+        items: &[
+            Node::Sub("menu.view.language", &[Node::Locales]),
             Node::Sub(
                 "menu.view.theme",
                 &[
@@ -182,7 +207,6 @@ const GROUPS: &[Group] = &[
                     check("menu.view.theme.dark", None, false),
                 ],
             ),
-            Node::Sub("menu.view.language", &[Node::Locales]),
             Node::Separator,
             // The map is a dense page, and this is the single most useful
             // thing a menu bar adds to it. `CmdOrCtrl+Plus` as well as
@@ -191,14 +215,10 @@ const GROUPS: &[Group] = &[
             item("menu.view.zoom_out", Some("CmdOrCtrl+-"), false),
             item("menu.view.zoom_reset", Some("CmdOrCtrl+0"), false),
             Node::Separator,
-            check("menu.view.files", Some("CmdOrCtrl+Shift+F"), false),
-            check("menu.view.stats", None, false),
-            // The tab reads the selected project's rulesets: nothing to show
-            // without one. No accelerator: Ctrl+Shift+R, the one that would
-            // pair with Ctrl+Shift+F, is a reload key of WebView2.
-            check("menu.view.rules", None, true),
             check("menu.view.sidebar", Some("CmdOrCtrl+B"), false),
             check("menu.view.sidebar_auto", None, false),
+            Node::Separator,
+            item("menu.file.settings", Some("CmdOrCtrl+,"), false),
         ],
     },
     Group {
@@ -229,6 +249,7 @@ fn is_checked(id: &str, state: &ViewState) -> bool {
         "menu.view.theme.system" => state.theme != "light" && state.theme != "dark",
         "menu.view.theme.light" => state.theme == "light",
         "menu.view.theme.dark" => state.theme == "dark",
+        "menu.view.map" => state.map,
         "menu.view.files" => state.files,
         "menu.view.stats" => state.stats,
         "menu.view.rules" => state.rules,
@@ -417,6 +438,7 @@ mod tests {
                     label: "Deutsch".into(),
                 },
             ],
+            map: false,
             files: false,
             stats: false,
             rules: false,
@@ -532,6 +554,71 @@ mod tests {
         s.theme = "dark".into();
         assert!(is_checked("menu.view.theme.dark", &s));
         assert!(!is_checked("menu.view.theme.system", &s));
+    }
+
+    /// The ids of a group's own entries, in order; a submenu by its label key.
+    fn entries(group: &str) -> Vec<&'static str> {
+        GROUPS
+            .iter()
+            .find(|g| g.id == group)
+            .expect("the group exists")
+            .items
+            .iter()
+            .filter_map(|n| match n {
+                Node::Item(it) | Node::Check(it) => Some(it.id),
+                Node::Sub(id, _) => Some(*id),
+                Node::Locales | Node::Separator => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn view_holds_the_panes_and_their_export_and_options_the_rest() {
+        assert_eq!(
+            GROUPS.iter().map(|g| g.id).collect::<Vec<_>>(),
+            [
+                "menu.file",
+                "menu.project",
+                "menu.view",
+                "menu.options",
+                "menu.help"
+            ]
+        );
+        assert_eq!(
+            entries("menu.view"),
+            [
+                "menu.view.map",
+                "menu.view.files",
+                "menu.view.stats",
+                "menu.view.rules",
+                "menu.file.export"
+            ]
+        );
+        assert_eq!(
+            entries("menu.options"),
+            [
+                "menu.view.language",
+                "menu.view.theme",
+                "menu.view.zoom_in",
+                "menu.view.zoom_out",
+                "menu.view.zoom_reset",
+                "menu.view.sidebar",
+                "menu.view.sidebar_auto",
+                "menu.file.settings"
+            ]
+        );
+    }
+
+    #[test]
+    fn one_pane_is_checked_the_map_among_them() {
+        let mut s = state();
+        s.map = true;
+        assert!(is_checked("menu.view.map", &s));
+        assert!(!is_checked("menu.view.files", &s));
+        s.map = false;
+        s.files = true;
+        assert!(!is_checked("menu.view.map", &s));
+        assert!(is_checked("menu.view.files", &s));
     }
 
     #[test]

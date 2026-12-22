@@ -4,7 +4,7 @@ Two dialogs, and the split between them is the whole reason there are two.
 
 ## Settings — seven sections, belonging to this machine
 
-**File → Settings…** (`Ctrl+,`): Appearance (theme and interface language),
+**Options → Settings…** (`Ctrl+,`): Appearance (theme and interface language),
 Behaviour (project order, whether the app starts on the overview), Engine
 (the binary and an optional grammar directory), Telemetry, GitHub traffic
 (where the digest is, and whether the selected project shows it), Editor (the
@@ -27,7 +27,7 @@ who had already decided to stop seeing the thing it lives in.
 
 - **Module:** `src/main.js`
 - **Config:** `workspace.json`
-- **Usercmds:** File → Settings… (`Ctrl+,`)
+- **Usercmds:** Options → Settings… (`Ctrl+,`)
 - **Docs:** [USAGE.md](../USAGE.md#settings)
 
 ## Project settings — belonging to the repository

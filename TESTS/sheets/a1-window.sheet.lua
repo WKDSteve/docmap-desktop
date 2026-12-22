@@ -9,7 +9,7 @@
 -- * with a project and none selected, the workspace overview lists it; "View as matrix…" opens the grid (one project
 --   has no dependency between projects: the dialog says so)
 -- * Project -> Generate map runs the engine and the status line reports it
--- * File -> Settings... opens; the theme switch takes effect in the window at once
+-- * Options -> Settings... opens; the theme switch takes effect in the window at once
 -- Stays by hand: the installer, "Add from a parent folder" (a native folder dialog), a matrix cell's count over real
 -- projects, and the looks (pictures). Needs tauri-driver and msedgedriver; not part of the CI (a desktop).
 -- (A sheet is loaded without globals: lines are joined by hand.)
@@ -111,8 +111,8 @@ return {
 		{ expect = "!/^Failed/.test(" .. STATUS .. ")", note = "not a failure" },
 		{ shot = "generated" },
 
-		-- File -> Settings...
-		{ expect = menu("menu.file.settings"), note = "File -> Settings..." },
+		-- Options -> Settings...
+		{ expect = menu("menu.file.settings"), note = "Options -> Settings..." },
 		{ wait = "document.getElementById('prefsbox').open", timeout = 10000, note = "the dialog opens" },
 		{ shot = "settings" },
 		{

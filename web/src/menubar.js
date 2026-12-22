@@ -36,6 +36,8 @@ export function isChecked(id, state) {
       return state.theme === 'light';
     case 'menu.view.theme.dark':
       return state.theme === 'dark';
+    case 'menu.view.map':
+      return Boolean(state.map);
     case 'menu.view.files':
       return Boolean(state.files);
     case 'menu.view.stats':

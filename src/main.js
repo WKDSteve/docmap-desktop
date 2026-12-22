@@ -2974,6 +2974,8 @@ function viewState() {
     // Endonyms, straight from the catalog's own list — the menu never
     // translates a language name.
     locales: LOCALES.map((l) => ({ code: l.code, label: l.label })),
+    // The overview is no view of a project: nothing is marked while it shows.
+    map: Boolean(view.selectedId) && !filesOpen && !statsOpen && !rulesOpen,
     files: filesOpen,
     stats: statsOpen,
     rules: rulesOpen,
@@ -7031,6 +7033,7 @@ const MENU_ACTIONS = {
     await applyZoom(1);
     syncMenu();
   },
+  "menu.view.map": () => setPane("map"),
   "menu.view.files": () => setFiles(!filesOpen),
   "menu.view.stats": () => setStats(!statsOpen),
   "menu.view.rules": () => setPane(rulesOpen ? "map" : "rules"),

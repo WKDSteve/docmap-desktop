@@ -20,7 +20,7 @@ test('the model holds every id menu.rs names, in its order', () => {
   assert.deepEqual(menuIds(model), named);
   assert.deepEqual(
     model.map((g) => g.id),
-    ['menu.file', 'menu.project', 'menu.view', 'menu.help'],
+    ['menu.file', 'menu.project', 'menu.view', 'menu.options', 'menu.help'],
   );
 });
 
@@ -75,6 +75,7 @@ test('the rows show the labels, the checks and what cannot be chosen', () => {
         { code: 'en', label: 'English' },
         { code: 'de', label: 'Deutsch' },
       ],
+      map: false,
       files: true,
       stats: false,
       sidebar: true,
@@ -89,6 +90,8 @@ test('the rows show the labels, the checks and what cannot be chosen', () => {
   assert.equal(row('menu.view.theme.dark').checked, true);
   assert.equal(row('menu.view.theme.system').checked, false);
   assert.equal(row('menu.view.files').checked, true);
+  assert.equal(row('menu.view.map').checked, false);
+  assert.equal(isChecked('menu.view.map', { map: true }), true);
   assert.equal(row(`${LOCALE_ID}de`).checked, true);
   assert.equal(row(`${LOCALE_ID}en`).label, 'English');
   assert.deepEqual([row('menu.help.usage').enabled, row('menu.help.usage').unavailable], [false, true]);
@@ -100,5 +103,5 @@ test('the rows show the labels, the checks and what cannot be chosen', () => {
   assert.equal(row('menu.view.rules'), undefined);
   assert.equal(row('menu.view.rules', menuRows(model, { ...args, hasProject: true })), undefined);
   // Nothing breaks before the page has sent its first labels.
-  assert.equal(menuRows(model, { labels: {}, hasProject: false, state: {} }).length, 4);
+  assert.equal(menuRows(model, { labels: {}, hasProject: false, state: {} }).length, 5);
 });

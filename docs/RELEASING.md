@@ -282,7 +282,7 @@ Install it, open it, and walk through the things a build cannot check:
 
 - a project selects and its map loads;
 - **Generate map** runs and the status bar reports it;
-- **File → Settings…** opens and the theme switch takes;
+- **Options → Settings…** opens and the theme switch takes;
 - **Help → About** names an engine and a build.
 
 That last one is worth reading rather than glancing at. It says which engine

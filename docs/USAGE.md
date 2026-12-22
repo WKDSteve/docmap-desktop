@@ -210,7 +210,7 @@ feature.
 
 | Part | What it is |
 |---|---|
-| **Sidebar** | The project picker, the per-project detail block, and the Engine and Neovim panels. Hidden with **View → Sidebar** (`Ctrl+B`). The pin in its corner (or **View → Auto-hide sidebar**) lets it fold to a thin edge and open as an overlay while the pointer is on it. |
+| **Sidebar** | The project picker, the per-project detail block, and the Engine and Neovim panels. Hidden with **Options → Sidebar** (`Ctrl+B`). The pin in its corner (or **Options → Auto-hide sidebar**) lets it fold to a thin edge and open as an overlay while the pointer is on it. |
 | **Project bar** | Above the main pane for a selected project: the **Map / Files / Statistics / Rules** switch and the search box — see below. |
 | **Main pane** | The generated map, embedded. Everything inside it is `docmap.nvim`'s surface, not this app's. With nothing selected it shows the whole workspace instead — see below. |
 | **Files pane** | The live file tree — see below. **View → Files on disk** (`Ctrl+Shift+F`). |
@@ -777,7 +777,7 @@ a command for yet.
 
 ## Settings
 
-**File → Settings…** (`Ctrl+,`), in seven sections.
+**Options → Settings…** (`Ctrl+,`), in seven sections.
 
 | Section | What it holds |
 |---|---|
@@ -1207,27 +1207,30 @@ decide whether the next action works.
 | | Open map in browser | `Ctrl+Shift+O` |
 | | Reveal in file manager | |
 | | Copy project path | |
-| | Export current view… | `Ctrl+E` |
 | | Remove from workspace | `Delete` |
 | | Workspaces… | `Ctrl+Shift+W` |
-| | Settings… | `Ctrl+,` |
 | **Project** | Generate map | `Ctrl+G` |
 | | Generate all | `Ctrl+Shift+G` |
 | | Generate the out-of-date ones | |
 | | Regenerate and reload | `F5` |
 | | Generate map (full) | |
-| **View** | Theme · Language | |
-| | Zoom in / out / Actual size | `Ctrl+plus` `Ctrl+-` `Ctrl+0` |
+| **View** | Map | |
 | | Files on disk | `Ctrl+Shift+F` |
 | | Statistics | |
+| | Rules | |
+| | Export current view… | `Ctrl+E` |
+| **Options** | Language · Theme | |
+| | Zoom in / out / Actual size | `Ctrl+plus` `Ctrl+-` `Ctrl+0` |
 | | Sidebar | `Ctrl+B` |
 | | Auto-hide sidebar | |
+| | Settings… | `Ctrl+,` |
 | **Help** | Usage · What the engine is · Search the documentation… · Open the settings folder | |
 | | GitHub repository · License: MIT | |
 | | Send feedback… | |
 | | About docmap | |
 
-Project items are greyed when nothing is selected. **Search the
+Project items are greyed when nothing is selected. **View** marks what fills the
+main pane; how the window looks and behaves is in **Options**. **Search the
 documentation…** asks for words and opens GitHub's search over the README and
 `docs/` of this repository in your browser; the window builds that address
 itself, so the words can only ever be the search. Every dialog closes with
@@ -1238,7 +1241,7 @@ of these had to pass, and the review that checked them all against it.
 
 ### Export the current view
 
-**File → Export current view…** (`Ctrl+E`) saves the diagram the map is
+**View → Export current view…** (`Ctrl+E`) saves the diagram the map is
 showing as a standalone SVG, wherever you choose.
 
 The map is a separate document from a separate origin, so this window

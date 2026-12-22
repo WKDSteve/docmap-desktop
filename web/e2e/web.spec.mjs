@@ -31,7 +31,7 @@ test('the file opens from disk without a request, starts its engine and says wha
   await fakeFolders(page, { sample: SAMPLE });
   await page.goto(pageUrl());
   expect(page.url().startsWith('file:///')).toBe(true);
-  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['File', 'Project', 'View', 'Help']);
+  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['File', 'Project', 'View', 'Options', 'Help']);
   await expect(page.locator('#web-strip')).toContainText('Web variant');
   await expect(page.locator('#web-strip')).toContainText('read only');
   // The engine answers: the panel of the window names it and its contract.
@@ -143,7 +143,7 @@ test('the theme of the window is the theme of the map, light and dark', async ({
   await page.goto(pageUrl());
   await addAndWait(page, 'sample', 'sample');
   for (const [item, theme] of [['Dark', 'dark'], ['Light', 'light']]) {
-    await choose(page, 'View', item);
+    await choose(page, 'Options', item);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(mapFrame(page).locator('html')).toHaveAttribute('data-theme', theme, { timeout: 15_000 });
     await expect(mapFrame(page).locator('body')).toContainText('sample');
@@ -152,17 +152,32 @@ test('the theme of the window is the theme of the map, light and dark', async ({
     expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
   }
   // The check mark follows.
-  await page.locator('#web-menubar').getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.locator('#web-menubar').getByRole('menuitem', { name: 'Options', exact: true }).click();
   await expect(page.locator('.web-menu').getByRole('menuitemcheckbox', { name: 'Light', exact: true })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.web-menu').getByRole('menuitemcheckbox', { name: 'Dark', exact: true })).toHaveAttribute('aria-checked', 'false');
+  await page.locator('#web-menubar').getByRole('menuitem', { name: 'Options', exact: true }).click();
+  // View marks what fills the main pane: the map, then the files; the way back is the entry Map.
+  const views = async () => {
+    const tab = page.locator('#web-menubar').getByRole('menuitem', { name: 'View', exact: true });
+    await tab.click();
+    const marked = await page.locator('.web-menu [aria-checked="true"]').allTextContents();
+    await tab.click();
+    return marked.map((text) => text.trim());
+  };
+  expect(await views()).toEqual(['Map']);
+  await choose(page, 'View', 'Files on disk');
+  expect(await views()).toEqual(['Files on disk']);
+  await choose(page, 'View', 'Map');
+  await expect(page.locator('#files')).toBeHidden();
+  expect(await views()).toEqual(['Map']);
 });
 
 test('the menu speaks the language of the window, and says what is not part of this variant', async ({ page }) => {
   await fakeFolders(page, { sample: SAMPLE });
   await page.goto(pageUrl());
   await addAndWait(page, 'sample', 'sample');
-  await choose(page, 'View', 'Deutsch');
-  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['Datei', 'Projekt', 'Ansicht', 'Hilfe']);
+  await choose(page, 'Options', 'Deutsch');
+  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['Datei', 'Projekt', 'Ansicht', 'Optionen', 'Hilfe']);
   await expect(page.locator('#web-strip')).toContainText('Web-Variante');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await page.locator('#web-menubar').getByRole('menuitem', { name: 'Hilfe', exact: true }).click();
@@ -295,7 +310,7 @@ test('the address opens the map at the function that holds the line, and keeps i
   // The request was taken: the address is clean again, and a reload does not open it a second time.
   expect(new URL(page.url()).hash).toBe('');
 
-  await choose(page, 'View', 'Dark');
+  await choose(page, 'Options', 'Dark');
   await expect(page.locator('#map')).toHaveAttribute('src', /^blob:.*#tab=tree&id=lua%2Fsample&fn=lua%2Fsample%23greet$/);
   expect(seen.requests).toEqual([]);
   expect(seen.errors).toEqual([]);

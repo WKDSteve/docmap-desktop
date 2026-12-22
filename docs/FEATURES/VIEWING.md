@@ -24,7 +24,7 @@ exactly zero. A map written by an older engine is missing something concrete,
 and regenerating it gets that back. So it leads.
 
 - **Module:** `src/lib/overview.js`, `src-tauri/src/freshness.rs`
-- **Usercmds:** View → the overview, or the **All projects** row
+- **Usercmds:** the **All projects** row
 - **Config:** Settings → Behaviour → Start with the workspace overview
 - **Docs:** [USAGE.md](../USAGE.md#all-projects--the-first-screen)
 

@@ -2,6 +2,10 @@
 // The Chrome of the machine is used (`channel`), so no browser is downloaded.
 
 import { defineConfig } from '@playwright/test';
+import { normalPriority } from './e2e/priority.mjs';
+
+// Before the workers, and what they start: they inherit it.
+normalPriority();
 
 export default defineConfig({
   testDir: './e2e',

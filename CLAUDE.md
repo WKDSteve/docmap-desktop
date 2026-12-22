@@ -24,7 +24,9 @@ A Tauri 2 desktop workspace for the module maps docmap.nvim generates, plus a we
 - Tools: `python tools/check-colors.py` (no colour outside the appkit tokens), `python tools/check-process-starts.py`,
   `python -m unittest discover -s tools -p "test_*.py"`, plus the pin checks of appkit and release-kit.
 - Web, in `web/`: `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm build`, `pnpm e2e` (needs the engine sources
-  of `engine.lock`, see the job `web`).
+  of `engine.lock`, see the job `web`). Under Windows `pnpm e2e` raises itself to normal priority
+  (`web/e2e/priority.mjs`), also below `testing ci commit`, which runs lowered: a BelowNormal process gets no CPU while
+  processes of normal priority fill every core, and no longer wait helps against that.
 
 Commits: conventional style with a scope (`fix(import): …`, `build(engine): …`), a body that says why.
 

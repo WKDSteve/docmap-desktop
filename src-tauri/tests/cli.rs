@@ -163,6 +163,24 @@ fn the_setup_words_make_the_command_run_it_and_take_it_away() {
             .contains("appkit starter"));
     }
 
+    // The family knows the program now: what tasks-desktop reads before it starts it with `--open-at`.
+    let entry = appkit_core::family::manifest_path(&family, "docmap-desktop");
+    let known = || {
+        let vars = |name: &str| (name == "APPKIT_FAMILY_DIR").then(|| family.clone());
+        let member = appkit_core::family::Member {
+            app: "docmap-desktop",
+            env_prefix: "DOCMAP_DESKTOP",
+        };
+        appkit_core::family::family_app(&vars, member)
+    };
+    assert!(known().installed, "{}", entry.display());
+    assert_eq!(
+        known().program.unwrap().canonicalize().unwrap(),
+        Path::new(PROGRAM).canonicalize().unwrap()
+    );
+    let manifest = appkit_core::family::read_manifest(&entry).unwrap();
+    assert_eq!(manifest.env_prefix, "DOCMAP_DESKTOP");
+
     // A second call changes nothing it says (no new PATH entry, the starters as they are).
     let again = run_with(&["--install-command"], &family);
     assert_eq!(again.status.code(), Some(0), "{again:?}");
@@ -196,6 +214,8 @@ fn the_setup_words_make_the_command_run_it_and_take_it_away() {
         assert!(!starter.exists(), "{}", starter.display());
     }
     assert!(!bin.exists(), "the folder goes with the last starter");
+    assert!(!entry.exists(), "the entry in the family goes too");
+    assert!(!known().installed);
 
     // Nothing there any more: nothing to say, no error.
     let nothing = run_with(&["--uninstall-command"], &family);

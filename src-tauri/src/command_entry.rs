@@ -34,7 +34,7 @@ pub use appkit_core::family::FAMILY_DIR_VAR;
 
 /// The family folder of this machine (`appkit_core::family::family_dir`): `APPKIT_FAMILY_DIR` when set, else
 /// `appkit-family` in the local application data, read from `env` (the test's, or the process's).
-fn family_dir(env: &Env) -> Option<PathBuf> {
+pub(crate) fn family_dir(env: &Env) -> Option<PathBuf> {
     appkit_core::family::family_dir(&|name| env.path(name))
 }
 

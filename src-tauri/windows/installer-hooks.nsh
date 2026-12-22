@@ -4,7 +4,9 @@
 ; (%LOCALAPPDATA%\appkit-family\bin) that is put on the PATH of the user once, as every app of the family does with its
 ; own install (appkit docs/FAMILY.md, "The command in the terminal"). The work is the program's own
 ; (`docmap-desktop.exe --install-command`, src/command_entry.rs, tested there): this script only calls it, so the starter
-; has the same text whoever writes it and the PATH of the user is changed by one piece of code.
+; has the same text whoever writes it and the PATH of the user is changed by one piece of code. The same call tells the
+; family that the program is installed (%LOCALAPPDATA%\appkit-family\installed\docmap-desktop.json): tasks-desktop finds
+; it there for its "Open in DocMap". The uninstall takes both away.
 ;
 ; The setup never fails because of it: a command that could not be made is the one thing that is missing, and
 ; `docmap-desktop --install-command` (or `hub-desktop cli repair`) makes it later. The windows of the setup stay as

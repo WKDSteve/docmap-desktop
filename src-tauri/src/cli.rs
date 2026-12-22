@@ -12,6 +12,8 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use appkit_core::family;
+
 use crate::command_entry::{self, Env, UserPath};
 use crate::instances;
 use crate::report::{self, ReportArgs};
@@ -177,22 +179,55 @@ fn path_store(env: &Env) -> Option<Option<&'static dyn UserPath>> {
     Some(Some(&command_entry::SystemPath))
 }
 
-/// The setup's word: make the command of the program that runs.
+/// Tell the family that this program is installed (`<family>/installed/docmap-desktop.json`, appkit docs/FAMILY.md):
+/// tasks-desktop finds it there and starts it with `--open-at`, no port to guess. The version is left out, as the hubs
+/// of the kit leave it out: an update that replaces the file would make it a lie. A failure is said, never fatal.
+fn register_in_family(env: &Env, program: &Path) -> String {
+    let Some(folder) = command_entry::family_dir(env) else {
+        return String::new();
+    };
+    let manifest = family::Manifest {
+        schema: family::MANIFEST_SCHEMA.to_owned(),
+        app: COMMAND.to_owned(),
+        version: None,
+        program: program.to_path_buf(),
+        env_prefix: "DOCMAP_DESKTOP".to_owned(),
+    };
+    match family::write_manifest(&folder, &manifest) {
+        Ok(()) => String::new(),
+        Err(e) => format!(
+            "the other apps of the family will not find this one: cannot write {}: {e}\n",
+            family::manifest_path(&folder, COMMAND).display()
+        ),
+    }
+}
+
+/// The setup's word: make the command of the program that runs, and tell the family where the program is.
 fn install_command() -> Result<String, String> {
     let env = Env::from_process();
     let Some(path) = path_store(&env) else {
         return Ok(String::new());
     };
     let program = std::env::current_exe().map_err(|e| format!("the program is not found: {e}"))?;
-    command_entry::install(COMMAND, &program, &env, path)
+    // First, so that a command that cannot be made does not cost the family its entry.
+    let family = register_in_family(&env, &program);
+    match command_entry::install(COMMAND, &program, &env, path) {
+        Ok(text) => Ok(text + &family),
+        Err(e) if family.is_empty() => Err(e),
+        Err(e) => Err(format!("{e}\n{}", family.trim_end())),
+    }
 }
 
-/// The setup's word: take the command away (and the folder and its `PATH` entry with the last starter).
+/// The setup's word: take the command away (and the folder and its `PATH` entry with the last starter), and the entry
+/// of the program in the family.
 fn uninstall_command() -> Result<String, String> {
     let env = Env::from_process();
     let Some(path) = path_store(&env) else {
         return Ok(String::new());
     };
+    if let Some(folder) = command_entry::family_dir(&env) {
+        family::remove_manifest(&folder, COMMAND);
+    }
     command_entry::uninstall(COMMAND, &env, path)
 }
 

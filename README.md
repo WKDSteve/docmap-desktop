@@ -88,6 +88,8 @@ for build machines (the CI runs it on what was just published), not the way a pe
 The setup (any of the routes above) also makes the command `docmap-desktop` for the terminal: a small starter in
 `%LOCALAPPDATA%\appkit-family\bin`, the one folder all apps of the family share, which is added to the `PATH` of the
 user once (open a new terminal afterwards). The uninstall takes the starter away, and the folder with the last one.
+It also tells the family that the app is installed (`installed\docmap-desktop.json` beside `bin`): from then on
+tasks-desktop's "Open in DocMap" opens this app at the function instead of the generated page in the browser.
 
 ```
 docmap-desktop --version      the version, one line

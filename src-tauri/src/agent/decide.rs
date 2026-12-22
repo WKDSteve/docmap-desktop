@@ -686,7 +686,24 @@ pub(super) mod tests {
         let exe = real_engine_exe()?;
         let engine = crate::agent::engine::CliEngine::new(exe.clone(), None).ok()?;
         let judge = crate::agent::engine::CliJudge::new(exe, None).ok()?;
-        Some((engine, judge))
+        // No vault and no trust from the environment of whoever runs the tests: a vault's `agent.deny` and gates
+        // would join the fixture's.
+        Some((
+            engine
+                .with_env("RULES_VAULT", "")
+                .with_env("RULES_TRUST", ""),
+            judge
+                .with_env("RULES_VAULT", "")
+                .with_env("RULES_TRUST", ""),
+        ))
+    }
+
+    /// The same engine as the Rules tab uses it, under the same environment.
+    fn real_routes() -> crate::rules::engine::CliRoutes {
+        crate::rules::engine::CliRoutes::new(real_engine_exe().unwrap(), None)
+            .unwrap()
+            .with_env("RULES_VAULT", "")
+            .with_env("RULES_TRUST", "")
     }
 
     /// The engine binary in `src-tauri/binaries`, if one is there.
@@ -885,8 +902,7 @@ pub(super) mod tests {
         );
 
         // and what the Rules tab reads of the two files (`rules/judged`) agrees with what the engine wrote
-        let routes =
-            crate::rules::engine::CliRoutes::new(real_engine_exe().unwrap(), None).unwrap();
+        let routes = real_routes();
         let judged = crate::rules::judged::from_engine(&routes.judged(&project).unwrap()).unwrap();
         assert_eq!(judged.verdicts["M-02"].by, "A Person");
         assert!(judged.waivers.contains_key("M-01") && !judged.waivers["M-01"].expired);
@@ -927,8 +943,7 @@ pub(super) mod tests {
             eprintln!("skipped: no real engine with rules-write in src-tauri/binaries");
             return;
         };
-        let routes =
-            crate::rules::engine::CliRoutes::new(real_engine_exe().unwrap(), None).unwrap();
+        let routes = real_routes();
         let project = real_project("docmap-decide-checklist");
         let file = project.join("docs").join("CHECKLIST.md");
         fs::create_dir_all(file.parent().unwrap()).unwrap();

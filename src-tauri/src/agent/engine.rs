@@ -302,6 +302,9 @@ pub(crate) const CHECKLIST_ROUTE: &str = "checklist/items";
 pub struct CliEngine {
     program: String,
     grammars: Option<String>,
+    /// Variables set for the engine on top of the app's own environment, as in
+    /// `rules/engine.rs`: empty in the app, a test empties `RULES_VAULT`.
+    env: Vec<(String, String)>,
     /// `rules-attach` is among its capabilities (an engine from before the
     /// chat has the agent functions without it).
     attach: bool,
@@ -322,16 +325,26 @@ impl CliEngine {
         Ok(CliEngine {
             program,
             grammars,
+            env: Vec::new(),
             attach,
         })
     }
 
+    /// The same engine with `name` set to `value` for every call.
+    #[cfg(test)]
+    pub fn with_env(mut self, name: &str, value: &str) -> CliEngine {
+        self.env.push((name.to_string(), value.to_string()));
+        self
+    }
+
     fn command(&self) -> proc::Cmd {
-        command(
+        let mut cmd = command(
             "docmap-desktop rules agent",
             &self.program,
             self.grammars.as_deref(),
-        )
+        );
+        cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
+        cmd
     }
 
     fn call(&self, root: &Path, route: &str, flags: &[String]) -> Result<Value, AppError> {
@@ -442,10 +455,18 @@ impl CliJudge {
             engine: CliEngine {
                 program,
                 grammars,
+                env: Vec::new(),
                 attach: has("rules-attach"),
             },
             model: routes.iter().any(|r| r == CHECKLIST_ROUTE),
         })
+    }
+
+    /// As [`CliEngine::with_env`].
+    #[cfg(test)]
+    pub fn with_env(mut self, name: &str, value: &str) -> CliJudge {
+        self.engine = self.engine.with_env(name, value);
+        self
     }
 }
 
@@ -665,6 +686,32 @@ mod tests {
         std::fs::read_to_string(dir.join("count.txt"))
             .map(|t| t.lines().count())
             .unwrap_or(0)
+    }
+
+    // The tests with a real engine empty `RULES_VAULT` through this, so the
+    // vault of the machine has no say in them.
+    #[test]
+    fn a_variable_set_for_the_engine_reaches_the_planner_and_the_writer() {
+        let engine = || CliEngine {
+            program: "docmap".into(),
+            grammars: None,
+            env: Vec::new(),
+            attach: true,
+        };
+        let vault = |cmd: &proc::Cmd| {
+            cmd.get_envs()
+                .find(|(k, _)| *k == "RULES_VAULT")
+                .map(|(_, v)| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(vault(&engine().command()), None);
+        let planner = engine().with_env("RULES_VAULT", "");
+        assert_eq!(vault(&planner.command()).as_deref(), Some(""));
+        let writer = CliJudge {
+            engine: engine(),
+            model: true,
+        }
+        .with_env("RULES_VAULT", "");
+        assert_eq!(vault(&writer.engine.command()).as_deref(), Some(""));
     }
 
     // The map page asked `--capabilities` before every request: two processes

@@ -16,6 +16,10 @@
 // violation, both current, and M-03 with a key of another request, which the app reads as "the files changed":
 // outdated, so it cannot be accepted. N-01 has no scope and is not sent.
 //
+// The copy is a git repository of its own with a checklist (TESTS/sheets/checklist-items.sheet.lua): one item whose
+// cited file was committed after the day it was verified on (stale), one that cites a committed `.env` (stale, and the
+// deny list keeps the file from being sent) and one nobody verified. git runs without the configuration of whoever runs this.
+//
 // Exit 0: written. Exit 1: no engine, or the engine did not plan or validate as expected (what it said is printed).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -44,6 +48,38 @@ requireCurrentEngine(root, engine);
 rmSync(dest, { recursive: true, force: true });
 mkdirSync(dest, { recursive: true });
 cpSync(join(root, 'TESTS', 'fixtures', 'rules'), dest, { recursive: true });
+
+mkdirSync(join(project, 'docs'), { recursive: true });
+writeFileSync(
+  join(project, 'docs', 'CHECKLIST.md'),
+  [
+    '# Facts',
+    '',
+    '## Words',
+    '',
+    '- [x] `M.word` is a word that is allowed',
+    '      <!-- @ref lua/a.lua:3 -->',
+    '      <!-- @verified 2026-01-10 -->',
+    '- [x] The environment names no word',
+    '      <!-- @ref .env -->',
+    '      <!-- @verified 2026-01-10 -->',
+    '- [ ] Nobody has read this one yet',
+    '      <!-- @ref lua/a.lua -->',
+    '',
+  ].join('\n'),
+);
+writeFileSync(join(project, '.env'), 'EXAMPLE=nothing\n');
+const gitconfig = join(dest, 'gitconfig');
+writeFileSync(gitconfig, '[user]\n\tname = Sheet Fixture\n\temail = sheet@example.invalid\n[commit]\n\tgpgsign = false\n');
+for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-q', '-m', 'the project of the sheet']]) {
+  const r = spawnSync('git', args, {
+    cwd: project,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1' },
+    timeout: 60_000,
+  });
+  if (r.status !== 0) fail(`git ${args[0]}: ${r.stderr || r.error}`);
+}
 
 /** One route of the engine over the copy, its JSON answer. No vault and no trust of whoever runs this. */
 function api(route, flags) {

@@ -72,6 +72,7 @@ export const UNAVAILABLE = [
   'agent_chat_cancel',
   'agent_chat_propose',
   'rules_judged',
+  'checklist_items',
 ];
 
 const DEFAULT_WORKSPACE = 'Default';

@@ -4,8 +4,8 @@
 //! `RULES_AGENT_CONCEPT.md` step P3. Four parts:
 //!
 //! - [`engine`] asks the standalone engine for `rules/catalog`,
-//!   `rules/run` and `rules/judged`; the list, the run and the reading of
-//!   verdicts and waivers are `rules.nvim`'s, not rebuilt here;
+//!   `rules/run`, `rules/judged` and `checklist/items`; the list, the run and
+//!   the reading of verdicts and waivers are `rules.nvim`'s, not rebuilt here;
 //! - [`trust`] is the one thing this side decides: which rulesets may run
 //!   their `lua_predicate` checks (D5), by real path and content hash;
 //! - [`judged`] puts the engine's answer about which rules a person decided

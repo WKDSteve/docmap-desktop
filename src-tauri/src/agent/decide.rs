@@ -29,7 +29,7 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
-use super::engine::{Engine, Judge};
+use super::engine::{Engine, Judge, Origin};
 use super::now_ms;
 use super::store::{self, Decision, DecisionKind, Freshness, ProposalRec, Run, Store};
 use crate::apperr::AppError;
@@ -172,7 +172,12 @@ pub fn accept(
         }
     }
     let scratch = store.scratch(run_id)?;
-    let answer = judge.accept(root, rule, &rec.proposal, &by, note.as_deref(), &scratch)?;
+    let origin = Origin {
+        by: &by,
+        note: note.as_deref(),
+        model: &run.model,
+    };
+    let answer = judge.accept(root, rule, &rec.proposal, origin, &scratch)?;
     let verdict = answer.get("verdict").cloned().unwrap_or(Value::Null);
     remember(
         &store,
@@ -340,8 +345,9 @@ pub(super) mod tests {
         }
     }
 
-    /// What `accept` was handed: rule, proposal, person, note, and whether the proposal file was in the run's folder.
-    type Accepted = (String, Value, String, Option<String>, bool);
+    /// What `accept` was handed: rule, proposal, person, note, model, and whether the proposal file was in the run's
+    /// folder.
+    type Accepted = (String, Value, String, Option<String>, String, bool);
     /// What `waive` was handed: rule, reason, last day, paths.
     type Waived = (String, String, Option<String>, Vec<String>);
 
@@ -359,16 +365,16 @@ pub(super) mod tests {
             root: &Path,
             rule: &str,
             proposal: &Value,
-            by: &str,
-            note: Option<&str>,
+            origin: Origin<'_>,
             scratch: &Path,
         ) -> Result<Value, AppError> {
             let inside = scratch.starts_with(root.join(store::DIR));
             self.accepted.lock().unwrap().push((
                 rule.into(),
                 proposal.clone(),
-                by.into(),
-                note.map(str::to_string),
+                origin.by.into(),
+                origin.note.map(str::to_string),
+                origin.model.into(),
                 inside,
             ));
             if let Some(why) = self.refuse {
@@ -376,7 +382,7 @@ pub(super) mod tests {
             }
             Ok(
                 json!({"available": true, "written": true, "file": ".rules-verdicts.json", "id": rule,
-                "verdict": {"verdict": proposal["status"], "by": by, "date": "2026-11-15"}}),
+                "verdict": {"verdict": proposal["status"], "by": origin.by, "date": "2026-11-15"}}),
             )
         }
         fn waive(
@@ -425,11 +431,12 @@ pub(super) mod tests {
         assert_eq!(d.file.as_deref(), Some(".rules-verdicts.json"));
         let seen = w.accepted.lock().unwrap().clone();
         assert_eq!(seen.len(), 1);
-        let (rule, proposal, by, note, inside) = &seen[0];
+        let (rule, proposal, by, note, model, inside) = &seen[0];
         assert_eq!(rule, "A-1");
         assert_eq!(proposal["status"], json!("violation"));
         assert_eq!(by, "A Person");
         assert_eq!(note.as_deref(), Some("looked at it"));
+        assert_eq!(model, "m", "the model of the run goes with the verdict");
         assert!(
             inside,
             "the proposal file goes into the run's folder, not the temp folder"
@@ -896,8 +903,11 @@ pub(super) mod tests {
                 &project,
                 "Q-01",
                 &json!({"rule_id": "Q-01", "status": "violation", "proposed": true, "verified": false}),
-                "A Person",
-                None,
+                Origin {
+                    by: "A Person",
+                    note: None,
+                    model: "m",
+                },
                 &Store::new(&project).scratch("r1").unwrap(),
             )
             .unwrap_err();
@@ -906,5 +916,96 @@ pub(super) mod tests {
             fs::read_to_string(project.join(".rules-verdicts.json")).unwrap(),
             before
         );
+    }
+
+    /// A checklist item goes through the same run, the same check and the same writer as a rule: the plan sends the
+    /// one file it cites, the accepted answer is a verdict with the model that proposed it, the list of items shows
+    /// it beside the item, and the checklist file is as it was.
+    #[test]
+    fn with_the_real_engine_a_checklist_item_is_answered_like_a_rule_and_its_file_is_not_written() {
+        let Some((engine, judge)) = real_engine() else {
+            eprintln!("skipped: no real engine with rules-write in src-tauri/binaries");
+            return;
+        };
+        let routes =
+            crate::rules::engine::CliRoutes::new(real_engine_exe().unwrap(), None).unwrap();
+        let project = real_project("docmap-decide-checklist");
+        let file = project.join("docs").join("CHECKLIST.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(
+            &file,
+            concat!(
+                "# Facts\n\n## Words\n\n",
+                "- [x] The word is allowed\n",
+                "      <!-- @ref lua/a.lua:2 -->\n",
+                "      <!-- @verified 2026-01-10 -->\n",
+            ),
+        )
+        .unwrap();
+        let before = fs::read(&file).unwrap();
+        // a real binary from before the route skips with the rest of what it cannot do
+        let listed = match routes.checklist(&project) {
+            Err(e) if e.key() == "err.rules.engineNoChecklist" => {
+                eprintln!("skipped: the engine in src-tauri/binaries has no checklist/items");
+                return;
+            }
+            other => other.unwrap(),
+        };
+        assert_eq!(listed["available"], json!(true), "{listed}");
+        let id = listed["items"][0]["id"].as_str().unwrap().to_string();
+        assert!(id.starts_with("CHECKLIST-"), "{id}");
+        assert_eq!(listed["items"][0]["askable"], json!(true));
+
+        let plan = engine.plan(&project, &id).unwrap();
+        assert_eq!(plan.batches.len(), 1, "{plan:?}");
+        let b = &plan.batches[0];
+        assert_eq!(b.files, vec!["lua/a.lua".to_string()]);
+        let hashes = rule_hashes(&b.prompt, std::slice::from_ref(&id));
+        assert!(hashes.contains_key(&id), "the item's block is found again");
+        let answer = json!({"results": [
+            {"rule": id, "verdict": "violation", "checked": ["lua/a.lua"],
+             "findings": [{"file": "lua/a.lua", "line": 2, "quote": "M.word = \"FORBIDDEN\"", "why": "it is not"}]}
+        ]})
+        .to_string();
+        let store = Store::new(&project);
+        let proposal = engine
+            .validate(&project, &id, &answer, &store.scratch("r1").unwrap())
+            .unwrap();
+        assert_eq!(proposal["status"], json!("violation"));
+        assert_eq!(proposal["verified"], json!(false));
+        store
+            .save(&Run {
+                id: "r1".into(),
+                selection: id.clone(),
+                model: "qwen-test".into(),
+                state: store::RunState::Done,
+                proposals: vec![ProposalRec {
+                    rule_id: id.clone(),
+                    batch: b.id.clone(),
+                    key: request_key(&b.system, &b.prompt, Backend::Ollama, "qwen-test"),
+                    rule_hash: hashes.get(&id).cloned(),
+                    status: "violation".into(),
+                    proposal,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .unwrap();
+        accept(&project, "r1", &id, "A Person", None, &engine, &judge).unwrap();
+
+        let after = routes.checklist(&project).unwrap();
+        let item = &after["items"][0];
+        assert_eq!(item["answer"]["model"], json!("qwen-test"));
+        assert_eq!(item["answer"]["verdict"], json!("violation"));
+        assert_eq!(item["answer"]["by"], json!("A Person"));
+        assert_eq!(item["verified"], json!("2026-01-10"));
+        assert_eq!(item["state"], listed["items"][0]["state"]);
+        assert_eq!(
+            fs::read(&file).unwrap(),
+            before,
+            "the checklist is not written"
+        );
+        let judged = crate::rules::judged::from_engine(&routes.judged(&project).unwrap()).unwrap();
+        assert_eq!(judged.verdicts[&id].model.as_deref(), Some("qwen-test"));
     }
 }

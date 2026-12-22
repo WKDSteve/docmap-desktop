@@ -295,6 +295,26 @@
              again. A run belongs to the backend, not to this view: leaving
              the tab or the project does not stop one. -->
         <div id="rules-runs" class="rules-runs" hidden></div>
+        <!-- The checklist items whose cited file moved since a person verified
+             them, as a selection for an agent run. Read only when the button
+             is pressed; the run starts from the same dialog as one over
+             rules. A model's answer about an item is shown as that, never as
+             a verification. -->
+        <section id="rules-items" class="rules-runs" aria-labelledby="rules-items-title" hidden>
+          <header class="checklist-head">
+            <h3 id="rules-items-title" data-i18n="rules.items.title">Checklist</h3>
+            <button id="rules-items-find" type="button" class="addbox-secondary" data-i18n="rules.items.find">Find stale items</button>
+          </header>
+          <p id="rules-items-state" class="rules-note" role="status"></p>
+          <ul id="rules-items-list" class="checklist-list" aria-labelledby="rules-items-title" hidden></ul>
+          <div id="rules-items-bar" class="rules-decide-bar" hidden>
+            <label class="checklist-all">
+              <input id="rules-items-all" type="checkbox" />
+              <span data-i18n="rules.items.all">All that can be asked about</span>
+            </label>
+            <button id="rules-items-ask" type="button" class="addbox-secondary" disabled data-i18n="rules.items.ask.none">Agent run…</button>
+          </div>
+        </section>
         <!-- One run: what was asked, what came back, what the check of the
              evidence did with it. Takes the place of the list while it is
              open. Nothing here turns a proposal into a verdict. -->

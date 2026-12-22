@@ -215,6 +215,15 @@ pub fn rules_judged(app: tauri::AppHandle, id: String) -> Result<super::judged::
     super::judged::from_engine(&routes(&app)?.judged(&root)?)
 }
 
+/// The items of the project's checklist, for an agent run over the stale ones:
+/// the engine's `checklist/items`. Asked when a person presses the button, not
+/// when the tab opens. Sends nothing and writes nothing.
+#[tauri::command(async)]
+pub fn checklist_items(app: tauri::AppHandle, id: String) -> Result<Value, AppError> {
+    let root = project_root(&app, &id)?;
+    routes(&app)?.checklist(&root)
+}
+
 /// The code of one predicate rule, for the trust dialog.
 #[tauri::command(async)]
 pub fn rules_predicate_source(

@@ -20,7 +20,7 @@
 #
 # which copies the schema file, rewrites schema and routes from that commit, and stops for review.
 repo = https://github.com/WKDSteve/docmap.nvim
-commit = 77e952bc86cebf1fc9c7c4bb86041d1071dfdeff
+commit = 9ff79a0c6c5dadc5133fd1ac0ad370a02c7f5894
 lib_commit = e3938841227aea6eceb74c9e1182fcfa86675906
 schema = 7
-routes = checklist commits loaded loaded/snapshots rules/accept rules/attach rules/catalog rules/judged rules/plan rules/run rules/validate rules/waive telemetry telemetry/snapshots traffic
+routes = checklist checklist/items commits loaded loaded/snapshots rules/accept rules/attach rules/catalog rules/judged rules/plan rules/run rules/validate rules/waive telemetry telemetry/snapshots traffic

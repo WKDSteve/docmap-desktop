@@ -122,6 +122,17 @@ list) and cannot decide: **Make this a proposal** turns an answer into a normal 
 - **Usercmds:** **Agent run for N manual rules…** in the Rules tab; **Chat about <rule>…** and **Chat about this run…** in the run view
 - **Docs:** [USAGE.md](../USAGE.md#an-agent-run-over-manual-rules)
 
+## Checklist items as the selection of a run
+
+The items of the project's checklist whose cited file moved since a person verified them, listed on request in the
+Rules tab and handed to the same agent run: one file per item, the same deny list, dialog, check of the evidence and
+decision. An accepted answer is kept beside the item with the model and the day; it is never `@verified`, the item
+stays stale and the checklist file is not written.
+
+- **Module:** `src/lib/checklist-items.js`, `src-tauri/src/rules/` (`checklist/items` of the engine), `src-tauri/src/agent/`
+- **Usercmds:** **Find stale items** and **Agent run for N checklist items…** in the Rules tab
+- **Docs:** [USAGE.md](../USAGE.md#checklist-items-as-the-selection-of-a-run)
+
 ## Trusting a ruleset
 
 A ruleset can bring Lua code (`lua_predicate` checks). That code runs only for a

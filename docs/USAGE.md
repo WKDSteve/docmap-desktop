@@ -512,6 +512,32 @@ says how many earlier messages no longer go.
   does not take that step stays text. A proposal already decided, or a run that is still asking, is not changed.
 - The conversation lives in the window while the app runs; it is not stored.
 
+### Checklist items as the selection of a run
+
+A project with a checklist (`docs/CHECKLIST.md` or `docs/checklist/*.md`, see docmap.nvim's
+[checklist_format.md](https://github.com/WKDSteve/docmap.nvim/blob/main/docs/checklist_format.md)) has a **Checklist**
+section in the Rules tab, also when it has no ruleset. **Find stale items** reads the checklist and the git history on
+this machine and lists the items whose cited file (`@ref`) has changed since somebody verified them (`@verified`).
+The checklist is not read just because the tab opens (pressing the
+button reads it, and so does opening a run about its items, for their names), and nothing is sent.
+
+Tick items and press **Agent run for N checklist items…**: the dialog of every agent run opens, with the same list of
+what would be sent, the same egress line and the same Start button. A request carries the item's text and the one file
+it cites, through the same deny list and size limit as a rule's files. An item whose citation is a folder, a pattern,
+a denied file or a path outside the project cannot be sent; its row says why where the citation alone tells it, and the
+dialog lists the others under **Not sent**.
+
+The answer is checked like one about a rule (every quote is looked up in the file) and shown as **proposed, not
+verified**. You accept or reject it; there is no waiver for an item.
+
+- **An accepted answer is not a verification.** It goes into `.rules-verdicts.json` with your name, the day and the
+  model, and the item's row shows it with a dashed mark: `◇ model's answer: no contradiction found`, the model, the
+  day and who accepted it. If the cited file has changed since, the row says that too.
+- **The checklist file is never written.** The item stays stale until a person reads the code and changes `@verified`
+  there.
+
+An engine from before this list is named as too old when you press the button.
+
 ### Trusting a ruleset
 
 A `lua_predicate` check is code from the ruleset, and it would run with your

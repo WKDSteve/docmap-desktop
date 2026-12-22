@@ -26,6 +26,8 @@ pub struct Verdict {
     pub verdict: String,
     pub date: String,
     pub by: String,
+    /// The model whose proposal was accepted, where the file names one.
+    pub model: Option<String>,
     /// A file of its evidence changed in a commit after it was accepted;
     /// `None` when the engine could not tell (no git).
     pub stale: Option<bool>,
@@ -83,6 +85,7 @@ pub fn from_engine(answer: &Value) -> Result<Judged, AppError> {
                 verdict,
                 date: text(v, "date").unwrap_or_default(),
                 by: text(v, "by").unwrap_or_default(),
+                model: text(v, "model"),
                 stale: v.get("stale").and_then(Value::as_bool),
             },
         );
@@ -119,7 +122,7 @@ mod tests {
         let j = from_engine(&json!({
             "available": true, "today": "2026-11-16", "stale_checked": true,
             "verdicts": [
-                {"id": "M-1", "verdict": "violation", "date": "2026-11-15", "by": "A Person", "evidence": 2, "stale": true},
+                {"id": "M-1", "verdict": "violation", "date": "2026-11-15", "by": "A Person", "model": "qwen", "evidence": 2, "stale": true},
                 {"verdict": "compliant"}
             ],
             "waivers": [
@@ -132,6 +135,7 @@ mod tests {
         .unwrap();
         assert_eq!(j.verdicts.len(), 1, "an entry without an id is left out");
         assert_eq!(j.verdicts["M-1"].by, "A Person");
+        assert_eq!(j.verdicts["M-1"].model.as_deref(), Some("qwen"));
         assert_eq!(j.verdicts["M-1"].stale, Some(true));
         assert_eq!(j.waivers.len(), 3);
         assert!(!j.waivers["M-3"].expired);

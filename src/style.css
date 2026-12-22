@@ -3198,6 +3198,72 @@ body.has-bar {
   display: none;
 }
 
+/* The checklist as a selection for a run. The list scrolls in itself: a long
+   checklist must not push the rules out of the pane. */
+.checklist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 4px;
+}
+
+.checklist-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.checklist-list {
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+  list-style: none;
+}
+
+.checklist-list[hidden],
+.rules-runs .rules-decide-bar[hidden] {
+  display: none;
+}
+
+.checklist-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.checklist-pick,
+.checklist-all {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.checklist-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checklist-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 2px 0 0 24px;
+}
+
+.checklist-row .rules-blocked {
+  margin: 2px 0 0 24px;
+}
+
+/* Stale is said with a mark and a word; the ink is only the third sign. */
+.checklist-stale {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .rules-runs-head {
   margin: 0 0 4px;
   font-size: 12px;
@@ -3322,6 +3388,18 @@ body.has-bar {
   cursor: pointer;
 }
 
+/* A checklist item is named by its place in the file, which is longer than a
+   rule's id: a line of its own, the state and the answer under it. */
+.rules-run-row.item .rules-id {
+  grid-column: 2 / 5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rules-run-row.item .rules-run-word {
+  grid-column: 2 / 4;
+}
+
 .rules-run-queue li:last-child .rules-run-row {
   border-bottom: none;
 }
@@ -3360,6 +3438,10 @@ body.has-bar {
   grid-column: 3 / 5;
   color: var(--muted);
   font-size: 11px;
+}
+
+.rules-run-row.item .rules-run-evidence {
+  grid-column: 2 / 5;
 }
 
 .rules-run-evidence:empty {

@@ -115,6 +115,18 @@ import {
   waiverPaths,
 } from "./lib/rules-run.js";
 import {
+  isItemId,
+  itemPlace,
+  askedName,
+  itemOf,
+  staleItems,
+  askableIds,
+  keptSelection,
+  selectionState,
+  answerOf,
+  itemCounts,
+} from "./lib/checklist-items.js";
+import {
   chatKey,
   newChat,
   chatArgs,
@@ -3982,6 +3994,7 @@ function rulesOf(id) {
       grouping: null,
       anchor: null,
       running: false,
+      checklist: { answer: null, error: null, loading: false, selected: new Set() },
     };
     rulesState.set(id, st);
   }
@@ -4081,6 +4094,7 @@ async function renderRules(force = false) {
     rulesUi.body.hidden = true;
     rulesUi.trust.hidden = true;
     rulesUi.problems.hidden = true;
+    itemsUi.box.hidden = true;
     rulesUi.state.textContent = t("rules.reading");
     rulesUi.refresh.disabled = true;
     try {
@@ -4128,14 +4142,16 @@ function drawRulesNow(id) {
   const st = rulesOf(id);
   const catalog = st.catalog;
   if (!catalog || catalog.available !== true) {
-    runUi.view.hidden = true;
-    runUi.runs.hidden = true;
     rulesUi.body.hidden = true;
     rulesUi.trust.hidden = true;
     rulesUi.problems.hidden = true;
     rulesUi.state.textContent = fill(t("rules.unavailable"), {
       reason: (catalog && catalog.reason) || "",
     });
+    // A checklist needs no ruleset: its items, and the runs over them, are there without one.
+    drawChecklist(id);
+    drawRuns(id);
+    syncRunView(id);
     return;
   }
   const rules = rulesList(catalog.rules);
@@ -4205,6 +4221,7 @@ function drawRulesNow(id) {
   for (const group of groups) rulesUi.list.append(ruleGroup(id, st, group, order));
   drawRulesBar(id);
   drawAgentButton(id);
+  drawChecklist(id);
   drawRuns(id);
   syncRunView(id);
 }
@@ -4602,7 +4619,11 @@ function countRulesFor() {
 }
 
 rulesUi.count.addEventListener("click", () => setPane("rules"));
-rulesUi.refresh.addEventListener("click", () => renderRules(true));
+rulesUi.refresh.addEventListener("click", () => {
+  void renderRules(true);
+  const id = view.selectedId;
+  if (id && rulesOf(id).checklist.answer) void loadChecklist(id);
+});
 rulesUi.start.addEventListener("click", () => startRules());
 rulesUi.clear.addEventListener("click", () => {
   const id = view.selectedId;
@@ -4808,6 +4829,167 @@ function drawAgentButton(id) {
   runUi.agent.textContent = manual.length ? plural("rules.agent", manual.length) : t("rules.agent.none");
 }
 
+// ---- the checklist as a selection -----------------------------------
+//
+// The items of the project's checklist whose cited file moved since a person
+// verified them (`checklist_items`, the engine's `checklist/items`). Read when
+// the person asks, or opens a run about items (for their names), never when the
+// tab opens; what is selected goes to the dialog every agent run starts from. Nothing here writes: an item is verified
+// by a person in the checklist file, and a model's answer about it is shown as
+// an answer, with the model and the day, while the item stays stale.
+
+const itemsUi = {
+  box: document.getElementById("rules-items"),
+  find: document.getElementById("rules-items-find"),
+  state: document.getElementById("rules-items-state"),
+  list: document.getElementById("rules-items-list"),
+  bar: document.getElementById("rules-items-bar"),
+  all: document.getElementById("rules-items-all"),
+  ask: document.getElementById("rules-items-ask"),
+};
+
+/** What a rule or a checklist item is called in front of a person. */
+function nameOf(st, id) {
+  return askedName(id, st.checklist.answer);
+}
+
+/** What an item cites, and since when it counts as verified. */
+function itemCited(item) {
+  const ref = item.ref ? `${item.ref}${item.ref_line ? ":" + item.ref_line : ""}` : "";
+  return fill(t("rules.items.cites"), { ref, verified: item.verified ?? "" });
+}
+
+/** Read the items: the checklist and `git log`, in the engine on this machine. */
+async function loadChecklist(id) {
+  const st = rulesOf(id);
+  const c = st.checklist;
+  if (c.loading) return;
+  c.loading = true;
+  c.error = null;
+  const redraw = () => {
+    if (id === view.selectedId && rulesOpen && st.catalog) drawRules(id);
+  };
+  redraw();
+  try {
+    c.answer = await invoke("checklist_items", { id });
+    c.selected = keptSelection(c.selected, c.answer);
+  } catch (e) {
+    c.error = errorText(e);
+  } finally {
+    c.loading = false;
+  }
+  redraw();
+}
+
+function drawChecklist(id) {
+  const st = rulesOf(id);
+  const c = st.checklist;
+  // One run fills the pane, as with the list of rules.
+  itemsUi.box.hidden = !!st.openRun && !!st.run;
+  if (itemsUi.box.hidden) return;
+  itemsUi.find.disabled = c.loading;
+  itemsUi.find.textContent = t(c.answer ? "rules.items.again" : "rules.items.find");
+  itemsUi.state.textContent = c.loading
+    ? t("rules.items.reading")
+    : c.error
+      ? c.error
+      : !c.answer
+        ? t("rules.items.lead")
+        : c.answer.available !== true
+          ? fill(t("rules.items.unavailable"), { reason: c.answer.reason ?? "" })
+          : fill(t("rules.items.summary"), itemCounts(c.answer)) +
+            (c.answer.answers_unreadable
+              ? " " + fill(t("rules.items.answersUnreadable"), { reason: c.answer.answers_unreadable })
+              : "");
+
+  const items = staleItems(c.answer);
+  const top = itemsUi.list.scrollTop;
+  itemsUi.list.replaceChildren();
+  itemsUi.list.hidden = items.length === 0;
+  for (const item of items) itemsUi.list.append(checklistRow(id, st, item));
+  itemsUi.list.scrollTop = top;
+
+  const askable = askableIds(c.answer);
+  itemsUi.bar.hidden = askable.length === 0;
+  const all = selectionState(c.selected, c.answer);
+  itemsUi.all.checked = all === "all";
+  itemsUi.all.indeterminate = all === "some";
+  const n = c.selected.size;
+  itemsUi.ask.disabled = n === 0;
+  itemsUi.ask.textContent = n ? plural("rules.items.ask", n) : t("rules.items.ask.none");
+}
+
+/** One stale item: what it says, where it stands, why it is stale, and a model's accepted answer if there is one. */
+function checklistRow(id, st, item) {
+  const c = st.checklist;
+  const li = node("li", "checklist-row");
+  const label = node("label", "checklist-pick");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = c.selected.has(item.id);
+  box.disabled = item.askable !== true;
+  box.dataset.fk = "item:" + item.id;
+  box.addEventListener("change", () => {
+    c.selected = toggleRule(c.selected, item.id);
+    drawRules(id);
+  });
+  label.append(box, node("span", "checklist-text", item.text ?? ""));
+  li.append(label);
+
+  const meta = node("div", "checklist-meta");
+  const place = node("button", "rules-finding-file", itemPlace(item));
+  place.type = "button";
+  place.title = item.file ?? "";
+  place.dataset.fk = "itemplace:" + item.id;
+  place.addEventListener("click", () => {
+    invoke("open_in_editor", { id, path: item.file, line: item.line ?? null }).catch((err) => say(errorText(err)));
+  });
+  meta.append(
+    place,
+    node(
+      "span",
+      "checklist-stale",
+      `! ${fill(t("rules.items.stale"), { n: item.commits ?? "", date: item.last_commit ?? "" })}`
+    ),
+    node("span", "rules-source", itemCited(item))
+  );
+  li.append(meta);
+
+  const answer = answerOf(item, st.judged);
+  if (answer) {
+    const line = node("div", "checklist-meta");
+    line.append(
+      // the mark of a proposal, not of a verdict: accepted by a person, it is still a model's answer
+      node("span", "rules-run-tag", `${RUN_ROW_SHAPE.proposed} ${t(answer.key)}`),
+      node(
+        "span",
+        "rules-source",
+        fill(t("rules.items.answer.facts"), {
+          model: answer.model ?? t("rules.items.answer.noModel"),
+          date: answer.date,
+          by: answer.by,
+        }) + (answer.outdated ? " " + t("rules.items.answer.outdated") : "")
+      )
+    );
+    li.append(line);
+  }
+  if (item.askable !== true) {
+    li.append(node("p", "rules-blocked", fill(t("rules.blocked"), { reason: item.reason ?? "" })));
+  }
+  return li;
+}
+
+itemsUi.find.addEventListener("click", () => {
+  if (view.selectedId) void loadChecklist(view.selectedId);
+});
+itemsUi.all.addEventListener("change", () => {
+  const id = view.selectedId;
+  if (!id) return;
+  const c = rulesOf(id).checklist;
+  c.selected = new Set(itemsUi.all.checked ? askableIds(c.answer) : []);
+  drawRules(id);
+});
+
 /** The runs of the project, read from its records. Cheap: no engine, no network. */
 async function loadRuns(id) {
   const st = rulesOf(id);
@@ -4892,6 +5074,8 @@ async function openRun(id, runId) {
   st.runFresh = null;
   await refreshRun(id);
   if (id === view.selectedId && rulesOpen) drawRules(id);
+  // A run over checklist items names them by their id; what they say comes from the checklist.
+  if (!st.checklist.answer && queueRows(st.run).some((r) => isItemId(r.id))) void loadChecklist(id);
 }
 
 /** Read the open run again; while it is running, again in a moment. */
@@ -4991,18 +5175,22 @@ function drawRunView(id) {
   const rows = queueRows(run, fresh);
   if (!st.runRule || !rows.some((r) => r.id === st.runRule)) st.runRule = rows[0]?.id ?? null;
   const rules = new Map(rulesList(st.catalog?.rules).map((r) => [r.id, r]));
+  for (const row of rows) {
+    const item = isItemId(row.id) ? itemOf(row.id, st.checklist.answer) : null;
+    if (item) rules.set(row.id, { id: row.id, title: item.text, text: itemCited(item) });
+  }
   const held = runUi.queue.contains(document.activeElement) ? document.activeElement.dataset.fk : undefined;
   runUi.queue.replaceChildren();
   for (const row of rows) {
     const li = node("li");
-    const pick = node("button", "rules-run-row " + row.state + (row.id === st.runRule ? " on" : ""));
+    const pick = node("button", "rules-run-row " + row.state + (isItemId(row.id) ? " item" : "") + (row.id === st.runRule ? " on" : ""));
     pick.type = "button";
     pick.dataset.fk = "runrow:" + row.id;
     pick.setAttribute("aria-current", String(row.id === st.runRule));
     const rule = rules.get(row.id);
     pick.append(
       node("span", "rules-run-shape", RUN_ROW_SHAPE[row.state] ?? "·"),
-      node("span", "rules-id", row.id),
+      node("span", "rules-id", nameOf(st, row.id)),
       node("span", "rules-run-word", t("rules.run.row." + row.state)),
       // What the model proposed, in its own slot: never blended with the state.
       node("span", "rules-run-says", row.status && row.state !== "error" ? t(proposalKey(row.status)) : ""),
@@ -5065,10 +5253,10 @@ function drawRunDetail(id, row, rule) {
     return;
   }
   const head = node("p", "rules-run-detail-head");
-  head.append(node("span", "rules-id", row.id), node("span", "rules-text", rule ? titleOf(rule) : ""));
+  head.append(node("span", "rules-id", nameOf(st, row.id)), node("span", "rules-text", rule ? titleOf(rule) : ""));
   box.append(head);
   if (row.state !== "notSent") {
-    const talk = node("button", "addbox-secondary rules-chat-open", fill(t("rules.chat.rule"), { rule: row.id }));
+    const talk = node("button", "addbox-secondary rules-chat-open", fill(t("rules.chat.rule"), { rule: nameOf(st, row.id) }));
     talk.type = "button";
     talk.dataset.fk = "chat:" + row.id;
     talk.addEventListener("click", () => openChat(id, row.id));
@@ -5203,7 +5391,13 @@ function drawDecide(id, row, box) {
   if (row.decision) {
     const d = row.decision;
     const date = d.atMs ? new Date(d.atMs).toLocaleDateString(locale) : "";
-    let text = fill(t(decisionKey(d)), { by: d.by, date, verdict: d.verdict ? t("rules.judged.verdict." + d.verdict) : "" });
+    // about a checklist item it stays a model's answer, in the words of the checklist
+    const says = !d.verdict
+      ? ""
+      : isItemId(row.id)
+        ? t(answerOf({ id: row.id, answer: d }).key)
+        : t("rules.judged.verdict." + d.verdict);
+    let text = fill(t(decisionKey(d)), { by: d.by, date, verdict: says });
     if (d.kind === "waived") {
       text += " " + (d.expires ? fill(t("rules.run.decided.until"), { reason: d.reason ?? "", date: d.expires }) : fill(t("rules.run.decided.for"), { reason: d.reason ?? "" }));
     }
@@ -5217,6 +5411,7 @@ function drawDecide(id, row, box) {
 
   const wrap = node("div", "rules-decide");
   wrap.append(node("p", "rules-decide-lead", t("rules.run.decide.lead")));
+  if (isItemId(row.id)) wrap.append(node("p", "rules-note", t("rules.items.decide")));
   const fields = node("div", "rules-decide-fields");
   fields.append(
     decideField(t("rules.run.decide.by"), textInput(f.by ?? "", (v) => (f.by = v)), "decide:by"),
@@ -5250,7 +5445,9 @@ function drawDecide(id, row, box) {
   reject.addEventListener("click", () =>
     decideCall(id, row.id, (args) => invoke("agent_reject", { ...args, by: f.by ?? "" }))
   );
-  bar.append(accept, waive, reject);
+  bar.append(accept);
+  if (offer.waive) bar.append(waive);
+  bar.append(reject);
   wrap.append(bar);
   // Why Accept is off, in words next to it rather than in a tooltip alone.
   if (!offer.accept.ok) {
@@ -5262,7 +5459,7 @@ function drawDecide(id, row, box) {
     if (!freshKey(row.fresh)) wrap.append(node("p", "rules-note rules-decide-why", why));
   }
 
-  if (f.waiving === row.id) {
+  if (offer.waive && f.waiving === row.id) {
     const form = node("div", "rules-decide-waive");
     form.append(node("p", "rules-decide-lead", t("rules.run.waive.lead")));
     const paths = document.createElement("textarea");
@@ -5328,6 +5525,8 @@ async function decideCall(id, rule, call) {
     await loadJudged(id);
     renderRulesCount();
     void render();
+    // an accepted answer is shown beside its item: read the list again the next time it is on screen
+    if (isItemId(rule)) void loadChecklist(id);
   } catch (e) {
     f.error = errorText(e);
     f.errorRule = rule;
@@ -5452,7 +5651,7 @@ async function refreshChatPreview(id) {
 }
 
 /** The where-it-goes line and the egress line, from the last preview and the draft. */
-function drawChatEgress(c) {
+function drawChatEgress(st, c) {
   const p = c.preview;
   if (!p) {
     chatUi.dest.textContent = c.previewError ? "" : t("rules.chat.preview.loading");
@@ -5470,7 +5669,7 @@ function drawChatEgress(c) {
     : fill(t("rules.chat.dest.cloud"), { backend: backendName(facts.backend), model: facts.model });
   const nf = new Intl.NumberFormat(locale);
   chatUi.egress.textContent = fill(t(c.rule ? "rules.chat.egress.rule" : "rules.chat.egress.run"), {
-    rule: facts.rule,
+    rule: nameOf(st, facts.rule),
     files: nf.format(facts.files),
     attached: nf.format(facts.attached),
     messages: nf.format(facts.messages),
@@ -5486,9 +5685,9 @@ function drawChat(id) {
     return;
   }
   chatUi.box.hidden = false;
-  chatUi.title.textContent = c.rule ? fill(t("rules.chat.title.rule"), { rule: c.rule }) : t("rules.chat.title.run");
+  chatUi.title.textContent = c.rule ? fill(t("rules.chat.title.rule"), { rule: nameOf(st, c.rule) }) : t("rules.chat.title.run");
   chatUi.text.placeholder = t(c.rule ? "rules.chat.placeholder" : "rules.chat.placeholder.run");
-  drawChatEgress(c);
+  drawChatEgress(st, c);
   // Trimmed is said every time it is so, never left to be noticed.
   chatUi.trimmed.hidden = !c.dropped;
   chatUi.trimmed.textContent = c.dropped
@@ -5537,7 +5736,7 @@ function drawChatLog(id, c) {
       if (canPropose(c, m)) {
         const go = node("button", "addbox-secondary rules-decide-go", t("rules.chat.propose"));
         go.type = "button";
-        go.title = fill(t("rules.chat.propose.why"), { rule: c.rule });
+        go.title = fill(t("rules.chat.propose.why"), { rule: nameOf(rulesOf(id), c.rule) });
         go.disabled = c.busy || c.proposing;
         go.addEventListener("click", () => proposeFromChat(id, i));
         bar.append(go);
@@ -5661,7 +5860,7 @@ async function proposeFromChat(id, index) {
     const run = await invoke("agent_chat_propose", { id, runId: c.runId, rule: c.rule, text: m.text });
     if (st.openRun === c.runId) st.run = run;
     const rec = rulesList(run.proposals).find((p) => p.ruleId === c.rule);
-    m.note = fill(t("rules.chat.proposed"), { rule: c.rule, status: rec ? t(proposalKey(rec.status)) : "" });
+    m.note = fill(t("rules.chat.proposed"), { rule: nameOf(st, c.rule), status: rec ? t(proposalKey(rec.status)) : "" });
     // the new proposal is asked about again before it can be accepted
     st.runFresh = null;
     st.runRule = c.rule;
@@ -5697,7 +5896,7 @@ chatUi.attach.addEventListener("click", () => {
 chatUi.text.addEventListener("input", () => {
   const id = view.selectedId;
   const c = id ? openChatOf(rulesOf(id)) : null;
-  if (c) drawChatEgress(c);
+  if (c) drawChatEgress(rulesOf(id), c);
 });
 chatUi.text.addEventListener("keydown", (e) => {
   // Ctrl+Enter sends; Enter alone is a new line of the message.
@@ -5760,7 +5959,7 @@ function drawRunDialog() {
     const tr = document.createElement("tr");
     tr.append(
       node("td", null, b.id),
-      node("td", "run-batch-rules", rulesList(b.rules).map((r) => r.id).join(", ")),
+      node("td", "run-batch-rules", rulesList(b.rules).map((r) => nameOf(rulesOf(f.id), r.id)).join(", ")),
       node("td", "n", nf.format(rulesList(b.files).length)),
       node("td", "n", formatBytes(b.bytes ?? 0, locale)),
       node("td", "n", nf.format(b.tokens ?? 0))
@@ -5773,7 +5972,7 @@ function drawRunDialog() {
   runUi.skipped.replaceChildren();
   for (const s of skipped) {
     const li = node("li");
-    li.append(node("span", "rules-id", s.id ?? ""), node("span", "rules-finding-text", String(s.reason ?? s.status ?? "")));
+    li.append(node("span", "rules-id", nameOf(rulesOf(f.id), s.id ?? "")), node("span", "rules-finding-text", String(s.reason ?? s.status ?? "")));
     runUi.skipped.append(li);
   }
 
@@ -5835,13 +6034,13 @@ async function refreshRunPreview() {
   drawRunDialog();
 }
 
-function openRunDialog(id) {
+/** The dialog of a run about `ids`: manual rules, or checklist items. Sends nothing. */
+function openRunDialog(id, ids) {
   const st = rulesOf(id);
-  const { manual } = splitSelection(rulesList(st.catalog?.rules), st.selected);
-  if (!manual.length) return;
-  runForm = { id, ids: manual, preview: null, previewError: null, health: null, healthError: null, loading: true, seq: 0 };
+  if (!ids.length) return;
+  runForm = { id, ids, preview: null, previewError: null, health: null, healthError: null, loading: true, seq: 0 };
   const form = runForm;
-  runUi.fTitle.value = defaultRunTitle(manual, localDay());
+  runUi.fTitle.value = defaultRunTitle(ids.map((one) => nameOf(st, one)), localDay());
   runUi.fNotes.value = "";
   let model = "";
   try {
@@ -5866,7 +6065,16 @@ function openRunDialog(id) {
 }
 
 runUi.agent.addEventListener("click", () => {
-  if (view.selectedId) openRunDialog(view.selectedId);
+  const id = view.selectedId;
+  if (!id) return;
+  const st = rulesOf(id);
+  openRunDialog(id, splitSelection(rulesList(st.catalog?.rules), st.selected).manual);
+});
+itemsUi.ask.addEventListener("click", () => {
+  const id = view.selectedId;
+  if (!id) return;
+  const { selected, answer } = rulesOf(id).checklist;
+  openRunDialog(id, [...keptSelection(selected, answer)]);
 });
 runUi.fTitle.addEventListener("input", drawRunDialog);
 runUi.fModel.addEventListener("change", refreshRunPreview);

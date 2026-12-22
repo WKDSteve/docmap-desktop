@@ -521,6 +521,9 @@ const R = {
     run.proposals = run.proposals.filter((p) => p.ruleId !== a.rule).concat([rec]);
   }),
   rules_judged: () => JSON.parse(JSON.stringify(STUB_JUDGED)),
+  // The checklist as a selection: three stale items (one under an accepted model's answer, one that cannot be asked
+  // about) and one that is current. `p2` has a checklist and no rules.
+  checklist_items: () => JSON.parse(JSON.stringify(STUB_ITEMS)),
   rules_trust_preview: () => ({
     path: RULESET, sha256: "3f9a5c0d1e7b42a68c1d0f6e9b7a3c5d2e4f60718293a4b5c6d7e8f9a0b1c2d3",
     files: 2, bytes: 18432, state: RULES_TRUSTED ? "trusted" : "untrusted",
@@ -654,6 +657,19 @@ let STUB_JUDGED = {
   waivers: { "D-03": { reason: "generated code", expires: null, expired: false, partial: false } },
   unreadable: []
 };
+const STUB_ITEMS = {
+  available: true,
+  source: "docs/CHECKLIST.md",
+  items: [
+    { id: "CHECKLIST-1f0c2a9b7d43", line: 12, text: "`deps.lua` never calls require() inside a loop", ref: "lua/docmap/core/deps.lua", ref_line: 41, verified: "2026-09-02", state: "stale", commits: 4, last_commit: "2026-11-10", askable: true },
+    { id: "CHECKLIST-5b8e6d0a3c21", line: 18, text: "The standalone engine writes nothing outside the output folder, whatever the project's configuration names, and says so in its exit code", ref: "lua/docmap/init.lua", verified: "2026-08-20", state: "stale", commits: 11, last_commit: "2026-11-12", askable: true,
+      answer: { verdict: "compliant", date: "2026-11-01", by: "A Person", model: "qwen-example" } },
+    { id: "CHECKLIST-c4d2e1f09a87", line: 25, text: "The signing key is only read by the release script", ref: "keys/", verified: "2026-07-01", state: "stale", commits: 1, last_commit: "2026-10-03", askable: false, reason: "the cited path cannot be used: a folder is not one file" },
+    { id: "CHECKLIST-90ab12cd34ef", line: 31, text: "The schema number is written in one place", ref: "lua/docmap/core/scan.lua", verified: "2026-11-14", state: "current", commits: 0, askable: true }
+  ].map((item) => ({ file: "docs/CHECKLIST.md", section: "Facts", ...item })),
+  stale: ["CHECKLIST-1f0c2a9b7d43", "CHECKLIST-5b8e6d0a3c21"],
+  counts: { stale: 3, unverified: 0, uncited: 0, current: 1 }
+};
 function stubDecide(a, kind) {
   const run = STUB_RUNS.find((r) => r.id === a.runId);
   const rec = run && run.proposals.find((p) => p.ruleId === a.rule);
@@ -670,6 +686,8 @@ function stubDecide(a, kind) {
     d.verdict = rec.status;
     d.file = ".rules-verdicts.json";
     STUB_JUDGED.verdicts[a.rule] = { verdict: rec.status, date: "2026-11-15", by };
+    const item = STUB_ITEMS.items.find((i) => i.id === a.rule);
+    if (item) item.answer = { verdict: rec.status, date: "2026-11-15", by, model: run.model };
   } else if (kind === "waived") {
     if (!String(a.args.reason || "").trim()) throw { key: "err.agent.reason", params: {}, message: "A waiver needs a reason" };
     if (STUB_JUDGED.waivers[a.rule]) {

@@ -8,6 +8,8 @@
 // must not drift: where the data goes (D6), and that a model's "compliant" is
 // shown as "no violation found" with what it covered, never as a pass (D3).
 
+import { isItemId } from "./checklist-items.js";
+
 /** A list the engine may encode as `[]` or, when empty, as `{}`. */
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -252,6 +254,7 @@ export function freshKey(fresh) {
  *   current; an `unclear` or failed one is not an answer, an outdated one was
  *   about something else, and one whose freshness is not known yet waits;
  * - waive: always, a waiver is about the rule, not about what was proposed;
+ *   `null` for a checklist item, which is a fact and no rule to be let off;
  * - reject: always.
  *
  * @param {object} row  a row of `queueRows`
@@ -259,12 +262,13 @@ export function freshKey(fresh) {
 export function decideOffer(row) {
   if (!row || row.decision || !row.status) return null;
   let why = null;
-  if (row.status !== "violation" && row.status !== "compliant") why = "rules.run.accept.notAnswer";
-  else if (freshKey(row.fresh)) why = freshKey(row.fresh);
+  if (row.status !== "violation" && row.status !== "compliant") {
+    why = isItemId(row.id) ? "rules.items.notAnswer" : "rules.run.accept.notAnswer";
+  } else if (freshKey(row.fresh)) why = freshKey(row.fresh);
   else if (row.fresh !== "current") why = "rules.run.accept.checking";
   return {
     accept: { ok: why === null, why },
-    waive: { ok: true, why: null },
+    waive: isItemId(row.id) ? null : { ok: true, why: null },
     reject: { ok: true, why: null },
   };
 }

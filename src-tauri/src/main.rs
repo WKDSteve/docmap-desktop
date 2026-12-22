@@ -271,7 +271,8 @@ fn main() {
             rules::commands::rules_trust_grant,
             rules::commands::rules_trust_revoke,
             rules::commands::rules_predicate_source,
-            rules::commands::rules_judged
+            rules::commands::rules_judged,
+            rules::commands::checklist_items
         ])
         .build(context)
         .expect("docmap-desktop failed to start")

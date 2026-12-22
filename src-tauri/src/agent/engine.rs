@@ -164,7 +164,7 @@ pub trait Engine: Send + Sync {
 /// person's decision about one rule; there is no call for several.
 pub trait Judge: Send + Sync {
     /// `rules/accept`: `proposal` (the object `rules/validate` gave, as it was
-    /// stored) becomes the verdict of `rule`, accepted by `by`. The engine's
+    /// stored) becomes the verdict of `rule`, accepted by `origin.by`. The engine's
     /// answer on success; its refusal as `err.agent.refused` with the reason.
     /// `scratch` is a folder of the project's own for the proposal file.
     fn accept(
@@ -172,8 +172,7 @@ pub trait Judge: Send + Sync {
         root: &Path,
         rule: &str,
         proposal: &Value,
-        by: &str,
-        note: Option<&str>,
+        origin: Origin<'_>,
         scratch: &Path,
     ) -> Result<Value, AppError>;
 
@@ -294,6 +293,11 @@ pub(crate) fn routes(program: &str, grammars: Option<&str>) -> Result<Vec<String
 /// from a UTF-8 file, and there is no capability of its own for that.
 pub(crate) const JUDGED_ROUTE: &str = "rules/judged";
 
+/// The route that lists the checklist items as an agent selection. The engine
+/// that has it also takes `model` in the `--input=` file of `rules/accept`; an
+/// older one refuses the whole file over a key it does not know.
+pub(crate) const CHECKLIST_ROUTE: &str = "checklist/items";
+
 /// The standalone `docmap` binary, one process per call.
 pub struct CliEngine {
     program: String,
@@ -403,8 +407,21 @@ fn attach_arg(path: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Where an accepted proposal comes from: the person who accepts it, what
+/// they noted, and the model that proposed it.
+#[derive(Debug, Clone, Copy)]
+pub struct Origin<'a> {
+    pub by: &'a str,
+    pub note: Option<&'a str>,
+    pub model: &'a str,
+}
+
 /// The standalone binary as the writer of verdicts and waivers.
-pub struct CliJudge(CliEngine);
+pub struct CliJudge {
+    engine: CliEngine,
+    /// The engine takes the model of an accepted proposal ([`CHECKLIST_ROUTE`]).
+    model: bool,
+}
 
 impl CliJudge {
     /// Checked like [`CliEngine::new`], and for `rules-write` on top: an engine
@@ -416,17 +433,19 @@ impl CliJudge {
         // `--input=` is how the texts a person typed reach the engine unchanged
         // ([`input_file`]); an engine without it would get them through the
         // ANSI code page on Windows.
-        let input = routes(&program, grammars.as_deref())?
-            .iter()
-            .any(|r| r == JUDGED_ROUTE);
+        let routes = routes(&program, grammars.as_deref())?;
+        let input = routes.iter().any(|r| r == JUDGED_ROUTE);
         if !(has("api") && has("rules") && has("rules-agent") && has("rules-write") && input) {
             return Err(AppError::new("err.agent.engineNoWrite").with("engine", &program));
         }
-        Ok(CliJudge(CliEngine {
-            program,
-            grammars,
-            attach: has("rules-attach"),
-        }))
+        Ok(CliJudge {
+            engine: CliEngine {
+                program,
+                grammars,
+                attach: has("rules-attach"),
+            },
+            model: routes.iter().any(|r| r == CHECKLIST_ROUTE),
+        })
     }
 }
 
@@ -436,26 +455,20 @@ impl Judge for CliJudge {
         root: &Path,
         rule: &str,
         proposal: &Value,
-        by: &str,
-        note: Option<&str>,
+        origin: Origin<'_>,
         scratch: &Path,
     ) -> Result<Value, AppError> {
         let text = serde_json::to_string(proposal)
             .map_err(|e| AppError::new("err.workspace.serialise").detail(e))?;
         // A file, as `--answer=` is, in the run's own folder (`TempAnswer::write_in`). Removed when done.
         let file = TempAnswer::write_in(scratch, "proposal", &text)?;
-        let mut texts = serde_json::Map::new();
-        texts.insert("by".into(), Value::from(by));
-        if let Some(note) = note {
-            texts.insert("note".into(), Value::from(note));
-        }
-        let input = input_file(scratch, texts)?;
+        let input = input_file(scratch, origin_texts(origin, self.model))?;
         let flags = vec![
             format!("--select={rule}"),
             format!("--proposal={}", answer_arg(file.path()).display()),
             format!("--input={}", answer_arg(input.path()).display()),
         ];
-        written(self.0.call(root, "rules/accept", &flags)?)
+        written(self.engine.call(root, "rules/accept", &flags)?)
     }
 
     fn waive(
@@ -480,8 +493,22 @@ impl Judge for CliJudge {
             format!("--select={rule}"),
             format!("--input={}", answer_arg(input.path()).display()),
         ];
-        written(self.0.call(root, "rules/waive", &flags)?)
+        written(self.engine.call(root, "rules/waive", &flags)?)
     }
+}
+
+/// The keys of the input file of `rules/accept`. The model only for an engine
+/// that knows the key, and only when the run has one.
+fn origin_texts(origin: Origin<'_>, model: bool) -> serde_json::Map<String, Value> {
+    let mut texts = serde_json::Map::new();
+    texts.insert("by".into(), Value::from(origin.by));
+    if let Some(note) = origin.note {
+        texts.insert("note".into(), Value::from(note));
+    }
+    if model && !origin.model.is_empty() {
+        texts.insert("model".into(), Value::from(origin.model));
+    }
+    texts
 }
 
 /// The texts a person typed (`by`, `note`, `reason`, `expires`, `paths`) as
@@ -803,6 +830,30 @@ echo '{\"capabilities\":[\"api\"]}'
         assert_eq!(e.detail_text(), Some("waived already"));
         let e = written(json!({"written": true})).unwrap_err();
         assert_eq!(e.detail_text(), Some("the engine gave no reason"));
+    }
+
+    #[test]
+    fn the_model_goes_only_to_an_engine_that_knows_the_key() {
+        let origin = Origin {
+            by: "A Person",
+            note: Some("read it"),
+            model: "qwen",
+        };
+        let new = Value::Object(origin_texts(origin, true));
+        assert_eq!(
+            new,
+            json!({"by": "A Person", "note": "read it", "model": "qwen"})
+        );
+        // an older engine refuses the whole file over an unknown key
+        let old = Value::Object(origin_texts(origin, false));
+        assert_eq!(old, json!({"by": "A Person", "note": "read it"}));
+        let nameless = Origin {
+            note: None,
+            model: "",
+            ..origin
+        };
+        let none = Value::Object(origin_texts(nameless, true));
+        assert_eq!(none, json!({"by": "A Person"}));
     }
 
     #[test]

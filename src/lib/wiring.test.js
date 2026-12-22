@@ -132,6 +132,7 @@ test("no English catalog key is dead", () => {
     read("./engine-log.js"),
     read("./errors.js"),
     read("./contract.js"),
+    read("./checklist-items.js"),
     read("./nvim-import.js"),
     read("./telemetry-note.js"),
     read("./context-note.js"),
@@ -339,6 +340,27 @@ test("the words built from a run's state or a row's state exist for every one", 
   const at = store.indexOf("pub enum RunState {");
   const named = [...store.slice(at, store.indexOf("}", at)).matchAll(/^\s{4}([A-Z][a-z]+),/gm)].map((m) => m[1].toLowerCase());
   assert.deepEqual(named.sort(), ["cancelled", "done", "failed", "paused", "running"]);
+});
+
+test("the checklist is read on a person's request, and its run starts from the same dialog", () => {
+  assert.equal([...MAIN.matchAll(/invoke\("checklist_items"/g)].length, 1);
+  // Opening the tab, drawing it and reading the catalog do not read the checklist.
+  for (const fn of ["async function renderRules(", "function drawRulesNow(", "function drawChecklist(", "function checklistRow(", "function loadRules("]) {
+    const at = MAIN.indexOf(fn);
+    assert.ok(at > 0, `${fn} should exist`);
+    const body = MAIN.slice(at, MAIN.indexOf("\n}\n", at));
+    assert.doesNotMatch(body, /loadChecklist\(|checklist_items|agent_start/, `${fn} must not read the checklist or start a run`);
+  }
+  const ask = MAIN.slice(MAIN.indexOf('itemsUi.ask.addEventListener("click"'));
+  assert.match(ask.slice(0, ask.indexOf("\n});")), /openRunDialog\(id, \[\.\.\.keptSelection\(selected, answer\)\]\)/);
+});
+
+test("a model's answer about a checklist item never has the look or the word of a verification", () => {
+  const row = MAIN.slice(MAIN.indexOf("function checklistRow("), MAIN.indexOf('itemsUi.find.addEventListener("click"'));
+  // the dashed mark of a proposal, with a word beside the shape; not the chip of a person's verdict
+  assert.match(row, /node\("span", "rules-run-tag", `\$\{RUN_ROW_SHAPE\.proposed\} \$\{t\(answer\.key\)\}`\)/);
+  assert.doesNotMatch(row, /rules-judged/);
+  assert.match(row, /checklist-stale/, "the item is still called stale above the answer");
 });
 
 test("trusting a ruleset is never the dialog's default action", () => {

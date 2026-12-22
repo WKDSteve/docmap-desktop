@@ -1,5 +1,5 @@
-//! What the Rules tab asks of the engine: `rules/catalog`, `rules/run` and
-//! `rules/judged`.
+//! What the Rules tab asks of the engine: `rules/catalog`, `rules/run`,
+//! `rules/judged` and `checklist/items`.
 //!
 //! Both are routes of the standalone engine (`docmap.nvim`
 //! `core/rules_api.lua`, which wires `rules.nvim`), so the list of rules and
@@ -54,6 +54,8 @@ pub struct CliRoutes {
     /// `rules/judged` is among its routes (an engine from before it has the
     /// rules without it).
     judged: bool,
+    /// `checklist/items` is among its routes.
+    checklist: bool,
 }
 
 impl CliRoutes {
@@ -65,14 +67,16 @@ impl CliRoutes {
         if !(caps.iter().any(|c| c == "api") && caps.iter().any(|c| c == "rules")) {
             return Err(AppError::new("err.rules.engineOld").with("engine", &program));
         }
-        let judged = crate::agent::engine::routes(&program, grammars.as_deref())?
-            .iter()
-            .any(|r| r == crate::agent::engine::JUDGED_ROUTE);
+        let routes = crate::agent::engine::routes(&program, grammars.as_deref())?;
+        let has = |route: &str| routes.iter().any(|r| r == route);
+        let judged = has(crate::agent::engine::JUDGED_ROUTE);
+        let checklist = has(crate::agent::engine::CHECKLIST_ROUTE);
         Ok(CliRoutes {
             program,
             grammars,
             env: Vec::new(),
             judged,
+            checklist,
         })
     }
 
@@ -128,6 +132,23 @@ impl CliRoutes {
         self.call(
             root,
             crate::agent::engine::JUDGED_ROUTE,
+            &[],
+            CATALOG_TIMEOUT,
+            None,
+        )
+    }
+
+    /// `checklist/items` of the project at `root`: the items of its checklist
+    /// with their state and the ids an agent run takes them by, the engine's
+    /// answer as it is (`available: false` with a reason for a project without
+    /// a checklist). It reads the checklist and `git log` and sends nothing.
+    pub fn checklist(&self, root: &Path) -> Result<Value, AppError> {
+        if !self.checklist {
+            return Err(AppError::new("err.rules.engineNoChecklist").with("engine", &self.program));
+        }
+        self.call(
+            root,
+            crate::agent::engine::CHECKLIST_ROUTE,
             &[],
             CATALOG_TIMEOUT,
             None,

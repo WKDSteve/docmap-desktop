@@ -32,7 +32,7 @@ local node_check = table.concat({
 	"import glob, shutil, subprocess, sys",
 	"node = shutil.which('node')",
 	"for f in sorted(glob.glob('src/*.js') + glob.glob('src/lib/*.js') + glob.glob('scripts/e2e/*.mjs')):",
-	"    if subprocess.run([node, '--check', f]).returncode: sys.exit(f'node --check failed: {f}')",
+	"    if subprocess.run([node, '--check', '--input-type=module', '-'], stdin=open(f, 'rb')).returncode: sys.exit(f'node --check failed: {f}')",
 }, "\n")
 
 return {

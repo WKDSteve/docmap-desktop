@@ -155,11 +155,14 @@ jobs:
       # interface with no syntax gate whatsoever, and a shipped, unterminated string literal in `renderEngine` proved
       # it: the module failed to parse, so every control in the sidebar did nothing, and the Rust and lib tests stayed
       # green through all of it.
+      #
+      # Read from stdin as a module: given the path of a `.js` file with an `import` in it, `node --check` answers 0 for
+      # a file that does not parse (Node 26.2; a stray `)` in main.js got past this step that way).
       - name: node --check (the frontend actually parses)
         if: ${{ !cancelled() }}
         run: |
           for f in src/*.js src/lib/*.js scripts/e2e/*.mjs; do
-            node --check "$f"
+            node --check --input-type=module - < "$f" || { echo "::error file=$f::does not parse"; exit 1; }
           done
       - name: node --test
         if: ${{ !cancelled() }}

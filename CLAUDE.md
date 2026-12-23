@@ -21,7 +21,7 @@ A Tauri 2 desktop workspace for the module maps docmap.nvim generates, plus a we
 - Rust, in `src-tauri/`: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test`
   (CI stages placeholder sidecar/grammars files first, see ci.yml).
 - Texts of the window: `i18n/<language>.json`, then `node tools/gen-i18n.mjs` (writes `src/lib/i18n-catalogs.js`); see `i18n/README.md`.
-- Frontend: `node --check` on `src/*.js` and `src/lib/*.js`, then `node --test src/lib/*.test.js`.
+- Frontend: `node --check --input-type=module - < file` for `src/*.js` and `src/lib/*.js` (with the path instead, it passes a broken module), then `node --test src/lib/*.test.js`.
 - Tools: `python tools/check-colors.py` (no colour outside the appkit tokens), `python tools/check-process-starts.py`,
   `python -m unittest discover -s tools -p "test_*.py"`, plus the pin checks of appkit and release-kit.
 - Web, in `web/`: `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm build`, `pnpm e2e` (needs the engine sources

@@ -168,7 +168,8 @@ impl Cmd {
     }
 
     /// The child may not hold more than `bytes` (`Start::memory`: Windows and
-    /// Linux; macOS has no such limit).
+    /// Linux; macOS has no such limit: its kernel refuses `RLIMIT_AS` and `RLIMIT_DATA` with `EINVAL` at any size,
+    /// measured 2026-12-23 in the CI of appkit).
     pub fn memory(&mut self, bytes: Option<u64>) -> &mut Cmd {
         self.memory = bytes;
         self

@@ -561,7 +561,8 @@ ruleset is `changed since it was trusted`, its predicates stop running, and
 cannot be read, the tab says so and no ruleset is trusted.
 
 The engine process of a run may hold one gigabyte at most on Windows and Linux;
-on macOS only the time limit applies.
+on macOS only the time limit applies (measured on a Mac in the CI of 2026-12-23: the
+kernel refuses `RLIMIT_AS` and `RLIMIT_DATA` for a child with `EINVAL`, at any size).
 
 ## Files on disk
 

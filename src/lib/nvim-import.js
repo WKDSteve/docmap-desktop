@@ -6,7 +6,7 @@
 // now has its own sentence, and failures name the projects they hit.
 
 import { t } from "./i18n.js";
-import { fillParams, errorText } from "./errors.js";
+import { errorText } from "./errors.js";
 
 /**
  * The sentence for one `import_from_nvim_config` result
@@ -24,15 +24,15 @@ export function nvimImportSummary(res) {
   if (found === 0) {
     text = t("add.nvim.none");
   } else if (added === 0 && errors.length === 0) {
-    text = fillParams(t("add.nvim.allPresent"), { found });
+    text = t("add.nvim.allPresent", { found });
   } else {
-    text = fillParams(t("add.nvim.done"), { added, found, present });
+    text = t("add.nvim.done", { added, found, present });
   }
   if (errors.length > 0) {
     const names = errors
       .map((f) => (f.error ? `${f.name} (${errorText(f.error)})` : f.name))
       .join("; ");
-    text += " " + fillParams(t("add.nvim.failed"), { n: errors.length, names });
+    text += " " + t("add.nvim.failed", { n: errors.length, names });
   }
   return { text, changed: added > 0 };
 }

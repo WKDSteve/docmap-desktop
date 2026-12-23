@@ -165,9 +165,7 @@ test("no English catalog key is dead", () => {
   ];
   const dead = keys().filter((k) => {
     if (RUNTIME.some((p) => k.startsWith(p))) return false;
-    // `.one` is the singular of a plural pair, chosen by `plural()`.
-    const base = k.replace(/\.one$/, "");
-    return !sources.includes(`"${base}"`) && !sources.includes(`"${k}"`);
+    return !sources.includes(`"${k}"`);
   });
   assert.deepEqual(dead, [], `catalog keys nothing asks for: ${dead}`);
 });
@@ -310,7 +308,7 @@ test("the run dialog does not start by default, and its button names where the f
   assert.match(go, /type="button"/, "not a submit button: Enter must not start a run");
   assert.match(go, /disabled/);
   assert.match(box.match(/<button id="run-cancel"[^>]*>/)[0], /autofocus/);
-  assert.match(MAIN, /runUi\.go\.textContent = out\.local \? t\("rules\.run\.go\.local"\) : fill\(t\("rules\.run\.go\.cloud"\), facts\);/);
+  assert.match(MAIN, /runUi\.go\.textContent = out\.local \? t\("rules\.run\.go\.local"\) : t\("rules\.run\.go\.cloud", facts\);/);
   // the notes are said to stay, and nothing sends them: the engine builds the prompt, not this window
   assert.match(box, /data-i18n="rules\.run\.notesStay"/);
 });

@@ -1,5 +1,5 @@
 // The words of the web variant's own parts (the strip under the menu bar), in the languages of the window. What a
-// command fails with is said by the page (src/lib/errors.js), so those sentences are in its catalog (src/lib/i18n.js,
+// command fails with is said by the page (src/lib/errors.js), so those sentences are in its catalog (i18n/en.json,
 // the keys `web.*`); what only the shell of the web variant shows is here.
 
 const TEXTS = {

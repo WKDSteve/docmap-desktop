@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { t, setLocale, locale, keys, keysOf } from "./i18n.js";
-import { errorText, fillParams, isAppError, FALLBACK_MARK } from "./errors.js";
+import { t, setLocale, locale, keys, keysOf, fillParams } from "./i18n.js";
+import { errorText, isAppError, FALLBACK_MARK } from "./errors.js";
 
 // The keys of a command's error live in `src-tauri/src/apperr.rs`
 // (`ENGLISH`, one English sentence per key) and their words in the catalog

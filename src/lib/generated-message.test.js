@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { generatedMessage } from "./engine-log.js";
-import { t, plural, setLocale } from "./i18n.js";
+import { t, setLocale } from "./i18n.js";
 
 // The status line after a run that made a map. `main.js` cannot be imported
 // (it needs `window.__TAURI__`), so the sentence lives in `engine-log.js` and
 // is checked here against the real catalog in both locales.
 
-const tr = { t, plural };
+const tr = { t };
 const tally = (error, warn, info = 0) => ({ error, warn, info });
 
 afterEach(() => setLocale("en"));
@@ -51,7 +51,7 @@ test("a project name is written as it is, whatever it contains", () => {
 test("the window does not hard-code the sentence any more", () => {
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.doesNotMatch(main, /["'`]Generated ["'`]/, "a fixed English sentence in main.js");
-  assert.match(main, /generatedMessage\(name, summarizeEngineLog\(log\)\.tally, \{ t, plural \}\)/);
+  assert.match(main, /generatedMessage\(name, summarizeEngineLog\(log\)\.tally, \{ t \}\)/);
 });
 
 test("'show all' counts what the report lists, and says so", () => {

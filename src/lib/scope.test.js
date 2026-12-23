@@ -63,11 +63,11 @@ test("every scope.* catalog key is used, and every one used exists", () => {
   // Used either from `main.js` via `t("…")` or from the markup via
   // `data-i18n`/`data-i18n-placeholder`.
   const unused = catalog.filter(
-    (k) => !MAIN.includes(`t("${k}")`) && !HTML.includes(`"${k}"`)
+    (k) => !MAIN.includes(`t("${k}"`) && !HTML.includes(`"${k}"`)
   );
   assert.deepEqual(unused, [], `catalog carries scope strings nothing renders: ${unused}`);
 
-  const referenced = [...new Set([...MAIN.matchAll(/t\("(scope\.[a-z.]+)"\)/g)].map((m) => m[1]))];
+  const referenced = [...new Set([...MAIN.matchAll(/t\("(scope\.[a-z.]+)"/g)].map((m) => m[1]))];
   const missing = referenced.filter((k) => !catalog.includes(k));
   assert.deepEqual(missing, [], `main.js asks for scope strings the catalog lacks: ${missing}`);
 });

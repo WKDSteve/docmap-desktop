@@ -21,18 +21,6 @@ import { t, has } from "./i18n.js";
 /** Marks an English sentence shown because the catalog had no entry for it. */
 export const FALLBACK_MARK = "‹en› ";
 
-/**
- * `{name}` filled from `params`, in one pass: a value is the subject and is
- * never itself read for placeholders, so a path containing `{x}` stays as it
- * is. A placeholder with no value stays visible rather than turning blank.
- */
-export function fillParams(template, params) {
-  const values = params && typeof params === "object" ? params : {};
-  return String(template).replace(/\{([a-zA-Z0-9_]+)\}/g, (whole, name) =>
-    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : whole
-  );
-}
-
 /** Whether `e` is a command's error rather than a JS exception or a string. */
 export function isAppError(e) {
   return !!e && typeof e === "object" && typeof e.key === "string" && e.key !== "";
@@ -50,7 +38,7 @@ export function errorText(e) {
   if (isAppError(e)) {
     let text;
     if (has(e.key)) {
-      text = fillParams(t(e.key), e.params);
+      text = t(e.key, e.params);
     } else if (typeof e.message === "string" && e.message) {
       // Already carries its detail: Rust attaches it the same way.
       return FALLBACK_MARK + e.message;

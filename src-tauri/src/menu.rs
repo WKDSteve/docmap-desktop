@@ -3,7 +3,7 @@
 //! **Structure here, strings in the frontend.** Which items exist, what order
 //! they sit in, which are platform-predefined and what each is bound to are
 //! facts about this application and belong in one place. The *labels* are
-//! translations, and translations already live in `src/lib/i18n.js` with a
+//! translations, and translations already live in `i18n/` with a
 //! spec that fails when a locale is missing a key or carries one the source
 //! no longer has. A second catalog in Rust would be two files with one
 //! meaning, and `MENUBAR.md` names that as the wrong answer before it
@@ -413,7 +413,7 @@ mod tests {
     use super::*;
 
     /// The labels the frontend would send, faked with the key as its own
-    /// text. The *content* is `src/lib/i18n.js`'s problem and
+    /// text. The *content* is `i18n/en.json`'s problem and
     /// `src/lib/menu.test.js` checks the two lists agree; what cannot be
     /// checked from JavaScript is whether Tauri will actually build this
     /// tree, which is what these exercise.

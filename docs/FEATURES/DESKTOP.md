@@ -106,7 +106,7 @@ a failing command answers with a catalog key, named parameters and the
 untranslated detail (the OS error, `git`'s or `gh`'s output), never with an
 English sentence of its own.
 
-- **Module:** `src/lib/i18n.js`, `src/lib/errors.js`,
+- **Module:** `i18n/` (one catalog per language), `src/lib/i18n.js`, `src/lib/errors.js`,
   `src-tauri/src/apperr.rs`
 - **Config:** Settings → Appearance → interface language
 

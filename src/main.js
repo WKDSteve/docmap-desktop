@@ -45,11 +45,11 @@ import {
   formatBytes,
 } from "./lib/stats.js";
 import { mapHash, reportedNode, resolveAt } from "./lib/open-at.js";
-import { t, plural, setLocale, initialLocale, LOCALES, keys } from "./lib/i18n.js";
+import { t, has, setLocale, initialLocale, LOCALES, keys } from "./lib/i18n.js";
 import { summarizeEngineLog, generatedMessage, PER_CHECK } from "./lib/engine-log.js";
 import { createRunReport, createTaskLog } from "./lib/run-report.js";
 import { createLiveStatus } from "./lib/live-status.js";
-import { errorText, fillParams } from "./lib/errors.js";
+import { errorText } from "./lib/errors.js";
 import { telemetryNote } from "./lib/telemetry-note.js";
 import { contextNote } from "./lib/context-note.js";
 import { contractVerdict } from "./lib/contract.js";
@@ -812,9 +812,9 @@ async function render() {
 /** A rough age, in the largest unit that still reads as a number (`plural` is in `lib/i18n.js`). */
 function agoText(secs) {
   if (typeof secs !== "number" || secs < 0) return null;
-  if (secs < 3600) return plural("ov.ago.min", Math.max(1, Math.round(secs / 60)));
-  if (secs < 86400) return plural("ov.ago.hour", Math.round(secs / 3600));
-  return plural("ov.ago.day", Math.round(secs / 86400));
+  if (secs < 3600) return t("ov.ago.min", { count: Math.max(1, Math.round(secs / 60)) });
+  if (secs < 86400) return t("ov.ago.hour", { count: Math.round(secs / 3600) });
+  return t("ov.ago.day", { count: Math.round(secs / 86400) });
 }
 
 /** The one sentence a row puts under the project name. */
@@ -827,7 +827,7 @@ function stateText(r) {
   if (r.schemaLag > 0) return t("ov.state.behind");
   if (r.stale === true) {
     const ago = agoText(r.behindSecs);
-    return ago ? t("ov.state.stale.for").replace("{ago}", ago) : t("ov.state.stale");
+    return ago ? t("ov.state.stale.for", { ago }) : t("ov.state.stale");
   }
   if (r.stale === null) return t("ov.state.unknown");
   // The walk hit its file cap, so "nothing newer" is only "nothing newer
@@ -900,7 +900,7 @@ async function renderDeps() {
 
   els.ovDeps.hidden = false;
   els.ovDepsSum.textContent = rows.length
-    ? t("deps.summary.some").replace("{n}", String(rows.length))
+    ? t("deps.summary.some", { n: rows.length })
     : t("deps.summary.none");
 
   els.ovDepsList.replaceChildren();
@@ -914,7 +914,7 @@ async function renderDeps() {
     const who = document.createElement("span");
     who.className = "ov-deps-who";
     who.textContent =
-      plural("deps.usedBy", r.users.length) + " · " + plural("deps.sites", r.sites);
+      t("deps.usedBy", { count: r.users.length }) + " · " + t("deps.sites", { count: r.sites });
 
     li.append(name, who);
 
@@ -925,7 +925,7 @@ async function renderDeps() {
     if (r.modules.length) {
       const mods = document.createElement("span");
       mods.className = "ov-deps-mods";
-      mods.textContent = t("deps.modules").replace("{list}", r.modules.slice(0, 3).join(", "));
+      mods.textContent = t("deps.modules", { list: r.modules.slice(0, 3).join(", ") });
       li.append(mods);
     }
 
@@ -941,11 +941,11 @@ async function renderDeps() {
     const rest = (deps.outside || []).length - top.length;
     parts.push(
       rest > 0
-        ? plural("deps.outside", rest).replace("{list}", top.join(", "))
-        : t("deps.outside.all").replace("{list}", top.join(", "))
+        ? t("deps.outside", { count: rest, list: top.join(", ") })
+        : t("deps.outside.all", { list: top.join(", ") })
     );
   }
-  if (s.unread > 0) parts.push(plural("deps.unread", s.unread));
+  if (s.unread > 0) parts.push(t("deps.unread", { count: s.unread }));
   els.ovDepsOutside.textContent = parts.join(" ");
 }
 
@@ -1031,7 +1031,7 @@ function renderMatrix() {
           td.textContent = String(e.count);
           const mods = e.modules.slice(0, 8).join(", ") + (e.modules.length > 8 ? "…" : "");
           td.title =
-            `${names[from] ?? from} → ${names[to] ?? to}: ${plural("deps.sites", e.count)}\n${mods}`;
+            `${names[from] ?? from} → ${names[to] ?? to}: ${t("deps.sites", { count: e.count })}\n${mods}`;
         }
       }
       tr.append(td);
@@ -1063,13 +1063,11 @@ async function renderOverview() {
   const parts = [];
   parts.push(
     needs === 0 && s.unmeasured === 0
-      ? t("ov.headline.allGood").replace("{total}", String(s.total))
-      : t("ov.headline.needs")
-          .replace("{n}", String(needs))
-          .replace("{total}", String(s.total))
+      ? t("ov.headline.allGood", { total: s.total })
+      : t("ov.headline.needs", { n: needs, total: s.total })
   );
   if (s.unmeasured > 0) {
-    parts.push(t("ov.headline.measuring").replace("{n}", String(s.unmeasured)));
+    parts.push(t("ov.headline.measuring", { n: s.unmeasured }));
   }
   parts.push(t("ov.pick"));
   els.ovHeadline.textContent = parts.join(" ");
@@ -1081,7 +1079,7 @@ async function renderOverview() {
   // do now. Same machinery, different set.
   const behind = rows.filter((r) => r.rank === RANK.BEHIND_SCHEMA).map((r) => r.id);
   els.ovActions.hidden = behind.length === 0 || !view.engine.path;
-  els.ovGenBehind.textContent = plural("ov.genBehind", behind.length);
+  els.ovGenBehind.textContent = t("ov.genBehind", { count: behind.length });
   els.ovGenBehind.onclick = () => generateAll(new Set(behind));
 
   els.ovList.replaceChildren();
@@ -1106,9 +1104,7 @@ async function renderOverview() {
     if (r.modules !== null || r.files !== null) {
       const counts = document.createElement("span");
       counts.className = "ov-counts";
-      counts.textContent = t("ov.counts")
-        .replace("{modules}", String(r.modules ?? 0))
-        .replace("{files}", String(r.files ?? 0));
+      counts.textContent = t("ov.counts", { modules: r.modules ?? 0, files: r.files ?? 0 });
       btn.append(counts);
     }
 
@@ -1282,9 +1278,7 @@ function schemaNote(status) {
   // older than any engine that reports one.
   const mapSchema = status.schema ?? 0;
   if (mapSchema >= engineSchema) return null;
-  return t("detail.oldSchema")
-    .replace("{map}", mapSchema || "?")
-    .replace("{engine}", engineSchema);
+  return t("detail.oldSchema", { map: mapSchema || "?", engine: engineSchema });
 }
 
 async function refreshFreshness(id) {
@@ -1710,7 +1704,7 @@ function engineFacts() {
   if (verdict) {
     rows.push({
       label: t("facts.contract"),
-      text: fillParams(t(verdict.key), verdict.params),
+      text: t(verdict.key, verdict.params),
       missing: !verdict.ok,
       title: verdict.params.commit,
     });
@@ -1976,7 +1970,7 @@ async function generateFor(id, full = false) {
           if (here()) {
             showTaskPlaceholder(
               t("ph.failed.title"),
-              t("ph.failed.body").replace("{code}", String(res.code))
+              t("ph.failed.body", { code: res.code })
             );
             appendLog(log || "(no output)", true);
             // The one failure this app can explain better than the engine
@@ -2019,8 +2013,8 @@ function appendLog(text, bad) {
 
 /** The words of the report's controls, read at draw time (the language can change). */
 const logLabels = {
-  more: (n) => t("log.more").replace("{n}", String(n)),
-  showAll: (n) => t("log.showAll").replace("{n}", String(n)),
+  more: (n) => t("log.more", { n }),
+  showAll: (n) => t("log.showAll", { n }),
   get fold() {
     return t("log.fold");
   },
@@ -2062,7 +2056,7 @@ function hideRunReport() {
 
 /** "Generated X", plus what the engine found when it found anything. */
 function generatedMessageFor(name, log) {
-  return generatedMessage(name, summarizeEngineLog(log).tally, { t, plural });
+  return generatedMessage(name, summarizeEngineLog(log).tally, { t });
 }
 
 els.gen.addEventListener("click", () => view.selectedId && generateFor(view.selectedId));
@@ -2103,16 +2097,13 @@ async function generateAll(only) {
   els.gen.disabled = true;
   showTaskPlaceholder(
     t("ph.genall.title"),
-    t("ph.genall.body").replace("{n}", String(list.length))
+    t("ph.genall.body", { n: list.length })
   );
 
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
     say(
-      t("gen.all.progress")
-        .replace("{n}", String(i + 1))
-        .replace("{total}", String(list.length))
-        .replace("{name}", p.name)
+      t("gen.all.progress", { n: i + 1, total: list.length, name: p.name })
     );
     try {
       const res = await invoke("generate", { root: p.root, full: false });
@@ -2186,13 +2177,13 @@ async function checkMap(id) {
     t("ph.check.body"),
     { root: p.root }
   );
-  say(t("check.running"));
+  say(t("verify.running"));
 
   let res;
   try {
     res = await invoke("check_map", { root: p.root });
   } catch (e) {
-    say(fill(t("check.failed"), { error: errorText(e) }));
+    say(t("verify.failed", { error: errorText(e) }));
     if (here()) appendLog(errorText(e), true);
     return;
   }
@@ -2205,7 +2196,7 @@ async function checkMap(id) {
   // refused to read a map through a link or an unsafe map directory, or could
   // not run): that is not "stale", and regenerating would not settle it.
   const stale = res.code !== 2;
-  sayLive(() => (res.current ? t("check.current") : t(stale ? "check.stale" : "check.refused")));
+  sayLive(() => (res.current ? t("verify.current") : t(stale ? "verify.stale" : "verify.refused")));
   if (here()) appendLog(log || "(no output)", !res.current);
 }
 
@@ -2359,7 +2350,7 @@ async function openRequested() {
   let note = "";
   try {
     hit = resolveAt(await invoke("map_artifact", { id: p.id }), req.file, req.line, req.end);
-    if (!hit) note = fillParams(t("open.nonode"), { file: req.file, repo: p.name });
+    if (!hit) note = t("open.nonode", { file: req.file, repo: p.name });
   } catch (e) {
     note = errorText(e);
   }
@@ -2476,7 +2467,7 @@ function resetFolderScan() {
 function updateFolderScanGo() {
   const n = scanCandidates.filter((c) => c.checked && !c.alreadyAdded).length;
   folderScan.go.disabled = n === 0;
-  folderScan.go.textContent = t("add.folder.scan.go").replace("{n}", String(n));
+  folderScan.go.textContent = t("add.folder.scan.go", { n });
 }
 
 function renderFolderScan() {
@@ -2536,9 +2527,7 @@ folderScan.go.addEventListener("click", () =>
     const res = await invoke("import_many", { roots });
     await refresh();
     say(
-      t("add.folder.scan.done")
-        .replace("{added}", String(res.added.length))
-        .replace("{found}", String(res.found))
+      t("add.folder.scan.done", { added: res.added.length, found: res.found })
     );
   })
 );
@@ -3130,12 +3119,6 @@ function telemetryNamespace(project) {
   return project ? project.name : null;
 }
 
-function fill(text, vars) {
-  // A function as the replacement, so a `$&` in a path or an error's detail
-  // is inserted as written rather than read as a replacement pattern.
-  return Object.keys(vars).reduce((s, k) => s.replace("{" + k + "}", () => vars[k]), text);
-}
-
 async function renderTelemetry() {
   const p = view.projects.find((x) => x.id === view.selectedId);
   const ns = telemetryNamespace(p);
@@ -3163,11 +3146,11 @@ async function renderTelemetry() {
     return;
   }
   if (!info.known) {
-    tel.state.textContent = fill(t("tel.unknown"), { name: ns });
+    tel.state.textContent = t("tel.unknown", { name: ns });
     return;
   }
 
-  tel.state.textContent = fill(t(info.disabled ? "tel.off" : "tel.on"), {
+  tel.state.textContent = t(info.disabled ? "tel.off" : "tel.on", {
     sessions: info.sessions,
     days: info.days.length,
   });
@@ -3192,7 +3175,7 @@ async function renderTelemetry() {
     // Through the catalog: the last version built this line by
     // concatenation and left "session(s)" in English inside a German
     // dialog. `toLocaleString` already follows the reader's locale.
-    li.textContent = fill(t("tel.snapItem"), {
+    li.textContent = t("tel.snapItem", {
       name: s.name,
       when: when.toLocaleString(locale),
       sessions: s.sessions,
@@ -3278,8 +3261,8 @@ async function fillOverviewTraffic() {
     if (!open || open.querySelector(".ov-traffic") || !hasNumbers(entry)) continue;
     const chip = document.createElement("span");
     chip.className = "ov-traffic";
-    chip.textContent = fill(t("ov.traffic"), { views: nf.format(entry.views30) });
-    chip.title = fill(t("ov.trafficTitle"), { clones: nf.format(entry.clones30 ?? 0) });
+    chip.textContent = t("ov.traffic", { views: nf.format(entry.views30) });
+    chip.title = t("ov.trafficTitle", { clones: nf.format(entry.clones30 ?? 0) });
     open.classList.add("has-traffic");
     open.append(chip);
   }
@@ -3318,7 +3301,7 @@ async function renderTraffic(p) {
   if (!line) return;
 
   if (info.status !== "ok") {
-    els.traffic.textContent = fill(t(line.key), line.vars);
+    els.traffic.textContent = t(line.key, line.vars);
     if (info.status === "not_tracked") els.traffic.title = t("traffic.notTrackedTitle");
     els.traffic.hidden = false;
     return;
@@ -3326,12 +3309,12 @@ async function renderTraffic(p) {
 
   const s = info.summary;
   const tr = trendOf(s.views.trend, locale);
-  els.traffic.textContent = fill(t("traffic.line"), {
+  els.traffic.textContent = t("traffic.line", {
     views: trafficWindows(s.views, "count", locale),
     clones: trafficWindows(s.clones, "count", locale),
     trend: tr.arrow ? tr.arrow + " " + tr.text : "",
   }).trim();
-  els.traffic.title = fill(t("traffic.lineTitle"), {
+  els.traffic.title = t("traffic.lineTitle", {
     viewsUniques: trafficWindows(s.views, "uniques", locale),
     clonesUniques: trafficWindows(s.clones, "uniques", locale),
     trend: tr.text || "–",
@@ -3346,8 +3329,8 @@ async function renderTraffic(p) {
   if (day) {
     const old = isStale(asOf);
     els.trafficAge.textContent = old
-      ? fill(t("traffic.stale"), { date: day, days: String(ageInDays(asOf)) })
-      : fill(t("traffic.asof"), { date: day });
+      ? t("traffic.stale", { date: day, days: String(ageInDays(asOf)) })
+      : t("traffic.asof", { date: day });
     els.trafficAge.classList.toggle("old", old);
     els.trafficAge.hidden = false;
   }
@@ -3372,7 +3355,7 @@ function renderTrafficSurvey(survey) {
 
   if (survey.found) {
     const f = survey.found;
-    trafficUi.state.textContent = fill(t("traffic.found"), {
+    trafficUi.state.textContent = t("traffic.found", {
       dir: f.dir,
       repos: String(f.repos),
       when: f.newest ? new Date(f.newest * 1000).toLocaleDateString(locale) : "–",
@@ -3383,7 +3366,7 @@ function renderTrafficSurvey(survey) {
 
   trafficUi.state.textContent = t("traffic.none");
   const tried = survey.attempts.map((a) =>
-    fill(t("traffic.lookedItem"), {
+    t("traffic.lookedItem", {
       dir: a.dir,
       via: t("traffic.via." + a.via),
       // Why this folder did not qualify, as the command's error says it.
@@ -3391,7 +3374,7 @@ function renderTrafficSurvey(survey) {
     })
   );
   if (tried.length) {
-    trafficUi.looked.textContent = fill(t("traffic.looked"), { list: tried.join("; ") });
+    trafficUi.looked.textContent = t("traffic.looked", { list: tried.join("; ") });
     trafficUi.looked.hidden = false;
   }
 }
@@ -3528,7 +3511,7 @@ function renderTrafficPaths(list, id) {
     name.textContent = p.title || p.path;
     const who = document.createElement("span");
     who.className = "ov-deps-who";
-    who.textContent = fill(t("traffic.detail.count"), {
+    who.textContent = t("traffic.detail.count", {
       count: nf.format(p.count ?? 0),
       uniques: nf.format(p.uniques ?? 0),
     });
@@ -3549,7 +3532,7 @@ function renderTrafficPaths(list, id) {
 /** Fill the dialog from one project's whole digest. */
 function renderTrafficDetail(d, id) {
   trafficBox.span.textContent = d.span
-    ? fill(t("traffic.detail.span"), {
+    ? t("traffic.detail.span", {
         from: trafficDay(d.span.from) ?? d.span.from,
         to: trafficDay(d.span.to) ?? d.span.to,
       })
@@ -3603,7 +3586,7 @@ els.stale.addEventListener("click", async () => {
   try {
     const c = await invoke("map_changes", { id, limit: CHANGES_LIMIT });
     if (view.selectedId !== id) return;
-    changesBox.lead.textContent = plural("changes.lead", c.total);
+    changesBox.lead.textContent = t("changes.lead", { count: c.total });
     changesBox.list.replaceChildren();
     for (const f of c.files) {
       const li = document.createElement("li");
@@ -3615,7 +3598,7 @@ els.stale.addEventListener("click", async () => {
       const when = document.createElement("span");
       when.className = "ov-deps-who";
       const ago = agoText(f.afterSecs);
-      when.textContent = ago ? fill(t("changes.after"), { ago }) : "";
+      when.textContent = ago ? t("changes.after", { ago }) : "";
       li.append(name, when);
       makeOpenable(li, () => {
         invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
@@ -3626,7 +3609,7 @@ els.stale.addEventListener("click", async () => {
     changesBox.more.hidden = rest <= 0 && !c.truncated;
     changesBox.more.textContent = c.truncated
       ? t("changes.truncated")
-      : fill(t("changes.more"), { n: String(rest) });
+      : t("changes.more", { n: String(rest) });
     // Generating needs an engine and a selection; with neither, the button
     // would close the dialog and do nothing.
     changesBox.generate.disabled = els.gen.disabled;
@@ -3710,7 +3693,7 @@ async function exportCurrentView() {
   if (!path) return;
   try {
     await invoke("save_text", { path, contents: reply.data });
-    say(t("export.done").replace("{name}", path));
+    say(t("export.done", { name: path }));
   } catch (e) {
     say(errorText(e));
   }
@@ -4036,8 +4019,8 @@ const JUDGED_SHAPE = { violation: "✕", compliant: "✓", waived: "–" };
 const TRUST_SHAPE = { trusted: "✓", untrusted: "○", changed: "!", unreadable: "✕" };
 
 function laneLabel(lane, n) {
-  const word = lane === "auto" ? t("rules.filter.auto") : t("rules.filter.manual");
-  return `${LANE_SHAPE[lane]} ${fill(word, { n })}`;
+  const word = lane === "auto" ? t("rules.filter.auto", { n }) : t("rules.filter.manual", { n });
+  return `${LANE_SHAPE[lane]} ${word}`;
 }
 
 /**
@@ -4091,7 +4074,7 @@ async function renderRules(force = false) {
   const id = view.selectedId;
   if (!rulesOpen || !id) return;
   const p = view.projects.find((x) => x.id === id);
-  rulesUi.title.textContent = p ? fill(t("rules.titleFor"), { name: p.name }) : t("rules.title");
+  rulesUi.title.textContent = p ? t("rules.titleFor", { name: p.name }) : t("rules.title");
   const st = rulesOf(id);
   if (force) st.catalog = null;
   if (!st.catalog) {
@@ -4149,7 +4132,7 @@ function drawRulesNow(id) {
     rulesUi.body.hidden = true;
     rulesUi.trust.hidden = true;
     rulesUi.problems.hidden = true;
-    rulesUi.state.textContent = fill(t("rules.unavailable"), {
+    rulesUi.state.textContent = t("rules.unavailable", {
       reason: (catalog && catalog.reason) || "",
     });
     // A checklist needs no ruleset: its items, and the runs over them, are there without one.
@@ -4160,7 +4143,7 @@ function drawRulesNow(id) {
   }
   const rules = rulesList(catalog.rules);
   const all = laneCounts(rules);
-  rulesUi.state.textContent = fill(t("rules.summary"), {
+  rulesUi.state.textContent = t("rules.summary", {
     rules: all.total,
     auto: all.auto,
     manual: all.manual,
@@ -4185,7 +4168,7 @@ function drawRulesNow(id) {
   const lanes = laneCounts(queried);
   rulesUi.chips.replaceChildren();
   for (const [lane, label] of [
-    ["all", fill(t("rules.filter.all"), { n: lanes.total })],
+    ["all", t("rules.filter.all", { n: lanes.total })],
     ["auto", laneLabel("auto", lanes.auto)],
     ["manual", laneLabel("manual", lanes.manual)],
   ]) {
@@ -4208,9 +4191,9 @@ function drawRulesNow(id) {
   rulesUi.gates.replaceChildren();
   rulesUi.gates.hidden = gates.length === 0;
   for (const gate of gates) {
-    const pick = node("button", "rules-pick", fill(t("rules.gate"), { name: gate.name }));
+    const pick = node("button", "rules-pick", t("rules.gate", { name: gate.name }));
     pick.type = "button";
-    pick.title = fill(t("rules.gate.title"), { families: rulesList(gate.families).join(", ") });
+    pick.title = t("rules.gate.title", { families: rulesList(gate.families).join(", ") });
     pick.dataset.fk = "gate:" + gate.name;
     pick.addEventListener("click", () => {
       st.selected = selectFamilies(st.selected, shown, gate.families);
@@ -4237,14 +4220,14 @@ function drawRulesNow(id) {
 function drawRulesProblems(catalog, judged) {
   const lines = [...rulesList(catalog.warnings), ...rulesList(catalog.errors)].map(String);
   if (catalog.trustStoreError) lines.unshift(errorText(catalog.trustStoreError));
-  for (const file of rulesList(judged?.unreadable)) lines.unshift(fill(t("rules.judged.unreadable"), { file }));
+  for (const file of rulesList(judged?.unreadable)) lines.unshift(t("rules.judged.unreadable", { file }));
   rulesUi.problems.replaceChildren();
   rulesUi.problems.hidden = lines.length === 0;
   const SHOWN = 8;
   for (const line of lines.slice(0, SHOWN)) rulesUi.problems.append(node("li", null, line));
   if (lines.length > SHOWN) {
     rulesUi.problems.append(
-      node("li", "more", fill(t("rules.more"), { n: lines.length - SHOWN }))
+      node("li", "more", t("rules.more", { n: lines.length - SHOWN }))
     );
   }
 }
@@ -4271,7 +4254,7 @@ function drawRulesTrust(id, catalog) {
     const what = node(
       "span",
       "rules-trust-what",
-      fill(t("rules.trust.row"), {
+      t("rules.trust.row", {
         path: ruleset.trust?.real ?? ruleset.path,
         n: ruleset.trust?.predicates ?? 0,
       })
@@ -4280,7 +4263,7 @@ function drawRulesTrust(id, catalog) {
     if (state === "trusted" && ruleset.trust?.by) {
       const at = ruleset.trust.at ? new Date(ruleset.trust.at).toLocaleDateString(locale) : "";
       row.append(
-        node("span", "rules-trust-by", fill(t("rules.trust.byAt"), { by: ruleset.trust.by, date: at }))
+        node("span", "rules-trust-by", t("rules.trust.byAt", { by: ruleset.trust.by, date: at }))
       );
     }
     if (ruleset.trust?.problem) row.append(node("span", "rules-trust-by", errorText(ruleset.trust.problem)));
@@ -4340,7 +4323,7 @@ function ruleGroup(id, st, group, order) {
 
   const box = triBox(
     checkState(group.rules, st.selected),
-    fill(t("rules.select.group"), { name: group.label })
+    t("rules.select.group", { name: group.label })
   );
   box.dataset.fk = "group:" + group.key;
   box.addEventListener("change", () => {
@@ -4373,7 +4356,7 @@ function ruleGroup(id, st, group, order) {
       const subHead = node("div", "rules-sub-head");
       const subBox = triBox(
         checkState(sub.rules, st.selected),
-        fill(t("rules.select.group"), { name: sub.label })
+        t("rules.select.group", { name: sub.label })
       );
       subBox.dataset.fk = "sub:" + sub.key;
       subBox.addEventListener("change", () => {
@@ -4397,7 +4380,7 @@ function ruleRow(id, st, rule, order) {
   const box = document.createElement("input");
   box.type = "checkbox";
   box.checked = st.selected.has(rule.id);
-  box.setAttribute("aria-label", fill(t("rules.select.rule"), { id: rule.id }));
+  box.setAttribute("aria-label", t("rules.select.rule", { id: rule.id }));
   box.dataset.fk = "rule:" + rule.id;
   box.addEventListener("click", (ev) => {
     st.selected = ev.shiftKey
@@ -4433,7 +4416,7 @@ function ruleRow(id, st, rule, order) {
     // does not see columns.
     const word = t("rules.status." + result.status);
     const chip = node("span", "rules-status " + result.status, `${STATUS_SHAPE[result.status] ?? "?"} ${word}`);
-    const full = fill(t("rules.mechanical"), { status: word });
+    const full = t("rules.mechanical", { status: word });
     chip.title = full;
     chip.setAttribute("aria-label", full);
     mech.append(chip);
@@ -4454,10 +4437,10 @@ function ruleRow(id, st, rule, order) {
         : node("span", "rules-judged waived", `${JUDGED_SHAPE.waived} ${t("rules.judged.waived")}`);
     const full =
       judged.kind === "verdict"
-        ? fill(t("rules.judged.verdictBy"), { by: judged.by, date: judged.date })
+        ? t("rules.judged.verdictBy", { by: judged.by, date: judged.date })
         : judged.expires
-          ? fill(t("rules.judged.waivedUntil"), { reason: judged.reason, date: judged.expires })
-          : fill(t("rules.judged.waivedFor"), { reason: judged.reason });
+          ? t("rules.judged.waivedUntil", { reason: judged.reason, date: judged.expires })
+          : t("rules.judged.waivedFor", { reason: judged.reason });
     chip.title = full;
     chip.setAttribute("aria-label", `${chip.textContent}: ${full}`);
     agent.append(chip);
@@ -4473,12 +4456,12 @@ function ruleRow(id, st, rule, order) {
       node(
         "p",
         "rules-source",
-        fill(t("rules.source"), { file: rule.source_file ?? "", line: rule.source_line ?? "" })
+        t("rules.source", { file: rule.source_file ?? "", line: rule.source_line ?? "" })
       )
     );
   }
   if (note && note.why) {
-    detail.append(node("p", "rules-blocked", fill(t("rules.blocked"), { reason: note.why })));
+    detail.append(node("p", "rules-blocked", t("rules.blocked", { reason: note.why })));
   }
   if (result && (result.status === "fail" || result.status === "error")) {
     const findings = rulesList(result.findings);
@@ -4501,7 +4484,7 @@ function ruleRow(id, st, rule, order) {
       ul.append(li);
     }
     if (findings.length > SHOWN) {
-      ul.append(node("li", "more", fill(t("rules.more"), { n: findings.length - SHOWN })));
+      ul.append(node("li", "more", t("rules.more", { n: findings.length - SHOWN })));
     }
     if (findings.length) detail.append(ul);
   }
@@ -4513,17 +4496,17 @@ function ruleRow(id, st, rule, order) {
 function drawRulesBar(id) {
   const st = rulesOf(id);
   const { auto, manual } = splitSelection(rulesList(st.catalog?.rules), st.selected);
-  rulesUi.selAuto.textContent = `${LANE_SHAPE.auto} ${fill(t("rules.sel.auto"), { n: auto.length })}`;
-  rulesUi.selManual.textContent = `${LANE_SHAPE.manual} ${fill(t("rules.sel.manual"), { n: manual.length })}`;
+  rulesUi.selAuto.textContent = `${LANE_SHAPE.auto} ${t("rules.sel.auto", { n: auto.length })}`;
+  rulesUi.selManual.textContent = `${LANE_SHAPE.manual} ${t("rules.sel.manual", { n: manual.length })}`;
   rulesUi.clear.disabled = st.running || auto.length + manual.length === 0;
   rulesUi.start.disabled = st.running || auto.length === 0;
   rulesUi.start.textContent = st.running
     ? t("rules.start.running")
     : auto.length
-      ? plural("rules.start", auto.length)
+      ? t("rules.start", { count: auto.length })
       : t("rules.start.none");
   rulesUi.note.textContent = manual.length
-    ? plural("rules.note.mixed", manual.length)
+    ? t("rules.note.mixed", { count: manual.length })
     : t("rules.note.local");
 }
 
@@ -4582,7 +4565,7 @@ async function startRules() {
     rulesList(st.catalog.rules).filter((r) => auto.includes(r.id)),
     st.results
   );
-  say(fill(t("rules.done"), counts));
+  say(t("rules.done", counts));
 }
 
 /**
@@ -4598,8 +4581,8 @@ function renderRulesCount() {
   rulesUi.count.hidden = !counts;
   if (!counts) return;
   rulesUi.count.textContent = counts.failed
-    ? fill(t("rules.count.failed"), counts)
-    : fill(t("rules.count"), counts);
+    ? t("rules.count.failed", counts)
+    : t("rules.count", counts);
   rulesUi.count.title = t("rules.count.title");
   rulesUi.count.classList.toggle("failed", counts.failed > 0);
 }
@@ -4698,7 +4681,7 @@ async function openTrust(id, ruleset) {
   }
   if (!trustUi.box.open) return;
   trustUi.path.textContent = shown.path;
-  trustUi.facts.textContent = fill(t("rules.trust.facts"), {
+  trustUi.facts.textContent = t("rules.trust.facts", {
     files: shown.files,
     size: formatBytes(shown.bytes, locale),
     n: shown.predicates.length,
@@ -4830,7 +4813,7 @@ function drawAgentButton(id) {
   const st = rulesOf(id);
   const { manual } = splitSelection(rulesList(st.catalog?.rules), st.selected);
   runUi.agent.disabled = manual.length === 0;
-  runUi.agent.textContent = manual.length ? plural("rules.agent", manual.length) : t("rules.agent.none");
+  runUi.agent.textContent = manual.length ? t("rules.agent", { count: manual.length }) : t("rules.agent.none");
 }
 
 // ---- the checklist as a selection -----------------------------------
@@ -4860,7 +4843,7 @@ function nameOf(st, id) {
 /** What an item cites, and since when it counts as verified. */
 function itemCited(item) {
   const ref = item.ref ? `${item.ref}${item.ref_line ? ":" + item.ref_line : ""}` : "";
-  return fill(t("rules.items.cites"), { ref, verified: item.verified ?? "" });
+  return t("rules.items.cites", { ref, verified: item.verified ?? "" });
 }
 
 /** Read the items: the checklist and `git log`, in the engine on this machine. */
@@ -4900,10 +4883,10 @@ function drawChecklist(id) {
       : !c.answer
         ? t("rules.items.lead")
         : c.answer.available !== true
-          ? fill(t("rules.items.unavailable"), { reason: c.answer.reason ?? "" })
-          : fill(t("rules.items.summary"), itemCounts(c.answer)) +
+          ? t("rules.items.unavailable", { reason: c.answer.reason ?? "" })
+          : t("rules.items.summary", itemCounts(c.answer)) +
             (c.answer.answers_unreadable
-              ? " " + fill(t("rules.items.answersUnreadable"), { reason: c.answer.answers_unreadable })
+              ? " " + t("rules.items.answersUnreadable", { reason: c.answer.answers_unreadable })
               : "");
 
   const items = staleItems(c.answer);
@@ -4920,7 +4903,7 @@ function drawChecklist(id) {
   itemsUi.all.indeterminate = all === "some";
   const n = c.selected.size;
   itemsUi.ask.disabled = n === 0;
-  itemsUi.ask.textContent = n ? plural("rules.items.ask", n) : t("rules.items.ask.none");
+  itemsUi.ask.textContent = n ? t("rules.items.ask", { count: n }) : t("rules.items.ask.none");
 }
 
 /** One stale item: what it says, where it stands, why it is stale, and a model's accepted answer if there is one. */
@@ -4953,7 +4936,7 @@ function checklistRow(id, st, item) {
     node(
       "span",
       "checklist-stale",
-      `! ${fill(t("rules.items.stale"), { n: item.commits ?? "", date: item.last_commit ?? "" })}`
+      `! ${t("rules.items.stale", { n: item.commits ?? "", date: item.last_commit ?? "" })}`
     ),
     node("span", "rules-source", itemCited(item))
   );
@@ -4968,7 +4951,7 @@ function checklistRow(id, st, item) {
       node(
         "span",
         "rules-source",
-        fill(t("rules.items.answer.facts"), {
+        t("rules.items.answer.facts", {
           model: answer.model ?? t("rules.items.answer.noModel"),
           date: answer.date,
           by: answer.by,
@@ -4978,7 +4961,7 @@ function checklistRow(id, st, item) {
     li.append(line);
   }
   if (item.askable !== true) {
-    li.append(node("p", "rules-blocked", fill(t("rules.blocked"), { reason: item.reason ?? "" })));
+    li.append(node("p", "rules-blocked", t("rules.blocked", { reason: item.reason ?? "" })));
   }
   return li;
 }
@@ -5022,13 +5005,13 @@ function drawRunning() {
   strip.replaceChildren();
   for (const run of rows) {
     const row = node("div", "running-row");
-    const what = fill(t("running.row"), { title: run.title, project: run.project, dest: runDestination(run) });
+    const what = t("running.row", { title: run.title, project: run.project, dest: runDestination(run) });
     const text = node("span", "running-what", what);
     text.title = what;
     const button = (word, name, act) => {
       const b = node("button", "addbox-secondary", t(word));
       b.type = "button";
-      b.setAttribute("aria-label", fill(t(name), { title: run.title }));
+      b.setAttribute("aria-label", t(name, { title: run.title }));
       b.dataset.fk = `${name}:${run.id}`;
       b.addEventListener("click", act);
       row.append(b);
@@ -5081,8 +5064,8 @@ function runStateWord(state) {
 
 function runDestination(run) {
   return run.local
-    ? fill(t("rules.run.dest.local"), { model: run.model })
-    : fill(t("rules.run.dest.cloud"), { backend: backendName(run.backend), model: run.model });
+    ? t("rules.run.dest.local", { model: run.model })
+    : t("rules.run.dest.cloud", { backend: backendName(run.backend), model: run.model });
 }
 
 function drawRuns(id) {
@@ -5091,7 +5074,7 @@ function drawRuns(id) {
   runUi.runs.replaceChildren();
   runUi.runs.hidden = runs.length === 0 || !!st.openRun;
   if (!runs.length) return;
-  runUi.runs.append(node("p", "rules-runs-head", fill(t("rules.runs"), { n: runs.length })));
+  runUi.runs.append(node("p", "rules-runs-head", t("rules.runs", { n: runs.length })));
   const SHOWN = 6;
   for (const run of runs.slice(0, SHOWN)) {
     const row = node("div", "rules-runs-row " + run.state);
@@ -5102,7 +5085,7 @@ function drawRuns(id) {
       node(
         "span",
         "rules-trust-by",
-        fill(t("rules.runs.meta"), {
+        t("rules.runs.meta", {
           done: done.done,
           total: done.total,
           proposals: run.proposals,
@@ -5119,7 +5102,7 @@ function drawRuns(id) {
     runUi.runs.append(row);
   }
   if (runs.length > SHOWN) {
-    runUi.runs.append(node("p", "rules-note", fill(t("rules.more"), { n: runs.length - SHOWN })));
+    runUi.runs.append(node("p", "rules-note", t("rules.more", { n: runs.length - SHOWN })));
   }
 }
 
@@ -5228,7 +5211,7 @@ function drawRunView(id) {
   const done = runProgress(run);
   const used = tokensUsed(run);
   const nf = new Intl.NumberFormat(locale);
-  runUi.meta.textContent = fill(t("rules.run.meta"), {
+  runUi.meta.textContent = t("rules.run.meta", {
     dest: runDestination(run),
     done: done.done,
     total: done.total,
@@ -5309,12 +5292,12 @@ function runMark(row) {
 function runEvidence(row) {
   const e = row.evidence;
   if (row.status === "violation") {
-    return fill(t("rules.run.evidence.findings"), { held: e.held, dropped: e.dropped });
+    return t("rules.run.evidence.findings", { held: e.held, dropped: e.dropped });
   }
   if (row.status === "compliant") {
-    return fill(t("rules.run.evidence.files"), { checked: e.checked, unchecked: e.unchecked });
+    return t("rules.run.evidence.files", { checked: e.checked, unchecked: e.unchecked });
   }
-  return e.dropped ? fill(t("rules.run.evidence.dropped"), { dropped: e.dropped }) : "";
+  return e.dropped ? t("rules.run.evidence.dropped", { dropped: e.dropped }) : "";
 }
 
 function drawRunDetail(id, row, rule) {
@@ -5329,7 +5312,7 @@ function drawRunDetail(id, row, rule) {
   head.append(node("span", "rules-id", nameOf(st, row.id)), node("span", "rules-text", rule ? titleOf(rule) : ""));
   box.append(head);
   if (row.state !== "notSent") {
-    const talk = node("button", "addbox-secondary rules-chat-open", fill(t("rules.chat.rule"), { rule: nameOf(st, row.id) }));
+    const talk = node("button", "addbox-secondary rules-chat-open", t("rules.chat.rule", { rule: nameOf(st, row.id) }));
     talk.type = "button";
     talk.dataset.fk = "chat:" + row.id;
     talk.addEventListener("click", () => openChat(id, row.id));
@@ -5339,7 +5322,7 @@ function drawRunDetail(id, row, rule) {
 
   const rec = rulesList(st.run.proposals).find((p) => p.ruleId === row.id);
   if (!rec) {
-    const why = row.state === "notSent" ? fill(t("rules.blocked"), { reason: row.reason ?? "" }) : t("rules.run.row." + row.state);
+    const why = row.state === "notSent" ? t("rules.blocked", { reason: row.reason ?? "" }) : t("rules.run.row." + row.state);
     box.append(node("p", "rules-note", why));
     if (row.error) box.append(node("p", "rules-blocked", errorText(row.error)));
     return;
@@ -5360,7 +5343,7 @@ function drawRunDetail(id, row, rule) {
       node(
         "p",
         "rules-note",
-        fill(t("rules.run.covered"), {
+        t("rules.run.covered", {
           checked: rulesList(p.checked).length,
           unchecked: rulesList(p.unchecked).length,
         })
@@ -5372,7 +5355,7 @@ function drawRunDetail(id, row, rule) {
 
   const findings = rulesList(p.findings);
   if (findings.length) {
-    box.append(node("h4", null, fill(t("rules.run.findings"), { n: findings.length })));
+    box.append(node("h4", null, t("rules.run.findings", { n: findings.length })));
     const ul = node("ul", "rules-run-findings");
     for (const f of findings) {
       const li = node("li");
@@ -5390,7 +5373,7 @@ function drawRunDetail(id, row, rule) {
   }
   const dropped = rulesList(p.dropped);
   if (dropped.length) {
-    box.append(node("h4", null, fill(t("rules.run.dropped"), { n: dropped.length })));
+    box.append(node("h4", null, t("rules.run.dropped", { n: dropped.length })));
     const ul = node("ul", "rules-run-findings dropped");
     for (const d of dropped.slice(0, 20)) {
       const f = d.finding && typeof d.finding === "object" ? d.finding : {};
@@ -5470,11 +5453,11 @@ function drawDecide(id, row, box) {
       : isItemId(row.id)
         ? t(answerOf({ id: row.id, answer: d }).key)
         : t("rules.judged.verdict." + d.verdict);
-    let text = fill(t(decisionKey(d)), { by: d.by, date, verdict: says });
+    let text = t(decisionKey(d), { by: d.by, date, verdict: says });
     if (d.kind === "waived") {
-      text += " " + (d.expires ? fill(t("rules.run.decided.until"), { reason: d.reason ?? "", date: d.expires }) : fill(t("rules.run.decided.for"), { reason: d.reason ?? "" }));
+      text += " " + (d.expires ? t("rules.run.decided.until", { reason: d.reason ?? "", date: d.expires }) : t("rules.run.decided.for", { reason: d.reason ?? "" }));
     }
-    if (d.note) text += " " + fill(t("rules.run.decided.note"), { note: d.note });
+    if (d.note) text += " " + t("rules.run.decided.note", { note: d.note });
     box.append(node("p", "rules-run-decided", `${DECIDED_SHAPE[d.kind] ?? ""} ${text}`));
     return;
   }
@@ -5525,7 +5508,7 @@ function drawDecide(id, row, box) {
   // Why Accept is off, in words next to it rather than in a tooltip alone.
   if (!offer.accept.ok) {
     const why = offer.accept.why === "rules.run.accept.checking" && st.runFresh?.error
-      ? fill(t("rules.run.accept.unknown"), { error: st.runFresh.error })
+      ? t("rules.run.accept.unknown", { error: st.runFresh.error })
       : t(offer.accept.why);
     accept.title = why;
     // an outdated proposal says so above, once is enough
@@ -5738,10 +5721,10 @@ function drawChatEgress(st, c) {
   }
   const facts = egressFacts(p, chatUi.text.value.length);
   chatUi.dest.textContent = facts.local
-    ? fill(t("rules.chat.dest.local"), { model: facts.model })
-    : fill(t("rules.chat.dest.cloud"), { backend: backendName(facts.backend), model: facts.model });
+    ? t("rules.chat.dest.local", { model: facts.model })
+    : t("rules.chat.dest.cloud", { backend: backendName(facts.backend), model: facts.model });
   const nf = new Intl.NumberFormat(locale);
-  chatUi.egress.textContent = fill(t(c.rule ? "rules.chat.egress.rule" : "rules.chat.egress.run"), {
+  chatUi.egress.textContent = t(c.rule ? "rules.chat.egress.rule" : "rules.chat.egress.run", {
     rule: nameOf(st, facts.rule),
     files: nf.format(facts.files),
     attached: nf.format(facts.attached),
@@ -5758,13 +5741,13 @@ function drawChat(id) {
     return;
   }
   chatUi.box.hidden = false;
-  chatUi.title.textContent = c.rule ? fill(t("rules.chat.title.rule"), { rule: nameOf(st, c.rule) }) : t("rules.chat.title.run");
+  chatUi.title.textContent = c.rule ? t("rules.chat.title.rule", { rule: nameOf(st, c.rule) }) : t("rules.chat.title.run");
   chatUi.text.placeholder = t(c.rule ? "rules.chat.placeholder" : "rules.chat.placeholder.run");
   drawChatEgress(st, c);
   // Trimmed is said every time it is so, never left to be noticed.
   chatUi.trimmed.hidden = !c.dropped;
   chatUi.trimmed.textContent = c.dropped
-    ? fill(t("rules.chat.trimmed"), {
+    ? t("rules.chat.trimmed", {
         n: c.dropped,
         limit: new Intl.NumberFormat(locale).format(c.preview?.limitChars ?? 0),
       })
@@ -5792,15 +5775,15 @@ function drawChatLog(id, c) {
     );
     if (m.role === "assistant") {
       if (m.stopped) li.append(node("p", "rules-note", t("rules.chat.stopped")));
-      if (m.failed) li.append(node("p", "rules-blocked", fill(t("rules.chat.failed"), { error: m.failed })));
+      if (m.failed) li.append(node("p", "rules-blocked", t("rules.chat.failed", { error: m.failed })));
       if (!m.partial && m.tokens !== undefined) {
-        li.append(node("p", "rules-note", fill(t("rules.chat.answerTokens"), { tokens: new Intl.NumberFormat(locale).format(m.tokens) })));
+        li.append(node("p", "rules-note", t("rules.chat.answerTokens", { tokens: new Intl.NumberFormat(locale).format(m.tokens) })));
       }
       const bar = node("div", "rules-decide-bar");
       // The model can only ask; the file is added by a person, with a click.
       for (const file of m.wants ?? []) {
         if (c.files.includes(file)) continue;
-        const want = node("button", "addbox-secondary", fill(t("rules.chat.attachWanted"), { file }));
+        const want = node("button", "addbox-secondary", t("rules.chat.attachWanted", { file }));
         want.type = "button";
         want.disabled = c.busy || c.files.length >= 5;
         want.addEventListener("click", () => attachChatFile(id, file));
@@ -5809,7 +5792,7 @@ function drawChatLog(id, c) {
       if (canPropose(c, m)) {
         const go = node("button", "addbox-secondary rules-decide-go", t("rules.chat.propose"));
         go.type = "button";
-        go.title = fill(t("rules.chat.propose.why"), { rule: nameOf(rulesOf(id), c.rule) });
+        go.title = t("rules.chat.propose.why", { rule: nameOf(rulesOf(id), c.rule) });
         go.disabled = c.busy || c.proposing;
         go.addEventListener("click", () => proposeFromChat(id, i));
         bar.append(go);
@@ -5832,7 +5815,7 @@ function drawChatFiles(id, c) {
     const a = judged.get(file);
     const line = a ? attachedLine(a) : { key: "rules.chat.file.pending", vars: { file } };
     const li = node("li");
-    li.append(node("span", a && !a.sent ? "rules-blocked" : null, fill(t(line.key), line.vars)));
+    li.append(node("span", a && !a.sent ? "rules-blocked" : null, t(line.key, line.vars)));
     const remove = node("button", "addbox-secondary", t("rules.chat.file.remove"));
     remove.type = "button";
     remove.disabled = c.busy;
@@ -5858,7 +5841,7 @@ async function attachChatFile(id, file) {
     if (!picked) return;
     file = relativeTo(root, picked);
     if (!file) {
-      c.error = fill(t("rules.chat.outside"), { file: String(picked) });
+      c.error = t("rules.chat.outside", { file: String(picked) });
       drawChat(id);
       return;
     }
@@ -5933,7 +5916,7 @@ async function proposeFromChat(id, index) {
     const run = await invoke("agent_chat_propose", { id, runId: c.runId, rule: c.rule, text: m.text });
     if (st.openRun === c.runId) st.run = run;
     const rec = rulesList(run.proposals).find((p) => p.ruleId === c.rule);
-    m.note = fill(t("rules.chat.proposed"), { rule: nameOf(st, c.rule), status: rec ? t(proposalKey(rec.status)) : "" });
+    m.note = t("rules.chat.proposed", { rule: nameOf(st, c.rule), status: rec ? t(proposalKey(rec.status)) : "" });
     // the new proposal is asked about again before it can be accepted
     st.runFresh = null;
     st.runRule = c.rule;
@@ -5994,7 +5977,7 @@ function drawRunDialog() {
     const have = Object.entries(f.health.backends || {})
       .filter(([, on]) => on)
       .map(([name]) => backendName(name));
-    runUi.service.textContent = fill(t("rules.run.service"), {
+    runUi.service.textContent = t("rules.run.service", {
       url: f.health.url,
       backends: have.length ? have.join(", ") : t("rules.run.service.none"),
     });
@@ -6054,7 +6037,7 @@ function drawRunDialog() {
   runUi.ignore.replaceChildren();
   runUi.ignore.hidden = !(ig && ig.git && !ig.ignored) || f.loading;
   if (!runUi.ignore.hidden) {
-    runUi.ignore.append(node("span", null, fill(t("rules.run.ignore"), { entry: ig.entry })));
+    runUi.ignore.append(node("span", null, t("rules.run.ignore", { entry: ig.entry })));
     const add = node("button", "addbox-secondary", t("rules.run.ignore.add"));
     add.type = "button";
     add.addEventListener("click", async () => {
@@ -6073,9 +6056,9 @@ function drawRunDialog() {
   const out = f.loading ? null : egress(p);
   if (out && out.requests) {
     const facts = { files: nf.format(out.files), size: formatBytes(out.bytes, locale), model: out.model, backend: backendName(out.backend) };
-    runUi.egress.textContent = out.local ? fill(t("rules.run.egress.local"), facts) : fill(t("rules.run.egress.cloud"), facts);
+    runUi.egress.textContent = out.local ? t("rules.run.egress.local", facts) : t("rules.run.egress.cloud", facts);
     runUi.egress.classList.toggle("leaves", !out.local);
-    runUi.go.textContent = out.local ? t("rules.run.go.local") : fill(t("rules.run.go.cloud"), facts);
+    runUi.go.textContent = out.local ? t("rules.run.go.local") : t("rules.run.go.cloud", facts);
   } else {
     runUi.egress.textContent = t("rules.run.egress.none");
     runUi.egress.classList.remove("leaves");
@@ -6235,7 +6218,7 @@ async function renderStats(force = false) {
   const id = view.selectedId;
   if (!statsOpen || !id) return;
   const p = view.projects.find((x) => x.id === id);
-  statsUi.title.textContent = p ? fill(t("stats.titleFor"), { name: p.name }) : t("stats.title");
+  statsUi.title.textContent = p ? t("stats.titleFor", { name: p.name }) : t("stats.title");
 
   let s = force ? null : statsCache.get(id);
   if (!s) {
@@ -6277,14 +6260,14 @@ async function renderStats(force = false) {
   statsUi.tiles.replaceChildren(
     tile(h.files, t("stats.tile.files"), formatBytes(s.bytes, locale)),
     tile(h.lines, t("stats.tile.lines")),
-    tile(h.code, t("stats.tile.code"), fill(t("stats.sub.files"), { n: nf.format(h.codeFiles) })),
+    tile(h.code, t("stats.tile.code"), t("stats.sub.files", { n: nf.format(h.codeFiles) })),
     tile(
       h.comment,
       t("stats.tile.comments"),
-      fill(t("stats.sub.ratio"), { p: nf.format(h.commentRatio) })
+      t("stats.sub.ratio", { p: nf.format(h.commentRatio) })
     ),
-    tile(h.docs, t("stats.tile.docs"), fill(t("stats.sub.files"), { n: nf.format(h.docsFiles) })),
-    tile(h.data, t("stats.tile.data"), fill(t("stats.sub.files"), { n: nf.format(h.dataFiles) })),
+    tile(h.docs, t("stats.tile.docs"), t("stats.sub.files", { n: nf.format(h.docsFiles) })),
+    tile(h.data, t("stats.tile.data"), t("stats.sub.files", { n: nf.format(h.dataFiles) })),
     tile(h.blank, t("stats.tile.blank"))
   );
 
@@ -6335,7 +6318,7 @@ async function renderStats(force = false) {
       li.title = t("traffic.detail.openFile");
       li.append(
         node("span", "ov-deps-name", f.path),
-        node("span", "ov-deps-who", fill(t("stats.lines"), { n: nf.format(f.lines) }))
+        node("span", "ov-deps-who", t("stats.lines", { n: nf.format(f.lines) }))
       );
       makeOpenable(li, () => {
         invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
@@ -6345,7 +6328,7 @@ async function renderStats(force = false) {
   );
 
   const bits = [];
-  if (h.other) bits.push(fill(t("stats.foot.other"), { n: nf.format(h.other) }));
+  if (h.other) bits.push(t("stats.foot.other", { n: nf.format(h.other) }));
   if (s.truncated) bits.push(t("stats.foot.truncated"));
   statsUi.foot.textContent = bits.join(" ");
   statsUi.body.hidden = false;
@@ -6494,8 +6477,8 @@ function renderFolderHits(res, query) {
   const files = fileCount(hits);
   let line =
     finderMode === "files"
-      ? fill(t("find.count.files"), { n: nf.format(hits.length) })
-      : fill(t("find.count.text"), { n: nf.format(hits.length), files: nf.format(files) });
+      ? t("find.count.files", { n: nf.format(hits.length) })
+      : t("find.count.text", { n: nf.format(hits.length), files: nf.format(files) });
   if (res.truncated) line += " " + t(truncatedKey(res.reason));
   // The per-file cap is silent otherwise: "N matches" would pass for all of
   // them.
@@ -6552,7 +6535,7 @@ function renderViewHits(res) {
     return;
   }
   setFinderState(
-    fill(t("find.count.view"), { n: nf.format(hits.length) }) + (res.truncated ? " " + t("find.cut.limit") : "")
+    t("find.count.view", { n: nf.format(hits.length) }) + (res.truncated ? " " + t("find.cut.limit") : "")
   );
 
   for (const h of hits) {
@@ -6561,7 +6544,7 @@ function renderViewHits(res) {
     where.className = "where";
     const kind = document.createElement("span");
     kind.className = "finder-kind";
-    kind.textContent = t("find.kind." + h.kind) || h.kind;
+    kind.textContent = has(`find.kind.${h.kind}`) ? t(`find.kind.${h.kind}`) : h.kind;
     const label = document.createElement("span");
     label.className = "p";
     label.textContent = h.label;
@@ -6884,7 +6867,7 @@ async function renderWorkspaces() {
     n.textContent = w.name;
     const c = document.createElement("span");
     c.className = "c";
-    c.textContent = fill(t("ws.count"), { n: w.projects });
+    c.textContent = t("ws.count", { n: w.projects });
     open.append(n, c);
     open.addEventListener("click", () => useWorkspace(w.name));
     li.append(open);
@@ -6913,7 +6896,7 @@ async function renderWorkspaces() {
       // The wording has to survive being misread: this removes a list, never
       // a repository — the same promise "Remove from workspace" makes, one
       // scale up.
-      if (!confirm(fill(t("ws.delete.confirm"), { name: w.name }))) return;
+      if (!confirm(t("ws.delete.confirm", { name: w.name }))) return;
       try {
         await invoke("delete_workspace", { name: w.name });
         await renderWorkspaces();
@@ -7071,7 +7054,7 @@ const MENU_ACTIONS = {
       // path this process already handed the page, so nothing new crosses
       // the boundary and there is no second capability to grant.
       await navigator.clipboard.writeText(p.root);
-      say(fill(t("copy.path.done"), { path: p.root }));
+      say(t("copy.path.done", { path: p.root }));
     } catch (e) {
       say(errorText(e));
     }
@@ -7304,7 +7287,7 @@ async function showStoredMapDirProblem(dir) {
   }
   if (!refused) return;
   const problem = document.getElementById("scope-problem");
-  problem.textContent = t("err.outDir.stored").replace("{value}", dir);
+  problem.textContent = t("err.outDir.stored", { value: dir });
   problem.hidden = false;
 }
 
@@ -7381,7 +7364,7 @@ document.getElementById("scope-save").addEventListener("click", async () => {
       branch: scopeField("scope-branch"),
       full: document.getElementById("scope-full").checked,
     });
-    say(fill(t("scope.saved"), { name: scopeProject.name }));
+    say(t("scope.saved", { name: scopeProject.name }));
     document.getElementById("scopebox").close();
     // The map directory may have moved, and `map_dir` moved with it on the
     // Rust side. Everything on screen that names a map — the picker's
@@ -7393,7 +7376,7 @@ document.getElementById("scope-save").addEventListener("click", async () => {
     await refresh();
   } catch (e) {
     const problem = document.getElementById("scope-problem");
-    problem.textContent = fill(t("scope.failed"), { error: errorText(e) });
+    problem.textContent = t("scope.failed", { error: errorText(e) });
     problem.hidden = false;
   }
 });
@@ -7423,7 +7406,7 @@ document.getElementById("scope-add").addEventListener("click", async () => {
     const root = slash(scopeProject.root);
     const picked = slash(String(dir));
     if (picked === root || picked.indexOf(root + "/") !== 0) {
-      problem.textContent = fill(t("scope.outside"), { path: picked });
+      problem.textContent = t("scope.outside", { path: picked });
       problem.hidden = false;
       return;
     }
@@ -7438,7 +7421,7 @@ document.getElementById("scope-add").addEventListener("click", async () => {
     scopeGuard?.touch();
     problem.hidden = true;
   } catch (e) {
-    problem.textContent = fill(t("scope.failed"), { error: errorText(e) });
+    problem.textContent = t("scope.failed", { error: errorText(e) });
     problem.hidden = false;
   }
 });

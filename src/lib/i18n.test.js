@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { t, setLocale, locale, initialLocale, keys, keysOf, LOCALES } from "./i18n.js";
+import { t, setLocale, locale, initialLocale, keys, keysOf, LOCALES, createI18n } from "./i18n.js";
+import { CATALOGS } from "./i18n-catalogs.js";
+import { render } from "../../tools/gen-i18n.mjs";
 
 // Three of the tests below read `main.js` and assert on its shape rather than
 // on its behaviour, and a checkout with `core.autocrlf` on hands them CRLF.
@@ -45,27 +47,19 @@ test("a locale's placeholders match English, or a sentence loses a fact", () => 
   // inventing one shows the reader a literal `{dir}`. Both look like ordinary
   // prose in a diff.
   //
-  // Read through `t()` rather than by parsing the file: substitution is the
-  // caller's job, so `t()` hands back the raw string with its placeholders
-  // still in it, which is exactly what needs comparing.
-  const placeholders = (s) => new Set((s.match(/\{[a-zA-Z0-9_]+\}/g) || []).sort());
-  const before = locale();
-  setLocale("en");
-  const english = new Map(keys().map((k) => [k, placeholders(t(k))]));
-
-  for (const code of LOCALES.map((l) => l.code)) {
-    if (code === "en") continue;
-    setLocale(code);
-    for (const key of keysOf(code)) {
-      const mine = placeholders(t(key));
-      assert.deepEqual(
-        [...mine],
-        [...(english.get(key) || new Set())],
-        `${code} ${key}: placeholders differ from English`
-      );
+  // Every form of a plural is compared on its own: `one` may leave `{count}` out ("vor einer Stunde"), nothing else.
+  const placeholders = (s) => [...new Set(s.match(/\{[A-Za-z0-9_]+\}/g) || [])].sort();
+  const forms = (entry) => (typeof entry === "string" ? { other: entry } : entry);
+  for (const { code } of LOCALES) {
+    for (const [key, entry] of Object.entries(CATALOGS[code].messages)) {
+      const english = placeholders(forms(CATALOGS.en.messages[key]).other);
+      for (const [form, text] of Object.entries(forms(entry))) {
+        const mine = placeholders(text);
+        const want = form === "other" || mine.includes("{count}") ? english : english.filter((p) => p !== "{count}");
+        assert.deepEqual(mine, want, `${code} ${key} (${form}): placeholders differ from English`);
+      }
     }
   }
-  setLocale(before);
 });
 
 test("a missing key falls back to English rather than to a blank", () => {
@@ -73,7 +67,7 @@ test("a missing key falls back to English rather than to a blank", () => {
   // Simulated by asking for a key no catalog has: the fallback chain must
   // end in something readable, never in an empty string that silently
   // removes a label.
-  assert.equal(t("nope.not.a.key"), "");
+  assert.equal(t("nope.not.a.key"), "‹missing:nope.not.a.key›");
   assert.equal(t("sidebar.add"), "Projekt hinzufügen…");
   setLocale("en");
 });
@@ -217,24 +211,62 @@ test("the telemetry note does not claim this window can do nothing", () => {
   }
 });
 
-test("no catalog names a key twice in the source", () => {
-  // An object literal keeps the later of two equal keys and drops the earlier
-  // one without a word, so the tests above, which read the finished object,
-  // cannot see it. esbuild warns about it in the web build; this reads the
-  // source, catalog by catalog, so the duplicate fails here first.
-  const source = readSource("./i18n.js");
-  const body = source.slice(source.indexOf("const CATALOGS = {"));
-  const starts = [...body.matchAll(/^ {2}([a-z]{2}): \{$/gm)];
-  assert.ok(starts.length >= 2, "the catalogs were not found in i18n.js");
-  for (const [i, m] of starts.entries()) {
-    const end = i + 1 < starts.length ? starts[i + 1].index : body.indexOf("\n};");
-    const catalog = body.slice(m.index, end);
-    const seen = new Set();
-    const twice = [];
-    for (const [, key] of catalog.matchAll(/^ {4}"([^"]+)":/gm)) {
-      if (seen.has(key)) twice.push(key);
-      seen.add(key);
+const catalogFiles = LOCALES.map(({ code }) => [code, readSource(`../../i18n/${code}.json`)]);
+
+test("no catalog names a key twice, and its keys are sorted", () => {
+  // JSON.parse keeps the later of two equal keys and drops the earlier one without a word, so this reads the lines.
+  for (const [code, text] of catalogFiles) {
+    const names = [...text.matchAll(/^ {4}"([^"]+)":/gm)].map((m) => m[1]);
+    assert.equal(names.length, new Set(names).size, `${code}.json names a key twice`);
+    assert.equal(names.length, keysOf(code).length, `${code}.json: one message per line`);
+    assert.deepEqual(names, [...names].sort(), `${code}.json is not sorted`);
+  }
+});
+
+test("the module the window imports is what the catalogs give", () => {
+  assert.ok(readSource("./i18n-catalogs.js") === render(), "run: node tools/gen-i18n.mjs");
+});
+
+test("a catalog has the shape of docmap.nvim's contract, and stays out of its namespaces", () => {
+  const theirs = /^(finding|report|check|editor|health|cli|page)\./;
+  for (const [code, text] of catalogFiles) {
+    const c = JSON.parse(text);
+    assert.equal(c.locale, code);
+    assert.equal(c.tier, code === "en" ? "source" : "maintained");
+    for (const [key, entry] of Object.entries(c.messages)) {
+      assert.match(key, /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$/);
+      assert.doesNotMatch(key, theirs, `${key} is in a namespace of docmap.nvim`);
+      if (typeof entry === "string") assert.notEqual(entry, "", key);
+      else {
+        assert.equal(typeof entry.other, "string", `${code} ${key} has no form "other"`);
+        for (const form of Object.keys(entry)) assert.match(form, /^(zero|one|two|few|many|other)$/);
+      }
     }
-    assert.deepEqual(twice, [], `${m[1]} names these keys twice: ${twice.join(", ")}`);
+  }
+});
+
+test("a text with plural forms is asked for with a number called count", () => {
+  // Without it the text says "{count}" to the reader, and no other test sees that.
+  const calls = readSource("../main.js") + readSource("./engine-log.js");
+  const plurals = keys().filter((k) => typeof CATALOGS.en.messages[k] === "object");
+  assert.ok(plurals.length >= 10);
+  for (const key of plurals) {
+    const at = [...calls.matchAll(new RegExp(`t\\("${key.replaceAll(".", "\\.")}"(.{0,12})`, "g"))];
+    assert.ok(at.length > 0, `${key} is not asked for`);
+    for (const m of at) assert.match(m[1], /^, \{ count: /, `${key} is asked for without count`);
+  }
+});
+
+test("the golden cases of docmap.nvim read the same here", () => {
+  // `i18n-cases.fixture.json` is a copy of TESTS/fixtures/i18n/cases.json there: a change of meaning starts there.
+  const golden = JSON.parse(readSource("./i18n-cases.fixture.json"));
+  const catalogs = Object.fromEntries(Object.entries(golden.catalogs).map(([k, messages]) => [k, { messages }]));
+  const rt = createI18n(catalogs);
+  for (const c of golden.normalize) assert.equal(rt.normalize(c.tag), c.want, `normalize ${c.tag}`);
+  for (const c of golden.resolve) assert.equal(rt.resolve(c.candidates), c.want, `resolve ${c.candidates}`);
+  for (const c of golden.plural) assert.equal(rt.pluralCategory(c.locale, c.n), c.want, `plural ${c.locale} ${c.n}`);
+  for (const c of golden.t) {
+    rt.setLocale(c.active ?? "en", { debug: c.debug === true });
+    assert.equal(rt.t(c.key, c.params, c.locale), c.want, JSON.stringify(c));
   }
 });

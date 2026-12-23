@@ -160,8 +160,8 @@ export function generatedMessage(name, tally, tr) {
     ? { name }
     : {
         name,
-        errors: tr.plural("gen.count.errors", tally.error),
-        warnings: tr.plural("gen.count.warnings", tally.warn),
+        errors: tr.t("gen.count.errors", { count: tally.error }),
+        warnings: tr.t("gen.count.warnings", { count: tally.warn }),
       };
   return tr.t(clean ? "gen.done.clean" : "gen.done.findings").replace(/\{(name|errors|warnings)\}/g, (_, k) => parts[k]);
 }

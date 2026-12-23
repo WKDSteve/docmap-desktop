@@ -12,7 +12,7 @@
 //!   "message": "C:/x is not a folder" }
 //! ```
 //!
-//! - `key` is a stable catalog key (`src/lib/i18n.js`), and the window renders
+//! - `key` is a stable catalog key (`i18n/en.json`), and the window renders
 //!   `t(key)` with `{name}` filled from `params`. The sentence is the
 //!   interface's, so it is translated.
 //! - `params` are named facts the sentence carries: paths, names, numbers. They

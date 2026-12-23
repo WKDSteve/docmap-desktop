@@ -165,6 +165,48 @@ try {
     console.log(`${ok ? 'ok    ' : 'FAILED'} ${what}`);
     if (!ok) failed.push(what);
   };
+
+  // A run that works is said above the status bar, whatever is on screen, and Open leads to it from another place.
+  const strip = page.locator('#running');
+  expectThat('no strip while no run works', await strip.isHidden());
+  await page.evaluate(() =>
+    window.__TAURI__.core.invoke('agent_start', {
+      args: { title: 'A run with a long title that does not fit in the line of the strip', notes: '', selection: 'D-02,D-03,L-02', model: 'claude-example' },
+    }),
+  );
+  await strip.locator('.running-row').first().waitFor();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await check(`${theme}: the strip of the working runs`);
+  }
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  const box = await page.evaluate(() => {
+    const at = (id) => document.getElementById(id).getBoundingClientRect();
+    return { above: at('running').bottom <= at('status').top + 1, inside: at('status').bottom <= innerHeight + 1 };
+  });
+  expectThat('the strip is above the status bar and both are in the window', box.above && box.inside);
+  expectThat(
+    'a run of another workspace can be paused, not opened',
+    (await strip.locator('.running-row').count()) === 2 && (await strip.locator('[data-fk^="running.open"]').count()) === 1,
+  );
+  await page.evaluate(() => {
+    const s = document.querySelector('#projects');
+    s.value = '';
+    s.dispatchEvent(new Event('change'));
+  });
+  await page.waitForSelector('#projbar', { state: 'hidden' });
+  expectThat('the strip stays when the project is left', await strip.isVisible());
+  await strip.locator('[data-fk^="running.open"]').click();
+  await page.locator('#rules-run-back').waitFor();
+  const root = await page.evaluate(async () => {
+    const id = document.querySelector('#projects').value;
+    return (await window.__TAURI__.core.invoke('list_projects')).find((p) => p.id === id)?.root;
+  });
+  expectThat('Open selects the project of the run', root === 'E:/repos/docmap.nvim');
+  if (await strip.isVisible()) await strip.locator('[data-fk^="running.pause"]').first().click();
+  await strip.waitFor({ state: 'hidden' });
+  expectThat('the strip goes when the last run stops', await strip.isHidden());
+  await page.locator('#rules-run-back').click();
   const isOpen = (id) => page.evaluate((name) => document.getElementById(name).open, id);
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
   await page.evaluate(() => document.getElementById('aboutbox').showModal());

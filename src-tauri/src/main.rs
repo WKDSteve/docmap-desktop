@@ -155,6 +155,13 @@ fn main() {
             // language and selection change, and a handler registered per
             // rebuild would fire once per rebuild it outlived.
             menu::forward_clicks(app.handle());
+            // The window shows the agent runs that work, whatever project is
+            // on screen; it asks for the list when it hears this.
+            let handle = app.handle().clone();
+            app.state::<agent::runner::Runner>().on_change(move || {
+                use tauri::Emitter;
+                let _ = handle.emit("agent-running", ());
+            });
             // The line of every child this app starts (`proc`): a release
             // build has no console, so stderr would reach nobody.
             if let Ok(dir) = app.path().app_log_dir() {

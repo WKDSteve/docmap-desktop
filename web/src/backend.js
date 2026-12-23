@@ -54,6 +54,7 @@ export const UNAVAILABLE = [
   'agent_health',
   'agent_list',
   'agent_status',
+  'agent_running',
   'agent_start',
   'agent_pause',
   'agent_resume',

@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -179,7 +179,11 @@ type ActiveMap = Arc<Mutex<HashMap<String, Active>>>;
 #[derive(Default)]
 pub struct Runner {
     active: ActiveMap,
+    told: Arc<OnceLock<OnChange>>,
 }
+
+/// Called when a run got its thread or lost it.
+type OnChange = Box<dyn Fn() + Send + Sync>;
 
 /// What a run's thread needs besides the record.
 #[derive(Clone)]
@@ -190,6 +194,19 @@ struct Ctx {
 }
 
 impl Runner {
+    /// Call `f` whenever [`Runner::running`] says something new: a run began to work, or came to its end by any
+    /// road. Set once, by the app; never called while the list is locked, so `f` may ask for it.
+    pub fn on_change(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.told.set(Box::new(f));
+    }
+
+    /// What is told is that the list changed, not the list: whoever hears it asks, so a late word is never wrong.
+    fn tell(&self) {
+        if let Some(tell) = self.told.get() {
+            tell();
+        }
+    }
+
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Active>>, AppError> {
         self.active.lock().map_err(|_| AppError::new("err.lock"))
     }
@@ -287,6 +304,7 @@ impl Runner {
         let resumed = self.resume_claimed(root, id, engine, client);
         if resumed.is_err() {
             self.lock()?.remove(id);
+            self.tell();
         }
         resumed
     }
@@ -374,6 +392,7 @@ impl Runner {
             .stop
             .clone();
         let map = self.active.clone();
+        let told = self.told.clone();
         let thread_id = id.clone();
         let spawned = std::thread::Builder::new()
             .name("agent-run".into())
@@ -386,12 +405,16 @@ impl Runner {
                 if let Ok(mut live) = map.lock() {
                     live.remove(&thread_id);
                 }
+                if let Some(tell) = told.get() {
+                    tell();
+                }
             });
         match spawned {
             Ok(h) => {
                 if let Some(a) = self.lock()?.get_mut(&id) {
                     a.handle = Some(h);
                 }
+                self.tell();
                 Ok(())
             }
             Err(e) => {
@@ -1298,6 +1321,36 @@ mod tests {
         assert_eq!(done.proposals.len(), 6);
         assert_eq!(runner.pause(&root, &run.id).unwrap().state, RunState::Done);
         wait_idle(&runner);
+    }
+
+    #[test]
+    fn who_listens_is_told_when_a_run_begins_to_work_and_when_it_is_over() {
+        let root = fresh_dir("docmap-agent-run-told");
+        let fake = Fake::start(|s| ok_reply(&prompt_of(s)));
+        let engine = FakeEngine::new(plan_of(2, &[]));
+        let runner = Arc::new(Runner::default());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        {
+            // As the app does it: asks for the list when it hears the word. A lock still held would hang here.
+            let (weak, seen) = (Arc::downgrade(&runner), seen.clone());
+            runner.on_change(move || {
+                if let Some(r) = weak.upgrade() {
+                    seen.lock().unwrap().push(r.running().len());
+                }
+            });
+        }
+        let run = runner
+            .start(&root, start_args("qwen2.5-coder"), engine, client_of(&fake))
+            .unwrap();
+        wait_state(&runner, &root, &run.id, RunState::Done);
+        wait_idle(&runner);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while seen.lock().unwrap().len() < 2 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert_eq!(*seen.last().unwrap(), 0, "the last word finds no run");
     }
 
     #[test]

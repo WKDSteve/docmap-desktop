@@ -456,6 +456,12 @@ const R = {
     return { ignored: STUB_IGNORED, entry: ".rules-proposals/", git: true };
   },
   agent_list: () => STUB_RUNS.map(stubSummary),
+  // The canned runs, and one of another workspace: the strip above the status bar names it by its folder.
+  agent_running: () => {
+    const live = STUB_RUNS.filter((r) => r.state === "running");
+    const other = { id: "run-far", root: "E:/work/elsewhere", title: "D-01 (2026-11-13)", backend: "ollama", model: "local-example", local: true, startedMs: 1 };
+    return live.length ? [...live.map((r) => ({ id: r.id, root: r.root, title: r.title, backend: r.backend, model: r.model, local: r.local, startedMs: r.createdMs })), other] : [];
+  },
   agent_status: (a) => {
     const run = STUB_RUNS.find((r) => r.id === a.runId);
     if (!run) throw { key: "err.agent.noRun", params: { id: a.runId }, message: "No such run: " + a.runId };
@@ -479,6 +485,7 @@ const R = {
       usage: { promptTokens: 0, completionTokens: 0 }, error: null
     };
     STUB_RUNS.unshift(run);
+    stubRunning();
     return JSON.parse(JSON.stringify(run));
   },
   agent_pause: (a) => stubSet(a.runId, (run) => {
@@ -588,6 +595,11 @@ const SEEDED_RULES = [
   has_check: !!check, check: check || undefined
 }));
 
+// The backend says that a run began or ended; the window then asks for the list.
+function stubRunning() {
+  for (const cb of window.__stubListeners?.["agent-running"] ?? []) setTimeout(cb, 0);
+}
+
 // The agent runs of the Rules tab (see `R.agent_*`).
 let STUB_IGNORED = false;
 const STUB_PROPOSALS = {
@@ -650,7 +662,10 @@ function stubAdvance(run) {
   }
   const next = run.batches.find((b) => b.state === "queued");
   if (next) next.state = "asking";
-  else run.state = "done";
+  else {
+    run.state = "done";
+    stubRunning();
+  }
 }
 let STUB_JUDGED = {
   verdicts: {},
@@ -702,6 +717,7 @@ function stubDecide(a, kind) {
 function stubSet(runId, change) {
   const run = STUB_RUNS.find((r) => r.id === runId);
   change(run);
+  stubRunning();
   return JSON.parse(JSON.stringify(run));
 }
 const STUB_CHAT_TURNS = {};

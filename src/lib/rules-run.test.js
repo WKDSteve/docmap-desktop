@@ -9,6 +9,7 @@ import {
   egress,
   startBlocker,
   queueRows,
+  runningRows,
   rowCounts,
   proposalKey,
   tokensUsed,
@@ -221,6 +222,16 @@ test("an outdated proposal is marked and cannot be accepted; while unknown it wa
   assert.equal(freshKey("current"), null);
   assert.equal(freshKey(null), null);
   assert.deepEqual(decideOffer(rows(null)[0]).accept, { ok: false, why: "rules.run.accept.checking" });
+});
+
+test("a working run is named with its project, and one of another workspace by its folder", () => {
+  const run = { id: "r1", root: "C:/repos/x", title: "T", backend: "ollama", model: "m", local: true, startedMs: 1 };
+  const projects = [{ id: "p1", name: "The X", root: "C:/repos/x" }];
+  const [here, elsewhere] = runningRows([run, { ...run, id: "r2", root: "C:/repos/other" }], projects);
+  assert.deepEqual([here.projectId, here.project], ["p1", "The X"]);
+  assert.deepEqual([elsewhere.projectId, elsewhere.project], [null, "other"]);
+  assert.deepEqual(runningRows(null, projects), []);
+  assert.deepEqual(runningRows({}, projects), [], "an empty list may come as an object");
 });
 
 test("decisions are named by their kind, and nothing else", () => {

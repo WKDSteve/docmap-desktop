@@ -89,7 +89,8 @@ body {
   /* Two rows now: the shell, and a status bar under both columns. `1fr`
      then `auto` so the bar is exactly as tall as its one line and the
      panes take the rest. */
-  grid-template-rows: 1fr auto;
+  grid-template-rows: 1fr;
+  grid-auto-rows: auto;
   font: var(--font-size) / var(--line-height) var(--font);
   color: var(--ink);
   background: var(--bg);
@@ -441,6 +442,36 @@ button:focus-visible {
    monospaced, because what it mostly carries is a path — and a path that
    moves horizontally every time the selection changes is harder to read
    than one that stays put. */
+/* The agent runs that work, above the status bar; in no layout while hidden. */
+#running {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  max-height: 25vh;
+  overflow-y: auto;
+  padding: 5px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+#running[hidden] {
+  display: none;
+}
+
+.running-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.running-what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #status {
   grid-column: 1 / -1;
   display: flex;

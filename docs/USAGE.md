@@ -458,7 +458,9 @@ asks ai-desktop which backends it has; neither sends a file.
   ai-desktop, or no key for the backend there.
 
 The run belongs to the app, not to the view: leaving the tab or the project does not stop it, and quitting the app
-pauses it. **Agent runs of this project** in the Rules tab lists running and finished runs; **Open** shows one.
+pauses it. While a run is working, a line above the status bar says so whatever is on screen: its title, its project
+and where the files go, with **Open** (for a project of the open workspace) and **Pause**.
+**Agent runs of this project** in the Rules tab lists running and finished runs; **Open** shows one.
 
 - One row per rule: where it stands (`queued`, `asking`, `proposed`, `unclear`, `error`, `not sent`), what the
   model proposed, and, on a line of its own, what the check of the evidence did: every line a model quotes is looked

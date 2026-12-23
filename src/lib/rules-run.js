@@ -15,6 +15,29 @@ function list(value) {
   return Array.isArray(value) ? value : [];
 }
 
+/**
+ * The runs that work right now, in any project (`agent_running`), as the lines of the strip above the status bar.
+ * A run of a project that is not in the open workspace has no `projectId`: it is named by its folder, and there is
+ * nothing here to open it with.
+ *
+ * @param {object[]} running
+ * @param {{id: string, name: string, root: string}[]} projects
+ */
+export function runningRows(running, projects) {
+  return list(running).map((run) => {
+    const project = projects.find((p) => p.root === run.root);
+    return {
+      id: run.id,
+      title: run.title,
+      local: run.local,
+      backend: run.backend,
+      model: run.model,
+      projectId: project?.id ?? null,
+      project: project?.name ?? String(run.root ?? "").split("/").filter(Boolean).at(-1) ?? "",
+    };
+  });
+}
+
 /** How ai-desktop's four destinations are named to a reader. */
 export const BACKEND_NAMES = {
   ollama: "Ollama",

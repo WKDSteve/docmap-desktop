@@ -107,6 +107,7 @@ import {
   proposalKey,
   tokensUsed,
   progress as runProgress,
+  runningRows,
   actionsFor as runActions,
   isLive as isRunLive,
   decideOffer,
@@ -720,6 +721,7 @@ async function measureAll() {
 }
 
 async function render() {
+  drawRunning();
   els.list.replaceChildren();
   els.empty.hidden = view.projects.length > 0;
   els.list.hidden = view.projects.length === 0;
@@ -4992,6 +4994,75 @@ itemsUi.all.addEventListener("change", () => {
   drawRules(id);
 });
 
+// The runs that work right now, in any project, as the backend last named them.
+let running = [];
+
+/**
+ * Ask which runs work. Asked when the window comes up and when the backend says that one began or ended
+ * (`agent-running`), so nothing here runs on a timer.
+ */
+async function refreshRunning() {
+  // The page in a browser has no runs.
+  if (web) return;
+  try {
+    running = await invoke("agent_running");
+  } catch (e) {
+    running = [];
+    void e;
+  }
+  drawRunning();
+}
+
+/** The strip above the status bar: a run goes on when its tab or its project is left, so it is said here. */
+function drawRunning() {
+  const strip = document.getElementById("running");
+  const focused = document.activeElement?.closest("#running") ? document.activeElement.dataset.fk : null;
+  const rows = runningRows(running, view.projects);
+  strip.hidden = rows.length === 0;
+  strip.replaceChildren();
+  for (const run of rows) {
+    const row = node("div", "running-row");
+    const what = fill(t("running.row"), { title: run.title, project: run.project, dest: runDestination(run) });
+    const text = node("span", "running-what", what);
+    text.title = what;
+    const button = (word, name, act) => {
+      const b = node("button", "addbox-secondary", t(word));
+      b.type = "button";
+      b.setAttribute("aria-label", fill(t(name), { title: run.title }));
+      b.dataset.fk = `${name}:${run.id}`;
+      b.addEventListener("click", act);
+      row.append(b);
+    };
+    row.append(text);
+    if (run.projectId) button("rules.runs.open", "running.open.named", () => showRunning(run.projectId, run.id));
+    button("rules.run.pause", "running.pause.named", () => pauseRunning(run.id));
+    strip.append(row);
+  }
+  if (focused) [...strip.querySelectorAll("button")].find((b) => b.dataset.fk === focused)?.focus();
+}
+
+/** From wherever the reader is to the run itself. */
+async function showRunning(projectId, runId) {
+  if (view.selectedId !== projectId) await select(projectId);
+  if (view.selectedId !== projectId) return;
+  setPane("rules");
+  await openRun(projectId, runId);
+}
+
+/** Pause keeps what came back; the run can be resumed from its record. The backend knows the root of a live run. */
+async function pauseRunning(runId) {
+  try {
+    await invoke("agent_pause", { id: view.selectedId ?? "", runId });
+  } catch (e) {
+    say(errorText(e));
+  }
+  const st = view.selectedId ? rulesOf(view.selectedId) : null;
+  if (st && rulesOpen) {
+    loadRuns(view.selectedId);
+    if (st.openRun === runId) refreshRun(view.selectedId);
+  }
+}
+
 /** The runs of the project, read from its records. Cheap: no engine, no network. */
 async function loadRuns(id) {
   const st = rulesOf(id);
@@ -7675,6 +7746,8 @@ window.addEventListener("resize", closeProjMenu);
   listen("telemetry-reason", () => {
     if (isTelemetryPanel(view.mapContext)) refreshTelemetryNote();
   });
+  listen("agent-running", refreshRunning);
+  void refreshRunning();
   listen("menu", (ev) => {
     // The language items are built from the locale list rather than from
     // `menu.rs`, so their ids carry the code after a colon and cannot be

@@ -99,7 +99,15 @@ return {
 		},
 	},
 	sheets = {
+		-- Playwright of tools/page-check install, for the sheets of engine "browser".
+		browser = { playwright_dir = "tools/page-check", channel = "chrome" },
 		apps = {
+			-- The window's page alone, in a browser: src/ under the CSP of the app with a stub for window.__TAURI__
+			-- (scripts/e2e/serve-src.mjs). No engine, no window; the touch sheet measures this page.
+			["page"] = {
+				run = { "node", "scripts/e2e/serve-src.mjs" },
+				ready = { stdout = "^http", as = "link" },
+			},
 			-- The release build of this checkout in the WebView2 of its own window, started by tauri-driver (engine
 			-- "webview"). Everything it writes goes to a folder of the run: its config directory (projects, workspaces,
 			-- clones; DOCMAP_DESKTOP_CONFIG_DIR), the page's storage (WEBVIEW2_USER_DATA_FOLDER) and the Neovim folders it

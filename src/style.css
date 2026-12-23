@@ -229,6 +229,7 @@ body.sb-auto #sidebar.peek::after {
 .brand-link {
   position: relative;
   display: inline-flex;
+  min-height: 24px;
   align-items: center;
   font: inherit;
   letter-spacing: inherit;

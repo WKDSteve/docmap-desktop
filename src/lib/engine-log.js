@@ -22,7 +22,10 @@ const FINDING = /^\s*\[(error|warn|info)\]\s+(\S+)\s+(.*)$/;
 
 // `28 errors, 71 warnings, 176 info` - stdout's one-line tally. It counts
 // what the engine found, which includes the `info` findings stderr leaves out.
-const TALLY = /^\s*(\d+) errors?, (\d+) warnings?, (\d+) info\s*$/;
+// The report is in the language of the window, so the line is known in each of
+// them by its words (`cli.report.tally` in the catalogs of docmap.nvim): three
+// counts in a row alone are also how it says what the map holds.
+const TALLY = /^\s*(\d+) (?:errors?|Fehler), (\d+) (?:warnings?|Warnungen), (\d+) info\s*$/i;
 
 /**
  * @typedef {{severity: "error"|"warn"|"info", check: string, message: string}} Finding

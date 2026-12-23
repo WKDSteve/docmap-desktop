@@ -1219,6 +1219,8 @@ function gotoMap(state) {
   const parts = Object.keys(state)
     .filter((k) => state[k])
     .map((k) => k + "=" + encodeURIComponent(state[k]));
+  // The page of the web variant is told its language in the fragment (`mapUrl` there), which this one replaces.
+  if (web) parts.push("lang=" + locale);
   view.mapTab = null;
   view.mapContext = null;
   view.mapNode = null;
@@ -1945,7 +1947,7 @@ async function generateFor(id, full = false) {
       els.gen,
       "Generating…",
       async () => {
-        const res = await invoke("generate", { root: p.root, full });
+        const res = await invoke("generate", { root: p.root, full, locale });
         // The engine reports on stdout even when it succeeds, and its report
         // is the useful part — counts, coverage, findings. Show it either way.
         const log = [res.stdout, res.stderr].filter(Boolean).join("\n").trim();
@@ -2106,7 +2108,7 @@ async function generateAll(only) {
       t("gen.all.progress", { n: i + 1, total: list.length, name: p.name })
     );
     try {
-      const res = await invoke("generate", { root: p.root, full: false });
+      const res = await invoke("generate", { root: p.root, full: false, locale });
       if (res.ok) {
         invalidate(p.map_dir);
         invalidateLanguages(p.root);
@@ -2181,7 +2183,7 @@ async function checkMap(id) {
 
   let res;
   try {
-    res = await invoke("check_map", { root: p.root });
+    res = await invoke("check_map", { root: p.root, locale });
   } catch (e) {
     say(t("verify.failed", { error: errorText(e) }));
     if (here()) appendLog(errorText(e), true);
@@ -2902,13 +2904,13 @@ els.sbPin.addEventListener("click", () => {
   applyPinned(saved !== "0");
 }
 
-/** `base` with the theme, and the panel to land on, appended. */
+/** `base` with the theme and the language of this window, and the panel to land on, appended. */
 function mapUrl(base) {
   const theme = currentTheme();
-  if (web) return web.mapUrl(base, theme, view.mapTab, view.mapNode);
-  let url = base;
+  if (web) return web.mapUrl(base, theme, locale, view.mapTab, view.mapNode);
+  let url = base + (base.includes("?") ? "&" : "?") + "lang=" + locale;
   if (theme === "light" || theme === "dark") {
-    url += (url.includes("?") ? "&" : "?") + "theme=" + theme;
+    url += "&theme=" + theme;
   }
   // `tab` only, from the page: it deliberately posts a coarse context and not its whole state, so this restores
   // the panel and nothing finer. The node is the one thing this window chose itself (a request from outside:
@@ -2948,8 +2950,8 @@ function watchMapLoad(url) {
   }, 8000);
 }
 
-/** Reload the map with the current theme, if one is showing. */
-function retheme() {
+/** Reload the map with the current theme and language, if one is showing. */
+function reloadMapLook() {
   if (view.mapBase) els.frame.src = mapUrl(view.mapBase);
 }
 
@@ -7154,7 +7156,7 @@ function chooseTheme(choice) {
     void e;
   }
   document.getElementById("theme").value = choice;
-  retheme();
+  reloadMapLook();
   syncMenu();
 }
 
@@ -7178,6 +7180,7 @@ function chooseLocale(code) {
   if (statsOpen) renderStats();
   if (rulesOpen) renderRules();
   void render();
+  reloadMapLook();
   syncMenu();
   // The reports are drawn in script, with the words of the language that was
   // current then: the button, the "and N more" rows, and the status line that

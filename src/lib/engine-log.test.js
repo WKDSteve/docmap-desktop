@@ -140,3 +140,11 @@ test("the window shows the engine's report through the grouping, not as one bloc
   assert.match(dock, /labels: logLabels/);
   assert.match(main, /sayLive\(\(\) => generatedMessageFor\(p\.name, log\)\)/, "the status names what was found, and is reworded with the language");
 });
+
+test("the tally is read in the language the report was asked in, and no other three counts are taken for it", () => {
+  // `cli.report.tally` and `cli.generate.counts` of docmap.nvim, in German.
+  const r = parseEngineLog("12 Module, 3 Namespaces, 40 Dateien\n\n28 Fehler, 71 Warnungen, 176 Info\n");
+  assert.deepEqual(r.tally, { error: 28, warn: 71, info: 176 });
+  assert.equal(parseEngineLog("12 Module, 3 Namespaces, 40 Dateien").tally, null);
+  assert.equal(parseEngineLog("12 modules, 3 namespaces, 40 files").tally, null);
+});

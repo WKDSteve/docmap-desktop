@@ -812,10 +812,12 @@ when every line is a thing that is on. Without this, the switch was
 findable exactly once — by the person who had already decided to stop
 seeing the thing it lives in.
 
-**Language** changes this window and nothing else. The generated map is a
-separate artifact with its own translation — English is the source
-language; German ships because the author can tell when it is wrong, which
-is the bar for listing a locale unmarked. `?i18n=debug` marks any string
+**Language** changes this window, the map it shows and the engine's report
+of a run. The files on disk stay as they are: a map carries every language
+and is shown in the one chosen here, so the same map opened in a browser
+follows that browser. English is the source language; German ships because
+the author can tell when it is wrong, which is the bar for listing a locale
+unmarked. `?i18n=debug` marks any string
 still falling back to English, so an unfinished locale is countable rather
 than merely embarrassing.
 

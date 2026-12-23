@@ -684,3 +684,16 @@ test("the decisions are asked for together with the catalog, not after it", () =
   assert.ok(judged > 0 && catalog > 0, "loadRules reads both");
   assert.ok(judged < catalog, "rules_judged starts before the catalog is asked for");
 });
+
+test("the language of the window goes to the engine's report and to the map, and a change of it reloads the map", () => {
+  // Each of these is one missing word away from an English report under a German window, and nothing would fail.
+  const runs = [...MAIN.matchAll(/invoke\("(?:generate|check_map)", \{([^}]*)\}/g)];
+  assert.ok(runs.length >= 3, `expected the runs of the engine, found ${runs.length}`);
+  for (const [call, args] of runs) assert.match(args, /\blocale\b/, call);
+  for (const name of ["generate", "check_map"]) {
+    assert.match(rustFn(name), /report_in\(&mut cmd, locale\.as_deref\(\)\)/, name);
+  }
+  const body = (fn) => MAIN.slice(MAIN.indexOf(`function ${fn}(`), MAIN.indexOf("\n}\n", MAIN.indexOf(`function ${fn}(`)));
+  assert.match(body("mapUrl"), /"lang=" \+ locale/);
+  assert.match(body("chooseLocale"), /reloadMapLook\(\)/);
+});

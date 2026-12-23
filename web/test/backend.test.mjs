@@ -160,6 +160,11 @@ test('a picked folder becomes a project, is mapped in memory, and its map is ser
   assert.equal((await p.backend.invoke('map_freshness', { id: project.id })).hasMap, false);
 
   const run = await p.backend.invoke('generate', { root: project.root, full: false });
+  // The report speaks the language of the window, the verdict and the files are the same in each.
+  const german = await p.backend.invoke('check_map', { root: project.root, locale: 'de' });
+  assert.match(german.stdout + german.stderr, /Die Modulkarte ist aktuell\./);
+  assert.equal(german.current, true);
+  assert.match((await p.backend.invoke('check_map', { root: project.root })).stdout, /up to date/);
   assert.equal(run.ok, true, run.stderr);
   assert.equal(run.code, 0);
   assert.match(run.stdout, /wrote docs\/map\/index\.html/);
@@ -171,12 +176,12 @@ test('a picked folder becomes a project, is mapped in memory, and its map is ser
   assert.equal(fresh.stale, false);
 
   const base = await p.backend.invoke('serve_project', { id: project.id });
-  const dark = p.backend.mapUrl(base, 'dark', 'analysis');
+  const dark = p.backend.mapUrl(base, 'dark', null, 'analysis');
   assert.match(dark, /^blob:test\/\d+#tab=analysis$/);
   const html = p.ui.blobs.get(dark.split('#')[0]);
   assert.match(html, /<script>document\.documentElement\.setAttribute\("data-theme","dark"\)<\/script>\s*<\/head>/i);
-  assert.equal(p.backend.mapUrl(base, 'dark', null), dark.split('#')[0], 'one blob per theme, made once');
-  const system = p.backend.mapUrl(base, 'system', null);
+  assert.equal(p.backend.mapUrl(base, 'dark', null, null), dark.split('#')[0], 'one blob per theme, made once');
+  const system = p.backend.mapUrl(base, 'system', null, null);
   assert.equal(p.ui.blobs.get(system).includes('setAttribute("data-theme","dark")</script></head>'), false);
 
   // Nothing was written into the folder: the page asked for it read only, and a fake has no way to write at all.
@@ -200,13 +205,13 @@ test('the page of a map stays what it is while the folder is read again or check
   const [project] = await addPicked(p);
   assert.equal((await p.backend.invoke('generate', { root: project.root, full: false })).ok, true);
   const base = await p.backend.invoke('serve_project', { id: project.id });
-  const light = p.backend.mapUrl(base, 'light', null);
+  const light = p.backend.mapUrl(base, 'light', null, null);
   // Checking the map reads the folder again; the window does not ask for the map again afterwards, and then the
   // person switches the theme: the frame must get a page, not an empty address.
   assert.equal((await p.backend.invoke('check_map', { root: project.root })).current, true);
   assert.deepEqual(p.ui.revoked, []);
-  assert.equal(p.backend.mapUrl(base, 'light', null), light);
-  assert.match(p.backend.mapUrl(base, 'dark', null), /^blob:test\/\d+$/);
+  assert.equal(p.backend.mapUrl(base, 'light', null, null), light);
+  assert.match(p.backend.mapUrl(base, 'dark', null, null), /^blob:test\/\d+$/);
   // Asked for anew, the old pages are let go.
   await p.backend.invoke('serve_project', { id: project.id });
   assert.ok(p.ui.revoked.includes(light));
@@ -271,7 +276,7 @@ test('a file that changed on disk makes the map stale, and generating reads the 
   const [project] = await addPicked(p);
   assert.equal((await p.backend.invoke('generate', { root: project.root, full: false })).ok, true);
   const base = await p.backend.invoke('serve_project', { id: project.id });
-  const before = p.backend.mapUrl(base, 'system', null);
+  const before = p.backend.mapUrl(base, 'system', null, null);
 
   assert.deepEqual(await p.backend.refreshChanged(), [], 'nothing changed: nothing is read again');
   // Another program adds a file a minute after the map was made.
@@ -283,7 +288,7 @@ test('a file that changed on disk makes the map stale, and generating reads the 
   assert.equal(stale.newest, 'lua/sample/more.lua');
   assert.ok(stale.behindSecs >= 58 && stale.behindSecs <= 60, String(stale.behindSecs));
   assert.deepEqual((await p.backend.invoke('map_changes', { id: project.id, limit: 5 })).files.map((f) => f.path), ['lua/sample/more.lua']);
-  assert.equal(p.backend.mapUrl(base, 'system', null), before, 'the page that is shown stays until it is asked for anew');
+  assert.equal(p.backend.mapUrl(base, 'system', null, null), before, 'the page that is shown stays until it is asked for anew');
   assert.equal((await p.backend.invoke('check_map', { root: project.root })).current, false);
 
   // Later (the file is now in the past) the map is generated again: it holds the new module and is fresh.
@@ -309,7 +314,7 @@ test('a map that already lies in the folder is shown as it is, without generatin
   assert.equal(status.exists, true);
   assert.equal(status.schema, lock.schema);
   assert.equal((await p.backend.invoke('map_freshness', { id: project.id })).hasMap, true);
-  assert.match(p.ui.blobs.get(p.backend.mapUrl(await p.backend.invoke('serve_project', { id: project.id }), 'system', null)), /sample/);
+  assert.match(p.ui.blobs.get(p.backend.mapUrl(await p.backend.invoke('serve_project', { id: project.id }), 'system', null, null)), /sample/);
 });
 
 test('projects and workspaces come back from the store; a broken store is an empty start', async () => {
@@ -517,7 +522,10 @@ test('the address of the page opens the map at a file and line, and refuses what
   assert.ok(Array.isArray(map.nodes) && map.nodes.length > 0);
 
   const base = await p.backend.invoke('serve_project', { id: project.id });
-  const at = p.backend.mapUrl(base, 'system', null, { id: 'm', key: 'm#f' });
+  const at = p.backend.mapUrl(base, 'system', null, null, { id: 'm', key: 'm#f' });
   assert.match(at, /^blob:test\/\d+#tab=tree&id=m&fn=m%23f$/);
-  assert.match(p.backend.mapUrl(base, 'system', 'analysis', { id: 'm', key: null }), /#tab=analysis$/);
+  assert.match(p.backend.mapUrl(base, 'system', null, 'analysis', { id: 'm', key: null }), /#tab=analysis$/);
+  // The language of the window stands in the fragment: a blob has no query for the page to read it from.
+  assert.match(p.backend.mapUrl(base, 'system', 'de', null), /^blob:test\/\d+#lang=de$/);
+  assert.match(p.backend.mapUrl(base, 'system', 'de', 'analysis'), /#tab=analysis&lang=de$/);
 });

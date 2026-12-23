@@ -592,6 +592,20 @@ pub(crate) fn generate_command(
     cmd
 }
 
+/// The report of this run is read by a person, in the language of the window.
+///
+/// `$DOCMAP_LOCALE` rather than the engine's `--locale=`: the two mean the same
+/// to it, and an engine from before they existed (one named in Settings) would
+/// take the flag for something it does not know, while a variable it never
+/// reads costs nothing. Only the report changes: the files a run writes are the
+/// same bytes in every language. A run whose output this program parses for
+/// itself (`--capabilities`, the rules, `report`) is not given one.
+pub(crate) fn report_in(cmd: &mut proc::Cmd, locale: Option<&str>) {
+    if let Some(tag) = locale.filter(|t| !t.is_empty()) {
+        cmd.env("DOCMAP_LOCALE", tag);
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct GenerateResult {
     pub(crate) ok: bool,
@@ -615,6 +629,7 @@ pub(crate) async fn generate(
     app: tauri::AppHandle,
     root: String,
     full: bool,
+    locale: Option<String>,
 ) -> Result<GenerateResult, AppError> {
     // Read before `engine_info` consumes the handle, and before the move
     // into the blocking task: both need `app`, and the flags are a workspace
@@ -631,6 +646,7 @@ pub(crate) async fn generate(
 
     tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = generate_command(&engine, &root, full, &flags);
+        report_in(&mut cmd, locale.as_deref());
         if let Some(g) = info.grammars {
             cmd.env("DOCMAP_TS_DIR", g);
         }
@@ -683,6 +699,7 @@ pub(crate) struct CheckResult {
 pub(crate) async fn check_map(
     app: tauri::AppHandle,
     root: String,
+    locale: Option<String>,
 ) -> Result<CheckResult, AppError> {
     // **The same settings as `generate`, and it has to be.** This command
     // answers "would regenerating change anything", and regenerating means
@@ -705,6 +722,7 @@ pub(crate) async fn check_map(
         cmd.arg("--check");
         cmd.arg("--lenient");
         apply_flags(&mut cmd, &flags);
+        report_in(&mut cmd, locale.as_deref());
         if let Some(g) = info.grammars {
             cmd.env("DOCMAP_TS_DIR", g);
         }

@@ -690,13 +690,13 @@ export function createBackend(deps) {
       return deps.client.ask('languages', { root: p.root, mapDir: mapDirOf(p) });
     },
 
-    generate: async ({ root, full }) => {
+    generate: async ({ root, full, locale }) => {
       const p = await projectByRoot(root);
       const s = sessionOf(p);
       // Never `--full`: that is the enrichment by lua-language-server, a program the engine would have to start. The
       // run is the plain one, whatever the window or the settings of the project ask for.
       void full;
-      const res = await run(p, ['--lenient']);
+      const res = await run(p, ['--lenient', ...reportIn(locale)]);
       s.artifact = undefined;
       if (res.code === 0) {
         const dir = mapDirOf(p);
@@ -714,9 +714,9 @@ export function createBackend(deps) {
       return { ok: res.code === 0, code: res.code, stdout: res.stdout, stderr: res.stderr };
     },
 
-    check_map: async ({ root }) => {
+    check_map: async ({ root, locale }) => {
       const p = await projectByRoot(root);
-      const res = await run(p, ['--check', '--lenient']);
+      const res = await run(p, ['--check', '--lenient', ...reportIn(locale)]);
       return { current: res.code === 0, code: res.code, stdout: res.stdout, stderr: res.stderr };
     },
 
@@ -733,7 +733,7 @@ export function createBackend(deps) {
 
     open_map_in_browser: async ({ id }) => {
       const p = await projectById(id);
-      const url = backend.mapUrl(`webmap:${p.id}`, 'system', null);
+      const url = backend.mapUrl(`webmap:${p.id}`, 'system', null, null);
       if (!url) throw appError('err.project.unknown', { id: String(id) });
       deps.ui.openUrl(url);
       return url;
@@ -882,13 +882,15 @@ export function createBackend(deps) {
 
     /**
      * The address of the map of a project for the frame: a blob of the page with the theme set in it (a blob's
-     * address cannot carry a query, which is how the page of the app is told its theme).
+     * address cannot carry a query, which is how the page of the app is told its theme and its language). The language
+     * stands in the fragment, the other place the page reads it from.
      * @param {string} base what `serve_project` answered
      * @param {string} theme `light`, `dark` or anything else for the system's
+     * @param {string | null} lang the language of the window; none: the page chooses by the browser
      * @param {string | null} tab
      * @param {{ id: string, key: string | null } | null} [node] the node it was opened at from outside
      */
-    mapUrl: (base, theme, tab, node = null) => {
+    mapUrl: (base, theme, lang, tab, node = null) => {
       const id = String(base).replace(/^webmap:/, '');
       const s = sessions.get(id);
       if (!s || s.mapHtml === null) return '';
@@ -898,7 +900,8 @@ export function createBackend(deps) {
         url = deps.ui.blobUrl(themed(s.mapHtml, key));
         s.urls.set(key, url);
       }
-      return url + mapHash(tab, node);
+      const hash = mapHash(tab, node);
+      return lang ? `${url}${hash ? `${hash}&` : '#'}lang=${encodeURIComponent(lang)}` : url + hash;
     },
 
     /**
@@ -943,6 +946,13 @@ export function createBackend(deps) {
   };
   return backend;
 }
+
+/**
+ * The argument that makes the engine report in the language of the window. Never left out: one VM runs every report,
+ * and a run that names no language keeps the one of the run before.
+ * @param {unknown} locale
+ */
+const reportIn = (locale) => [`--locale=${typeof locale === 'string' && locale ? locale : 'en'}`];
 
 /**
  * The page of a map with its theme set: one script before the end of the head. The page reads `?theme=` from its own

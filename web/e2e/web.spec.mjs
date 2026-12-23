@@ -180,6 +180,7 @@ test('the menu speaks the language of the window, and says what is not part of t
   await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['Datei', 'Projekt', 'Ansicht', 'Optionen', 'Hilfe']);
   await expect(page.locator('#web-strip')).toContainText('Web-Variante');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(mapFrame(page).locator('html')).toHaveAttribute('lang', 'de', { timeout: 15_000 });
   await page.locator('#web-menubar').getByRole('menuitem', { name: 'Hilfe', exact: true }).click();
   const items = page.locator('.web-menu').getByRole('menuitem');
   const off = items.filter({ hasText: /Feedback|Rückmeldung|Problem/ }).first();
@@ -306,12 +307,12 @@ test('the address opens the map at the function that holds the line, and keeps i
 
   await page.goto(`${pageUrl()}#repo=sample&at=lua/sample/init.lua:15`);
   await page.reload();
-  await expect(page.locator('#map')).toHaveAttribute('src', /^blob:.*#tab=tree&id=lua%2Fsample&fn=lua%2Fsample%23greet$/, { timeout: 30_000 });
+  await expect(page.locator('#map')).toHaveAttribute('src', /^blob:.*#tab=tree&id=lua%2Fsample&fn=lua%2Fsample%23greet&lang=en$/, { timeout: 30_000 });
   // The request was taken: the address is clean again, and a reload does not open it a second time.
   expect(new URL(page.url()).hash).toBe('');
 
   await choose(page, 'Options', 'Dark');
-  await expect(page.locator('#map')).toHaveAttribute('src', /^blob:.*#tab=tree&id=lua%2Fsample&fn=lua%2Fsample%23greet$/);
+  await expect(page.locator('#map')).toHaveAttribute('src', /^blob:.*#tab=tree&id=lua%2Fsample&fn=lua%2Fsample%23greet&lang=en$/);
   expect(seen.requests).toEqual([]);
   expect(seen.errors).toEqual([]);
 });

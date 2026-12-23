@@ -1826,6 +1826,22 @@ mod tests {
         assert_eq!(full, ["/r", "--full", "--lenient", "--exclude=vendor"]);
     }
 
+    #[test]
+    fn the_report_of_a_run_speaks_the_language_it_was_asked_in() {
+        let told = |locale: Option<&str>| -> Vec<(String, String)> {
+            let mut cmd = generate_command("docmap", "/r", false, &ProjectFlags::default());
+            crate::engine::report_in(&mut cmd, locale);
+            // As a variable, never as a flag an older engine would not know.
+            assert_eq!(args_of(&cmd), ["/r", "--lenient"]);
+            cmd.get_envs()
+                .map(|(k, v)| (k.to_string_lossy().into(), v.to_string_lossy().into()))
+                .collect()
+        };
+        assert_eq!(told(Some("de")), [("DOCMAP_LOCALE".into(), "de".into())]);
+        assert!(told(Some("")).is_empty());
+        assert!(told(None).is_empty());
+    }
+
     // The per-project engine settings normalise on the way *in*, so that
     // `apply_flags` can pass what was stored without cleaning it a second
     // time. That split only holds if the cleaning is actually total, which

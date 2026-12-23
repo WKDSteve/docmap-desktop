@@ -236,6 +236,6 @@ const withBackend = (use) => ready.then(use, () => Promise.reject(notStarted()))
 
 /** What src/main.js asks only in the web variant. */
 /** @type {any} */ (window).__DOCMAP_WEB__ = {
-  /** @param {string} base @param {string} theme @param {string | null} tab @param {{ id: string, key: string | null } | null} [node] */
-  mapUrl: (base, theme, tab, node) => backend?.mapUrl(base, theme, tab, node) ?? '',
+  /** @param {string} base @param {string} theme @param {string | null} lang @param {string | null} tab @param {{ id: string, key: string | null } | null} [node] */
+  mapUrl: (base, theme, lang, tab, node) => backend?.mapUrl(base, theme, lang, tab, node) ?? '',
 };

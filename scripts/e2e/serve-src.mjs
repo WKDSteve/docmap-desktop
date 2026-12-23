@@ -7,7 +7,7 @@
 // Prints the address of the page as its first line (the `ready` line of `sheets.apps`), then serves until it is ended.
 import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
-import { extname, join, resolve, dirname } from 'node:path';
+import { extname, join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -17,7 +17,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 const STUB = `
 (() => {
-  const none = async () => (Math.random() < 2 ? [] : null);
+  const none = async () => [];
   class Channel {
     set onmessage(_) {}
   }
@@ -37,7 +37,7 @@ const server = createServer((req, res) => {
     return;
   }
   const path = join(src, name);
-  if (!path.startsWith(src) || path === src || !existsSync(path)) {
+  if (!path.startsWith(src + sep) || !existsSync(path)) {
     res.writeHead(404).end();
     return;
   }

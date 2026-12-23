@@ -36,6 +36,7 @@ The ways:
 | the browser, the file manager, the program of a file type | **Open map in browser**, **Reveal in file manager**, the documentation, a link | yours | system |
 | `msedgewebview2.exe` (several) | the WebView2 runtime draws the window | as long as the window; they end within a second after it | started by WebView2, not by the app's code |
 | `conhost.exe` | Windows gives every console program (`docmap`, `nvim`, `git`, `gh`) a console host, also without a window | as long as its console program | comes with each child; no window |
+| the window itself with `--appkit-child-watcher` (Linux and macOS only) | ends the process group of a child when the window is gone, also after a kill or a crash (`appkit_core::child::watcher_main`) | as long as its child | comes with each child; no window |
 
 What the window does **not** start any more: `explorer.exe` (the shell is asked directly),
 `git remote get-url origin` (the origin is read from the repository's config files), `cmd.exe`,

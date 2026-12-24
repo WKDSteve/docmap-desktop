@@ -570,6 +570,12 @@ const R = {
     const rec = { ...STUB_PROPOSALS[status === "violation" ? "violation" : "unclear"](a.rule), source: "chat" };
     run.proposals = run.proposals.filter((p) => p.ruleId !== a.rule).concat([rec]);
   }),
+  // What a second start of the app asked for (`one_window.rs`), taken once; the page check sets it.
+  take_open_request: () => {
+    const asked = window.__stubOpenRequest ?? null;
+    window.__stubOpenRequest = null;
+    return asked;
+  },
   rules_judged: () => JSON.parse(JSON.stringify(STUB_JUDGED)),
   // The checklist as a selection: three stale items (one under an accepted model's answer, one that cannot be asked
   // about) and one that is current. `p2` has a checklist and no rules.

@@ -2369,11 +2369,14 @@ async function openRequested() {
   view.openNode = hit;
   await select(p.id);
   view.openNode = null;
+  // In a window that is already used, another pane may lie over the map.
+  setPane("map");
   if (note) say(note);
   return true;
 }
 
-(async function start() {
+/** Settles when the window has its projects, whatever it shows then. */
+const started = (async function start() {
   try {
     await loadEngine();
     await loadNvim();
@@ -8122,6 +8125,13 @@ window.addEventListener("resize", closeProjMenu);
     if (isTelemetryPanel(view.mapContext)) refreshTelemetryNote();
   });
   listen("agent-running", refreshRunning);
+  // The app was started a second time with a place to open (src-tauri/src/one_window.rs). A window that still starts
+  // has no projects to look it up in yet.
+  listen("open-request", async () => {
+    await started;
+    if (ws.box.open) ws.box.close();
+    await openRequested();
+  });
   void refreshRunning();
   listen("menu", (ev) => {
     // The language items are built from the locale list rather than from

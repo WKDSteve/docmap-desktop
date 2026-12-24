@@ -96,7 +96,7 @@ docmap-desktop --version      the version, one line
 docmap-desktop --help         every command and the exit codes; `docmap-desktop help <command>` for one
 docmap-desktop status         is a window open? (exit 0 yes, 1 no)
 docmap-desktop stop           close the window like its close button (it may still ask something)
-docmap-desktop --open-at ...  open a path in the window (the request of the other family apps)
+docmap-desktop --open-at ...  open a path in the window, in the open one if there is one (the request of the other family apps)
 docmap-desktop report [<root>...] [--json] [--top=<n>]
                               duplicates, quicks and findings over many repositories (default: the projects of
                               the workspace), see docs/USAGE.md "Report over many repositories"

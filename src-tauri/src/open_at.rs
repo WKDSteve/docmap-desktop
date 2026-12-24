@@ -1,9 +1,9 @@
 //! Open the map at a file and line, asked from outside.
 //!
 //! `docmap-desktop --open-at <repo> <file>:<line>[-<last>]` (what tasks-desktop's "open in DocMap" starts) names a
-//! project the app already knows and a file inside it. The window picks the request up once at start
-//! (`take_open_request`), resolves it against the project's `module_map.json` (`map_artifact`, `src/lib/open-at.js`)
-//! and shows the map at the node.
+//! project the app already knows and a file inside it. The window picks the request up once at start, and again when a
+//! second start left one (`one_window.rs`; `take_open_request`), resolves it against the project's `module_map.json`
+//! (`map_artifact`, `src/lib/open-at.js`) and shows the map at the node.
 //!
 //! The request is untrusted. The repository is only ever *matched* against the projects of the workspace (never
 //! searched for on a disk), and the file is only ever a repository-relative path in the one spelling of code-ref/1: no
@@ -61,7 +61,20 @@ impl Pending {
         Pending(Mutex::new(Some(request)))
     }
 
-    fn take(&self) -> Option<Result<(String, String), AppError>> {
+    /// The request of a second start takes the place of one nobody took yet. False when `args` hold none.
+    #[cfg(any(windows, test))]
+    pub(crate) fn ask(&self, args: &[String]) -> bool {
+        let Some(request) = Pending::from_args(args).take() else {
+            return false;
+        };
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(request);
+        true
+    }
+
+    pub(crate) fn take(&self) -> Option<Result<(String, String), AppError>> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

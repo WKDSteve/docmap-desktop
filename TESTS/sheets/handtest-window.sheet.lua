@@ -33,6 +33,14 @@ return {
 		{ ask = "Windows with animations switched off: nothing in the window moves any more?" },
 		{ ask = "Edge translates the web version: code and the name docmap stay as they are?" },
 		{
+			ask = "With the installed app: start it, minimize it and start it again (Start menu, a tile of hub-desktop)."
+				.. " The same window comes to the front and there is no second one?",
+		},
+		{
+			ask = "The window shows the Rules tab of another project. In a terminal: docmap-desktop --open-at <project>"
+				.. " <file>:<line>. The open window comes to the front with the map at that place?",
+		},
+		{
 			ask = "Fields and error messages in the dialogs read comfortably, the focus ring on the marked field is"
 				.. " visible, the font looks as before?",
 		},

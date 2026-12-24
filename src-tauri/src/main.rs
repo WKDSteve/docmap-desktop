@@ -30,6 +30,8 @@ mod menu;
 mod notify;
 mod nvim;
 mod offscreen;
+#[cfg(any(windows, test))]
+mod one_window;
 mod open_at;
 mod paths;
 mod proc;
@@ -148,7 +150,19 @@ fn main() {
     if outside {
         offscreen::place(&mut context.config_mut().app.windows);
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First of the plugins: a second start ends in its setup, before a window or a child exists (`one_window`).
+    #[cfg(windows)]
+    let builder = if one_window::wanted(
+        std::env::var_os(workspace::CONFIG_DIR_ENV).as_deref(),
+        outside,
+        cfg!(debug_assertions),
+    ) {
+        builder.plugin(one_window::plugin())
+    } else {
+        builder
+    };
+    builder
         .setup(move |app| {
             if outside {
                 offscreen::show_outside(app)?;

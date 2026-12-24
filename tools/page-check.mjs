@@ -230,6 +230,28 @@ try {
   await strip.waitFor({ state: 'hidden' });
   expectThat('the strip goes when the last run stops', await strip.isHidden());
   await page.locator('#rules-run-back').click();
+  // The app started a second time with a place to open (`open-request`): the window that is used goes to that project
+  // and shows its map, although the Rules tab of another project was open and the workspaces lay over it.
+  const other = await page.evaluate(() => {
+    const s = document.querySelector('#projects');
+    const other = [...s.options].map((o) => o.value).find((v) => v && v !== s.value);
+    document.querySelector(".viewtabs [data-pane='rules']").click();
+    document.getElementById('wsbox').showModal();
+    window.__stubOpenRequest = { project: other, file: 'lua/a.lua', line: 1, end: null };
+    for (const cb of window.__stubListeners['open-request'] ?? []) cb({ payload: null });
+    return other;
+  });
+  const moved = await page
+    .waitForFunction(
+      (id) =>
+        document.querySelector('#projects').value === id &&
+        document.getElementById('rules').hidden &&
+        !document.getElementById('wsbox').open,
+      other,
+      { timeout: 10000 },
+    )
+    .then(() => true, () => false);
+  expectThat('a second start with a place opens it in this window', Boolean(other) && moved);
   const isOpen = (id) => page.evaluate((name) => document.getElementById(name).open, id);
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
   await page.evaluate(() => document.getElementById('aboutbox').showModal());

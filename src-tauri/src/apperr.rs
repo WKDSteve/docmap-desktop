@@ -451,6 +451,7 @@ mod tests {
         ("notify.rs", include_str!("notify.rs")),
         ("nvim.rs", include_str!("nvim.rs")),
         ("offscreen.rs", include_str!("offscreen.rs")),
+        ("one_window.rs", include_str!("one_window.rs")),
         ("open_at.rs", include_str!("open_at.rs")),
         ("paths.rs", include_str!("paths.rs")),
         ("proc.rs", include_str!("proc.rs")),

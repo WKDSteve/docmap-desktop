@@ -68,6 +68,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# A second start brings the open window to the front (src/one_window.rs). Windows only: on Linux it would bring zbus.
+# 2.4: from 2.5 on it needs tauri 2.12.
+tauri-plugin-single-instance = "~2.4.5"
 
 [dev-dependencies]
 # `tauri::test::mock_app()` — a real AppHandle without a real window, so

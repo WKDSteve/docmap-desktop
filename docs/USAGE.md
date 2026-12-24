@@ -688,6 +688,13 @@ spelling, so the app and the task refuse the same paths. A file that is not in
 the map opens the project and says so. The project must be in the workspace that is open; a map must exist (generate
 it first).
 
+### One window (Windows)
+
+When a window is open, starting the app again brings that one to the front instead of opening a second, and `--open-at`
+opens the place in it. The arguments of the second start go through the same checks. A window whose configuration folder
+is moved with `DOCMAP_DESKTOP_CONFIG_DIR` stands on its own. On Linux and macOS a second start of the program opens a
+second window.
+
 ## Report over many repositories
 
 The Duplicates, Quicks and Findings tabs look at one project. A function that two repositories grew separately is

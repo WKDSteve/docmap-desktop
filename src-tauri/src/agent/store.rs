@@ -4,9 +4,21 @@
 //! .rules-proposals/
 //!   cache/<key>.json        the raw answer of a request, by the request's key
 //!   <run-id>/run.json       the record: title, notes, selection, destination,
-//!                           batches, proposals, timestamps
+//!                           batches, timestamps, and which proposals there are
+//!   <run-id>/proposals/     the proposals, one file per batch
+//!   <run-id>/answers/       the long texts of the proposals (an answer as received),
+//!                           each once, by its sha256
+//!   <run-id>/summary.json   the run for a list
 //!   <run-id>/plan.json      the frozen plan (the requests, file contents included)
 //! ```
+//!
+//! **Only what changed is written.** A run saves its record three times per
+//! batch. The progress is small, the answers are not: with both in one file the
+//! bytes written grew with the square of the run. `run.json` is written last and
+//! names the proposals that count (`proposalIndex`), so what a crash left half
+//! done beside it is not read. A record from before this layout holds its
+//! proposals in `run.json` and has no index: it is read as it is, and takes the
+//! new form with the next [`Store::save`].
 //!
 //! **Proposals are not committed** (decision 2 of 2026-09-21): the folder is
 //! git-ignored, and the ignore entry is *offered* on first use ([`ignore_state`],
@@ -300,10 +312,35 @@ impl Run {
         self.proposals.retain(|q| q.rule_id != p.rule_id);
         self.proposals.push(p);
     }
+
+    /// The run as `run.json` holds it. Every field is named: a new one is a decision here, not an accident.
+    fn without_proposals(&self) -> Run {
+        Run {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            notes: self.notes.clone(),
+            root: self.root.clone(),
+            selection: self.selection.clone(),
+            refresh: self.refresh,
+            backend: self.backend,
+            model: self.model.clone(),
+            local: self.local,
+            state: self.state,
+            created_ms: self.created_ms,
+            updated_ms: self.updated_ms,
+            finished_ms: self.finished_ms,
+            batches: self.batches.clone(),
+            proposals: Vec::new(),
+            skipped: self.skipped.clone(),
+            usage: self.usage,
+            error: self.error.clone(),
+            decisions: BTreeMap::new(),
+        }
+    }
 }
 
 /// A run for a list: no batches, no proposals.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub id: String,
@@ -346,6 +383,75 @@ impl Summary {
             proposals: run.proposals.len(),
             usage: run.usage,
         }
+    }
+}
+
+/// `run.json`: the run without its proposals, and which rule's proposal is in the file of which batch, in the order of
+/// the run.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordOut<'a> {
+    #[serde(flatten)]
+    run: &'a Run,
+    proposal_index: Vec<(&'a str, &'a str)>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordIn {
+    #[serde(flatten)]
+    run: Run,
+    /// Missing in a record from before the split: its proposals are in `run`.
+    #[serde(default)]
+    proposal_index: Option<Vec<(String, String)>>,
+}
+
+/// `summary.json`, and the `run.json` it was made from: one that was written since by a crash in between, or by an app
+/// that knows no summary, does not match, and the summary is then not believed.
+#[derive(Serialize, Deserialize)]
+struct SummaryFile {
+    record: (u64, u128),
+    summary: Summary,
+}
+
+/// Length and time of the last change of a file.
+fn stamp(path: &Path) -> Option<(u64, u128)> {
+    let meta = fs::metadata(path).ok()?;
+    let changed = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some((meta.len(), changed.as_nanos()))
+}
+
+/// A text of this length or more gets a file of its own.
+const LONG_TEXT: usize = 256;
+/// The key that stands for such a text: `{ "$answer": "<sha256>" }`.
+const ANSWER_REF: &str = "$answer";
+
+/// Where a proposal carries text of the answer: the engine's `raw`, and the detail of an error.
+fn texts_of(p: &mut ProposalRec) -> impl Iterator<Item = &mut Value> {
+    let raw = p.proposal.as_object_mut().and_then(|o| o.get_mut("raw"));
+    let detail = p
+        .error
+        .as_mut()
+        .and_then(Value::as_object_mut)
+        .and_then(|o| o.get_mut("detail"));
+    raw.into_iter().chain(detail)
+}
+
+/// The file of a batch's proposals. The id is the engine's: one that is not a plain lower-case name is hashed.
+fn part_name(batch: &str) -> String {
+    let plain = !batch.is_empty()
+        && batch.len() <= 60
+        && batch
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+    if plain {
+        format!("p-{batch}.json")
+    } else {
+        format!("h-{}.json", sha256_hex(&[batch]))
     }
 }
 
@@ -546,16 +652,123 @@ impl Store {
             .transpose()
     }
 
-    /// Write `run.json`. The decisions are not part of it (see [`Run::decisions`]).
+    /// Write the whole record. The decisions are not part of it (see [`Run::decisions`]).
     pub fn save(&self, run: &Run) -> Result<(), AppError> {
+        let mut batches: Vec<&str> = run.proposals.iter().map(|p| p.batch.as_str()).collect();
+        batches.sort_unstable();
+        batches.dedup();
+        for batch in batches {
+            self.write_part(run, batch)?;
+        }
+        self.save_progress(run)
+    }
+
+    /// Write the proposals of `batch` and the progress: for a run whose other proposals are on disk as they are.
+    pub fn save_batch(&self, run: &Run, batch: &str) -> Result<(), AppError> {
+        self.write_part(run, batch)?;
+        self.save_progress(run)
+    }
+
+    /// Write `run.json` (and the summary) only: for a run whose proposals are all on disk as they are.
+    pub fn save_progress(&self, run: &Run) -> Result<(), AppError> {
         self.run_dir(&run.id)?;
         let dir = self.ensure_below(&run.id)?;
-        if run.decisions.is_empty() {
-            return self.write_json(&dir.join("run.json"), run);
+        let path = dir.join("run.json");
+        let bare = run.without_proposals();
+        self.write_json(
+            &path,
+            &RecordOut {
+                run: &bare,
+                proposal_index: run
+                    .proposals
+                    .iter()
+                    .map(|p| (p.rule_id.as_str(), p.batch.as_str()))
+                    .collect(),
+            },
+        )?;
+        // Lost, or read before it is replaced, it does not match the record, and the list reads that instead.
+        if let Some(record) = stamp(&path) {
+            let summary = Summary::of(run);
+            let _ = self.write_json(&dir.join("summary.json"), &SummaryFile { record, summary });
         }
-        let mut bare = run.clone();
-        bare.decisions.clear();
-        self.write_json(&dir.join("run.json"), &bare)
+        Ok(())
+    }
+
+    fn write_part(&self, run: &Run, batch: &str) -> Result<(), AppError> {
+        self.run_dir(&run.id)?;
+        let mut part: Vec<ProposalRec> = run
+            .proposals
+            .iter()
+            .filter(|p| p.batch == batch)
+            .cloned()
+            .collect();
+        for text in part.iter_mut().flat_map(texts_of) {
+            let Some(long) = text.as_str().filter(|t| t.len() >= LONG_TEXT) else {
+                continue;
+            };
+            let sha = self.write_answer(&run.id, long)?;
+            *text = serde_json::json!({ ANSWER_REF: sha });
+        }
+        let dir = self.ensure_below(&format!("{}/proposals", run.id))?;
+        self.write_json(&dir.join(part_name(batch)), &part)
+    }
+
+    /// Keep a text under its hash, once.
+    fn write_answer(&self, id: &str, text: &str) -> Result<String, AppError> {
+        let sha = sha256_hex(&[text]);
+        let path = self
+            .ensure_below(&format!("{id}/answers"))?
+            .join(format!("{sha}.txt"));
+        if fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() == text.len() as u64) {
+            return Ok(sha);
+        }
+        crate::write_atomic(&path, text).map_err(|e| path_err("err.path.write", &path, e))?;
+        Ok(sha)
+    }
+
+    /// The proposals `index` names, in its order. `None` when one is not where it says.
+    fn read_parts(
+        &self,
+        dir: &Path,
+        index: &[(String, String)],
+    ) -> Result<Option<Vec<ProposalRec>>, AppError> {
+        let mut parts: HashMap<&str, HashMap<String, ProposalRec>> = HashMap::new();
+        let mut answers: HashMap<String, String> = HashMap::new();
+        let mut out = Vec::with_capacity(index.len());
+        for (rule, batch) in index {
+            if !parts.contains_key(batch.as_str()) {
+                let path = dir.join("proposals").join(part_name(batch));
+                let part: Vec<ProposalRec> = self.read_json_if_there(&path)?.unwrap_or_default();
+                parts.insert(
+                    batch,
+                    part.into_iter().map(|p| (p.rule_id.clone(), p)).collect(),
+                );
+            }
+            let Some(mut p) = parts.get_mut(batch.as_str()).and_then(|m| m.remove(rule)) else {
+                return Ok(None);
+            };
+            for text in texts_of(&mut p) {
+                let Some(sha) = text.get(ANSWER_REF).and_then(Value::as_str) else {
+                    continue;
+                };
+                if !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Ok(None);
+                }
+                if !answers.contains_key(sha) {
+                    let path = dir.join("answers").join(format!("{sha}.txt"));
+                    let Some(body) = crate::read_replaced(&path)
+                        .map_err(|e| path_err("err.path.read", &path, e))?
+                    else {
+                        return Ok(None);
+                    };
+                    answers.insert(sha.to_string(), body);
+                }
+                let body = answers[sha].clone();
+                *text = Value::String(body);
+            }
+            out.push(p);
+        }
+        Ok(Some(out))
     }
 
     /// The decisions about the proposals of run `id`; none when there is no file.
@@ -588,31 +801,72 @@ impl Store {
         self.write_json(&dir.join("plan.json"), plan)
     }
 
+    fn read_record(&self, id: &str) -> Result<RecordIn, AppError> {
+        self.read_json_if_there(&self.run_dir(id)?.join("run.json"))?
+            .ok_or_else(|| AppError::new("err.agent.noRun").with("id", id))
+    }
+
     pub fn load(&self, id: &str) -> Result<Run, AppError> {
-        let path = self.run_dir(id)?.join("run.json");
-        let mut run: Run = self
-            .read_json_if_there(&path)?
-            .ok_or_else(|| AppError::new("err.agent.noRun").with("id", id))?;
-        // A damaged decisions file hides the decisions, not the run; the next
-        // decision reads it strictly and refuses rather than write over it.
-        run.decisions = self.load_decisions(id).unwrap_or_default();
-        Ok(run)
+        let dir = self.run_dir(id)?;
+        // A proposal that moved to another batch leaves the file an index read just before still names: read again.
+        for _ in 0..5 {
+            let RecordIn {
+                mut run,
+                proposal_index,
+            } = self.read_record(id)?;
+            if let Some(index) = proposal_index {
+                let Some(proposals) = self.read_parts(&dir, &index)? else {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    continue;
+                };
+                run.proposals = proposals;
+            }
+            // A damaged decisions file hides the decisions, not the run; the next
+            // decision reads it strictly and refuses rather than write over it.
+            run.decisions = self.load_decisions(id).unwrap_or_default();
+            return Ok(run);
+        }
+        Err(path_err(
+            "err.agent.runUnreadable",
+            &dir,
+            "a proposal or an answer of the record is missing",
+        ))
     }
 
     pub fn load_plan(&self, id: &str) -> Result<Plan, AppError> {
         self.read_json(&self.run_dir(id)?.join("plan.json"))
     }
 
+    /// The run `id` for a list: from its summary, or from the record when there is none that matches it.
+    fn summary(&self, id: &str) -> Option<Summary> {
+        let dir = self.run_dir(id).ok()?;
+        let kept: Option<SummaryFile> = self
+            .read_json_if_there(&dir.join("summary.json"))
+            .ok()
+            .flatten();
+        if let Some(kept) = kept {
+            if stamp(&dir.join("run.json")) == Some(kept.record) {
+                return Some(kept.summary);
+            }
+        }
+        let record = self.read_record(id).ok()?;
+        let mut summary = Summary::of(&record.run);
+        if let Some(index) = record.proposal_index {
+            summary.proposals = index.len();
+        }
+        Some(summary)
+    }
+
     /// Every readable run, newest first. A folder that does not read as a run
-    /// (an old format, a half-deleted one) is left out, not an error.
-    pub fn list(&self) -> Vec<Run> {
-        let mut runs: Vec<Run> = fs::read_dir(self.base())
+    /// (a half-deleted one, a stranger) is left out, not an error.
+    pub fn list(&self) -> Vec<Summary> {
+        let mut runs: Vec<Summary> = fs::read_dir(self.base())
             .into_iter()
             .flatten()
             .flatten()
             .filter_map(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
-                (name != "cache").then(|| self.load(&name).ok()).flatten()
+                (name != "cache").then(|| self.summary(&name)).flatten()
             })
             .collect();
         runs.sort_by(|a, b| b.created_ms.cmp(&a.created_ms).then(b.id.cmp(&a.id)));
@@ -828,7 +1082,6 @@ mod tests {
     fn measure_the_record_of_a_large_run() {
         let dir = fresh_dir("docmap-agent-store-measure");
         let s = Store::new(&dir);
-        let raw = "x".repeat(10 * 1024);
         let mut run = Run {
             id: "big".into(),
             ..Default::default()
@@ -840,18 +1093,29 @@ mod tests {
                 ..Default::default()
             });
         }
-        let started = std::time::Instant::now();
-        let mut written = 0u64;
-        let mut save = |run: &Run| {
-            s.save(run).unwrap();
-            written += fs::metadata(dir.join(DIR).join("big").join("run.json"))
-                .unwrap()
-                .len();
+        let mut elapsed = std::time::Duration::ZERO;
+        let own = dir.join(DIR).join("big");
+        let size_of = |path: &Path| fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        // `before`: the whole run in one file at every save, as it was until the split
+        let (mut written, mut before) = (0u64, 0u64);
+        let mut progress = |run: &Run| {
+            written += size_of(&own.join("run.json")) + size_of(&own.join("summary.json"));
+            before += serde_json::to_string_pretty(run).unwrap().len() as u64;
+        };
+        // the saves alone, not the sizes beside them
+        let mut timed = |save: &mut dyn FnMut()| {
+            let started = std::time::Instant::now();
+            save();
+            elapsed += started.elapsed();
         };
         for b in 0..batches {
             run.batches[b].state = BatchState::Asking;
-            save(&run);
-            save(&run);
+            timed(&mut || s.save_progress(&run).unwrap());
+            progress(&run);
+            timed(&mut || s.save_progress(&run).unwrap());
+            progress(&run);
+            // one answer per batch, the same text at each of its rules
+            let raw = format!("{b:>10240}");
             for r in 0..rules {
                 run.set_proposal(ProposalRec {
                     rule_id: format!("R-{b}-{r}"),
@@ -862,18 +1126,22 @@ mod tests {
                 });
             }
             run.batches[b].state = BatchState::Done;
-            save(&run);
+            timed(&mut || s.save_batch(&run, &format!("b{b}")).unwrap());
+            progress(&run);
         }
-        let elapsed = started.elapsed();
-        let size = fs::metadata(dir.join(DIR).join("big").join("run.json"))
-            .unwrap()
-            .len();
+        for kept in ["proposals", "answers"] {
+            for file in fs::read_dir(own.join(kept)).unwrap().flatten() {
+                written += size_of(&file.path());
+            }
+        }
+        let size = size_of(&own.join("run.json"));
         let listed = std::time::Instant::now();
         assert_eq!(s.list().len(), 1);
         eprintln!(
-            "MEASURE batches={batches} rules={rules} final={:.1} MB written={:.2} GB in {:.1} s; list {:.0} ms",
+            "MEASURE batches={batches} rules={rules} run.json={:.3} MB written={:.3} GB (one file: {:.2} GB) in {:.1} s; list {:.1} ms",
             size as f64 / 1e6,
             written as f64 / 1e9,
+            before as f64 / 1e9,
             elapsed.as_secs_f64(),
             listed.elapsed().as_secs_f64() * 1e3
         );
@@ -1206,5 +1474,190 @@ mod tests {
         drop(first);
         assert!(!store.held("r1"));
         assert!(store.hold("r1").unwrap().is_some());
+    }
+
+    fn long(c: char) -> String {
+        c.to_string().repeat(4000)
+    }
+
+    /// Two batches whose rules share the text of their answer, one short text, and an order that is not the batches'.
+    fn split_run() -> Run {
+        let p = |rule: &str, batch: &str, raw: String| ProposalRec {
+            rule_id: rule.into(),
+            batch: batch.into(),
+            status: "unclear".into(),
+            proposal: serde_json::json!({ "raw": raw, "proposed": true }),
+            ..Default::default()
+        };
+        let mut run = Run {
+            id: "r1".into(),
+            title: "t".into(),
+            created_ms: 7,
+            batches: ["b1", "B/2"]
+                .iter()
+                .map(|id| BatchRec {
+                    id: id.to_string(),
+                    state: BatchState::Done,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        run.proposals = vec![
+            p("C-1", "B/2", long('b')),
+            p("A-1", "b1", long('a')),
+            p("A-2", "b1", long('a')),
+            p("A-3", "b1", "short".into()),
+        ];
+        run.proposals[2].error =
+            Some(serde_json::json!({ "key": "err.agent.engine", "detail": long('a') }));
+        run
+    }
+
+    fn files_of(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn an_answer_is_kept_once_and_the_record_holds_no_text_of_it() {
+        let root = fresh_dir("docmap-agent-split");
+        let store = Store::new(&root);
+        let run = split_run();
+        store.save(&run).unwrap();
+        let own = root.join(DIR).join("r1");
+        assert_eq!(files_of(&own.join("answers")).len(), 2);
+        assert_eq!(files_of(&own.join("proposals")).len(), 2);
+        for name in ["run.json", "summary.json"] {
+            let raw = fs::read_to_string(own.join(name)).unwrap();
+            assert!(!raw.contains(&long('a')) && !raw.contains("short"), "{raw}");
+        }
+        assert_eq!(store.load("r1").unwrap(), run);
+    }
+
+    #[test]
+    fn progress_writes_no_proposal_and_a_batch_only_its_own() {
+        let root = fresh_dir("docmap-agent-progress");
+        let store = Store::new(&root);
+        let mut run = split_run();
+        store.save(&run).unwrap();
+        let parts = root.join(DIR).join("r1").join("proposals");
+        // not what the store would write: whoever writes the file again takes it away
+        let mark = |name: &str| {
+            let path = parts.join(name);
+            let body = fs::read_to_string(&path).unwrap();
+            fs::write(&path, format!("{body} \n")).unwrap();
+        };
+        let marked = |name: &str| {
+            fs::read_to_string(parts.join(name))
+                .unwrap()
+                .ends_with(" \n")
+        };
+        let other = part_name("B/2");
+        mark("p-b1.json");
+        mark(&other);
+        run.batches[0].usage.completion_tokens = 3;
+        store.save_progress(&run).unwrap();
+        assert!(marked("p-b1.json") && marked(&other));
+        run.proposals[1].status = "violation".into();
+        store.save_batch(&run, "b1").unwrap();
+        assert!(!marked("p-b1.json") && marked(&other));
+        assert_eq!(store.load("r1").unwrap(), run);
+    }
+
+    /// The form until this split, byte for byte what the store wrote then: the run itself, pretty printed.
+    #[test]
+    fn a_record_with_its_proposals_inside_is_read_and_takes_the_new_form_on_save() {
+        let root = fresh_dir("docmap-agent-old-record");
+        let store = Store::new(&root);
+        let run = split_run();
+        let own = root.join(DIR).join("r1");
+        fs::create_dir_all(&own).unwrap();
+        fs::write(
+            own.join("run.json"),
+            serde_json::to_string_pretty(&run).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(store.load("r1").unwrap(), run);
+        assert_eq!(store.list(), vec![Summary::of(&run)]);
+        assert_eq!(files_of(&own), ["run.json"], "reading writes nothing");
+        store.save(&run).unwrap();
+        assert_eq!(store.load("r1").unwrap(), run);
+        assert_eq!(store.list(), vec![Summary::of(&run)]);
+        assert!(!fs::read_to_string(own.join("run.json"))
+            .unwrap()
+            .contains(&long('a')));
+    }
+
+    #[test]
+    fn the_list_reads_the_summary_and_does_not_believe_one_of_another_record() {
+        let root = fresh_dir("docmap-agent-summary");
+        let store = Store::new(&root);
+        let mut run = split_run();
+        store.save(&run).unwrap();
+        let own = root.join(DIR).join("r1");
+        let path = own.join("summary.json");
+        assert_eq!(store.list(), vec![Summary::of(&run)]);
+        // a mark in the summary shows that the list comes from there
+        let kept = fs::read_to_string(&path).unwrap();
+        fs::write(
+            &path,
+            kept.replace("\"title\": \"t\"", "\"title\": \"mark\""),
+        )
+        .unwrap();
+        assert_eq!(store.list()[0].title, "mark");
+        // the record was written without it (a crash, an app that knows none)
+        run.title = "newer".into();
+        store.save(&run).unwrap();
+        fs::write(&path, &kept).unwrap();
+        assert_eq!(store.list(), vec![Summary::of(&run)]);
+        fs::write(&path, "{ not json").unwrap();
+        assert_eq!(store.list(), vec![Summary::of(&run)]);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(store.list(), vec![Summary::of(&run)]);
+    }
+
+    #[test]
+    fn a_proposal_the_index_does_not_name_is_not_read_and_a_missing_one_is_said() {
+        let root = fresh_dir("docmap-agent-index");
+        let store = Store::new(&root);
+        let mut run = split_run();
+        store.save(&run).unwrap();
+        // the rule is answered in another batch: the file of the old one still holds it
+        let mut moved = run.proposals[1].clone();
+        moved.batch = "B/2".into();
+        moved.status = "violation".into();
+        run.set_proposal(moved);
+        store.save_batch(&run, "B/2").unwrap();
+        assert_eq!(store.load("r1").unwrap(), run);
+        fs::remove_file(
+            root.join(DIR)
+                .join("r1")
+                .join("proposals")
+                .join("p-b1.json"),
+        )
+        .unwrap();
+        assert_eq!(
+            store.load("r1").unwrap_err().key(),
+            "err.agent.runUnreadable"
+        );
+    }
+
+    #[test]
+    fn a_batch_id_never_leads_out_of_the_folder() {
+        assert_eq!(part_name("b12"), "p-b12.json");
+        for id in ["", "../x", "a/b", "B1", "a.b", &"x".repeat(61)] {
+            let name = part_name(id);
+            assert!(
+                name.starts_with("h-") && valid_id(name.trim_end_matches(".json")),
+                "{id}: {name}"
+            );
+        }
+        assert_ne!(part_name("B1"), part_name("b1"));
     }
 }

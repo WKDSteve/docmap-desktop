@@ -490,8 +490,13 @@ impl Runner {
     pub fn list(&self, root: &Path) -> Vec<Summary> {
         Store::new(root)
             .list()
-            .iter()
-            .map(|r| Summary::of(&self.as_seen(root, r.clone())))
+            .into_iter()
+            .map(|mut s| {
+                if self.cut_off(root, &s.id, s.state) {
+                    s.state = RunState::Paused;
+                }
+                s
+            })
             .collect()
     }
 
@@ -500,13 +505,19 @@ impl Runner {
         Ok(self.as_seen(root, Store::new(root).load(id)?))
     }
 
+    /// Whether a run that says `running` has no thread behind it, here or in another process.
+    fn cut_off(&self, root: &Path, id: &str, state: RunState) -> bool {
+        let live = || {
+            self.active
+                .lock()
+                .map(|m| m.contains_key(id))
+                .unwrap_or(false)
+        };
+        state == RunState::Running && !live() && !Store::new(root).held(id)
+    }
+
     fn as_seen(&self, root: &Path, mut run: Run) -> Run {
-        let live = self
-            .active
-            .lock()
-            .map(|m| m.contains_key(&run.id))
-            .unwrap_or(false);
-        if run.state == RunState::Running && !live && !Store::new(root).held(&run.id) {
+        if self.cut_off(root, &run.id, run.state) {
             run.state = RunState::Paused;
             for b in &mut run.batches {
                 if b.state == BatchState::Asking {
@@ -606,15 +617,31 @@ fn wait_for(handles: &[JoinHandle<()>], limit: Duration) {
     }
 }
 
+/// What of the record changed since it was last written.
+#[derive(Clone, Copy)]
+enum Changed<'a> {
+    /// The batches and the run itself, no proposal.
+    Progress,
+    /// The proposals of this batch as well.
+    Batch(&'a str),
+    /// Not known: everything is written.
+    Any,
+}
+
 /// Write the record; a failure ends the run, since going on without a record
 /// would spend money on answers that cannot be kept.
-fn persist(store: &Store, run: &mut Run, stop: &Stop) -> bool {
+fn persist(store: &Store, run: &mut Run, stop: &Stop, changed: Changed) -> bool {
     // A cancel is final from the moment it was asked for, in every record written after it.
     if stop.requested() == Some(StopKind::Cancel) {
         run.state = RunState::Cancelled;
     }
     run.updated_ms = now_ms();
-    match store.save(run) {
+    let saved = match changed {
+        Changed::Progress => store.save_progress(run),
+        Changed::Batch(batch) => store.save_batch(run, batch),
+        Changed::Any => store.save(run),
+    };
+    match saved {
         Ok(()) => true,
         Err(e) => {
             run.error = Some(wire(&e));
@@ -713,7 +740,7 @@ fn execute(ctx: &Ctx, mut run: Run, plan: &Plan, stop: &Stop, refresh: bool) {
         let key = run.batches[i].key.clone();
         run.batches[i].state = BatchState::Asking;
         run.batches[i].started_ms = Some(now_ms());
-        if !persist(&store, &mut run, stop) {
+        if !persist(&store, &mut run, stop, Changed::Progress) {
             fatal = true;
             break;
         }
@@ -752,7 +779,7 @@ fn execute(ctx: &Ctx, mut run: Run, plan: &Plan, stop: &Stop, refresh: bool) {
                         run.error = Some(wire(&app));
                         fatal = true;
                     }
-                    if !persist(&store, &mut run, stop) {
+                    if !persist(&store, &mut run, stop, Changed::Progress) {
                         fatal = true;
                     }
                     if fatal {
@@ -768,7 +795,7 @@ fn execute(ctx: &Ctx, mut run: Run, plan: &Plan, stop: &Stop, refresh: bool) {
         if !from_cache {
             run.batches[i].usage = usage;
             run.usage.add(usage);
-            if !persist(&store, &mut run, stop) {
+            if !persist(&store, &mut run, stop, Changed::Progress) {
                 fatal = true;
                 break;
             }
@@ -803,7 +830,7 @@ fn execute(ctx: &Ctx, mut run: Run, plan: &Plan, stop: &Stop, refresh: bool) {
             run.batches[i].state = BatchState::Queued;
             run.error = Some(wire(&e));
             fatal = true;
-            let _ = persist(&store, &mut run, stop);
+            let _ = persist(&store, &mut run, stop, Changed::Batch(&batch_id));
             break;
         }
         let b = &mut run.batches[i];
@@ -811,7 +838,7 @@ fn execute(ctx: &Ctx, mut run: Run, plan: &Plan, stop: &Stop, refresh: bool) {
         // Found in the cache after a quit, but paid for by this run: not free.
         b.from_cache = from_cache && b.usage == Usage::default();
         b.finished_ms = Some(now_ms());
-        if !persist(&store, &mut run, stop) {
+        if !persist(&store, &mut run, stop, Changed::Batch(&batch_id)) {
             fatal = true;
             break;
         }
@@ -832,7 +859,8 @@ fn execute(ctx: &Ctx, mut run: Run, plan: &Plan, stop: &Stop, refresh: bool) {
     if run.state != RunState::Paused {
         run.finished_ms = Some(now_ms());
     }
-    if !persist(&store, &mut run, stop) {
+    // Whole: a save that failed above may have left the proposals of its batch behind.
+    if !persist(&store, &mut run, stop, Changed::Any) {
         // The disk is full or gone, and there is no other place for this: the record stays as it last was.
         eprintln!(
             "agent run {}: the last record could not be written: {:?}",
@@ -1321,6 +1349,51 @@ mod tests {
         assert_eq!(done.proposals.len(), 6);
         assert_eq!(runner.pause(&root, &run.id).unwrap().state, RunState::Done);
         wait_idle(&runner);
+    }
+
+    /// A run paused by an app that kept the proposals inside `run.json`.
+    #[test]
+    fn a_run_of_the_old_form_is_resumed_and_keeps_what_it_had() {
+        let root = fresh_dir("docmap-agent-run-old-form");
+        let hang = Arc::new(AtomicBool::new(true));
+        let on = hang.clone();
+        let fake = Fake::start(move |s| {
+            let prompt = prompt_of(s);
+            let reply = ok_reply(&prompt);
+            if on.load(Ordering::SeqCst) && !prompt.contains("R1-1") {
+                reply.after(30_000)
+            } else {
+                reply
+            }
+        });
+        let engine = FakeEngine::new(plan_of(3, &[]));
+        let runner = Runner::default();
+        let run = runner
+            .start(
+                &root,
+                start_args("llama3"),
+                engine.clone(),
+                client_of(&fake),
+            )
+            .unwrap();
+        wait_asks(&fake, 2);
+        let paused = runner.pause(&root, &run.id).unwrap();
+        wait_idle(&runner);
+        assert_eq!(paused.proposals.len(), 2);
+        let own = root.join(store::DIR).join(&run.id);
+        fs::remove_dir_all(own.join("proposals")).unwrap();
+        fs::remove_file(own.join("summary.json")).unwrap();
+        let old = serde_json::to_string_pretty(&paused).unwrap();
+        fs::write(own.join("run.json"), old).unwrap();
+
+        hang.store(false, Ordering::SeqCst);
+        runner
+            .resume(&root, &run.id, engine, client_of(&fake))
+            .unwrap();
+        let done = wait_state(&runner, &root, &run.id, RunState::Done);
+        wait_idle(&runner);
+        assert_eq!(done.proposals.len(), 6);
+        assert_eq!(done.proposals[..2], paused.proposals[..]);
     }
 
     #[test]

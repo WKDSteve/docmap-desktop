@@ -2236,8 +2236,10 @@ button.files-mark[aria-expanded="true"] {
   background: var(--accent-soft);
 }
 
+/* A line of its own below the row. The basis leaves room for the margins: a flex item does not give them up, and
+   100% beside them would reach past the list. */
 .files-cases {
-  flex: 0 0 100%;
+  flex: 0 0 calc(100% - 46px);
   box-sizing: border-box;
   margin: 2px 16px 8px 30px;
   padding: 6px 10px;

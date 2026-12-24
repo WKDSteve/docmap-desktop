@@ -362,6 +362,17 @@ try {
     expectThat('tests: a message is shown without the escape sequences of a terminal, the whole one only when asked for',
       !shown.text.includes(String.fromCharCode(27)) && shown.text.includes('FAIL scan: reads a folder once') && shown.whole.length === 1 && shown.whole[0] === false &&
         shown.names.length === 2, JSON.stringify(shown.names));
+    // The unfolded cases stay inside the list, in a wide and in a narrow window.
+    for (const width of [1280, 640]) {
+      await page.setViewportSize({ width, height: 800 });
+      const over = await page.evaluate(() => {
+        const list = document.getElementById('files-list');
+        const box = list.querySelector('.files-cases:not([hidden])');
+        return { list: list.scrollWidth - list.clientWidth, box: Math.round(box.getBoundingClientRect().right - list.getBoundingClientRect().right) };
+      });
+      expectThat(`tests: the cases of a file do not reach past the list at ${width} px`, over.list <= 0 && over.box <= 0, JSON.stringify(over));
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
     // 31 s later the export is read again: what is unfolded stays, and the focus with it.
     await page.evaluate(() => document.querySelector('#files-list .files-cases:not([hidden])').setAttribute('data-same', '1'));
     await page.clock.fastForward(31000);

@@ -103,6 +103,11 @@ impl Output {
     }
 }
 
+/// Told to every child on Windows: `cmd.exe` then looks a bare program name up on `PATH` only, never in the current
+/// folder. The engine asks git through `cmd.exe` after a `cd` into the project, and a `git.bat` in that folder would run
+/// in its place: code of a project, only because it was looked at. `cmd.exe` asks only whether the variable is there.
+pub const NO_CURRENT_DIR: &str = "NoDefaultCurrentDirectoryInExePath";
+
 /// One process to start: the program, its argv, what changes in the app's
 /// environment, and the limits. The shape of `std::process::Command` where the
 /// call sites need it, so a test can read the arguments.
@@ -205,10 +210,14 @@ impl Cmd {
                 Path::new(&self.program).display()
             ))
         })?;
+        let mut set = self.set.clone();
+        if cfg!(windows) {
+            set.push((NO_CURRENT_DIR.into(), "1".into()));
+        }
         let mut start = Start::new(self.caller, program)
             .args(self.args.iter().cloned())
             .env(Environment::Inherited {
-                set: self.set.clone(),
+                set,
                 remove: Vec::new(),
             });
         if let Some(bytes) = self.memory {
@@ -428,6 +437,29 @@ fn write_log(line: &str) {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    /// What the engine does to ask git, `cmd /c cd /d <project> && git ...`, with a program of the project's folder
+    /// under a name of its own. A shell that already has the variable proves nothing here; the CI has it not.
+    #[cfg(windows)]
+    #[test]
+    fn a_program_in_the_project_folder_is_not_run_for_a_bare_name() {
+        let dir = crate::testutil::fresh_dir("docmap-no-current-dir");
+        std::fs::write(
+            dir.join("docmap-probe.bat"),
+            "@echo ran from the project\r\n",
+        )
+        .unwrap();
+        let mut cmd = Cmd::new("docmap-desktop test", "cmd");
+        cmd.args(["/d", "/c", "cd", "/d"])
+            // `cd` does not enter a verbatim path
+            .arg(dir.to_string_lossy().trim_start_matches(r"\\?\"))
+            .args(["&&", "echo", "entered", "&&", "docmap-probe"]);
+        let out = run(&cmd, Duration::from_secs(30)).unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(said.contains("entered"), "{said}");
+        assert!(!out.success(), "{said}");
+        assert!(!said.contains("ran from the project"), "{said}");
+    }
 
     /// Not a test of its own: the child of the two memory tests below. Started
     /// as this test binary with `DOCMAP_TEST_HOLD_MB` set, it takes that much

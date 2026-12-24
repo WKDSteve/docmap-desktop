@@ -4098,7 +4098,10 @@ function restoreFilesFocus(list) {
   const row = want.left
     ? rows.find((r) => r.dataset.path && (want.left === r.dataset.path || want.left.startsWith(`${r.dataset.path}/`)))
     : null;
-  (row ?? rows[0] ?? document.querySelector("#files-crumb button"))?.focus();
+  // Into a folder: its first entry, not "..", where a second Enter would go straight out again. An empty folder has
+  // only that row.
+  const first = rows.find((r) => !r.classList.contains("up")) ?? rows[0];
+  (row ?? first ?? document.querySelector("#files-crumb button"))?.focus();
 }
 
 async function renderFiles() {

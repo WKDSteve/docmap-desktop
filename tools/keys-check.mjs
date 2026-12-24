@@ -166,7 +166,10 @@ try {
     const folder = (await focus()).text;
     await key('Enter');
     await page.waitForTimeout(300);
-    expectThat('files: after opening a folder the focus is in the list', (await focus()).inList);
+    const inside = await focus();
+    // Not on "..": a second Enter there would leave the folder that was just opened.
+    expectThat('files: after opening a folder the focus is on its first entry', inside.inList && inside.text.startsWith('docmap'),
+      `on "${inside.text}"`);
     await page.locator('#files-list .files-row.up').focus();
     await key('Enter');
     await page.waitForTimeout(300);

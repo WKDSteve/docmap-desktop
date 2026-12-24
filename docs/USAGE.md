@@ -1210,7 +1210,7 @@ opens the one that has the focus. The arrows alone open nothing, because
 opening **Rules** reads the rules of the project. In **Add project** the
 three tabs work the same way, and there the pane follows the arrows.
 
-In **Files**, a folder opened with `Enter` puts the focus on its first row,
+In **Files**, a folder opened with `Enter` puts the focus on its first entry,
 and going back up (`..` or a name in the path above the list) puts it on the
 folder you came from. In the traffic table of all projects, `Enter` on a
 column head sorts by it and a second `Enter` turns the order.

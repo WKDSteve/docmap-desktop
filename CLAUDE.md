@@ -42,9 +42,10 @@ Commits: conventional style with a scope (`fix(import): …`, `build(engine): �
   (`tauri.conf.json`) and of the web page (`web/build.mjs`) requires Trusted Types for scripts; the window creates no policy
   (`trusted-types 'none'`), the web page has one (`web/src/trusted-types.js`) that passes only the build's markup and its own worker blob.
   `node scripts/e2e/trusted-types.mjs` runs the window under that CSP in Chromium.
-- `legacy-scan` runs through the lockfile of `web` (exact devDependency, the supply-chain policy of
-  `web/pnpm-workspace.yaml` applies): `cd web && DISABLE_TELEMETRY=1 pnpm exec modern-web-guidance legacy-scan ../src --json`
-  (and `src` for the page). CI runs it as an informative step. `.claude/settings.json` turns the tool's telemetry off
+- `cd web && pnpm lint:legacy` is a CI gate: the legacy scan of the pinned scanner (an exact devDependency of `web`, the
+  supply-chain policy of `web/pnpm-workspace.yaml` applies) finds nothing in `src` and `web/src` beyond
+  `web/lint/legacy-scan.baseline.json`. A new finding is fixed, or goes there with its reason; a new version of the
+  scanner renews the file in the same commit. `.claude/settings.json` turns the tool's telemetry off
   and allows only `npx -y modern-web-guidance@latest *` (the skill's search).
 - CSS is checked against the target of `.mwgrc` by Biome's `useBaseline` (`biome.jsonc` at the root, exact devDependency of `web`): `cd web && pnpm lint:css`, a CI gate. A feature outside Baseline widely available goes behind `@supports` with its fallback before it; `user-select` needs `-webkit-user-select` right before it (a test holds that).
 - Git: in a cloud session (`CLAUDE_CODE_REMOTE` is set) never push to `main`, only to your own `claude/…` branch; a local session lands it by rebase and the device key re-signs it. Landing on `main` directly applies to local sessions only.

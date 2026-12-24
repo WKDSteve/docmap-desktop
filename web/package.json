@@ -12,7 +12,8 @@
     "test": "node --test \"test/*.test.mjs\"",
     "build": "node build.mjs",
     "e2e": "playwright test",
-    "lint:css": "node lint-css.mjs"
+    "lint:css": "node lint-css.mjs",
+    "lint:legacy": "node lint/legacy-gate.mjs && node --test lint/legacy-gate.check.mjs"
   },
   "dependencies": {
     "appkit-web": "github:WKDSteve/appkit#v0.113.4&path:web-kit",

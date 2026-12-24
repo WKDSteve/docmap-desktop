@@ -49,6 +49,7 @@ return {
 				"node-check",
 				"node-test",
 				"web-install",
+				"web-lint-legacy",
 				"web-test",
 			},
 			full = { "quick", "sidecar", "clippy", "rust-test" },
@@ -77,6 +78,8 @@ return {
 				run = { pnpm, "--dir", "web", "install", "--frozen-lockfile", "--prefer-offline" },
 				timeout = "10m",
 			},
+			-- no new legacy web pattern in the window and the page (web/lint/legacy-scan.baseline.json)
+			["web-lint-legacy"] = { run = { pnpm, "--dir", "web", "lint:legacy" }, timeout = "5m" },
 			["web-test"] = { run = { pnpm, "--dir", "web", "test" }, timeout = "10m" },
 			sidecar = { run = { "python", "-c", sidecar }, timeout = "1m", when = { os = { "windows" } } },
 			clippy = {

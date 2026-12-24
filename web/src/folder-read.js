@@ -179,6 +179,11 @@ export async function folderSignature(dir, limits = {}) {
 export async function inspectFolder(dir) {
   /** @param {any} at */
   const hasGit = async (at) => {
+    // A folder of the folder input (appkit-web/folder-input) can only be listed.
+    if (typeof at.getDirectoryHandle !== 'function') {
+      for await (const entry of at.values()) if (entry.name === '.git') return true;
+      return false;
+    }
     for (const probe of ['getDirectoryHandle', 'getFileHandle']) {
       try {
         await at[probe]('.git');

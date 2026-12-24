@@ -1,6 +1,6 @@
 # The web variant
 
-docmap-desktop as one HTML file, `docmap.html`, opened from disk in Chrome or Edge. No installation, no program, no
+docmap-desktop as one HTML file, `docmap.html`, opened from disk in Chrome or Edge (Firefox and Safari read a folder through a file field, see [Browsers](#browsers)). No installation, no program, no
 server and no request to anywhere: the window is the page of the app as it is, the engine of docmap.nvim runs inside
 the page, and a project is a folder you pick in the browser. It exists for a machine on which nothing may be
 installed or run; where the app can be installed, the app does more.
@@ -76,9 +76,22 @@ The strip under the menu bar says this on the page itself (**What is different h
 Every command the window sends has an answer in the page or a refusal that names it (`Not part of the web variant:
 <command>`); `web/test/backend.test.mjs` holds the list of commands of `src/main.js` against that.
 
+## Browsers
+
+| | Chrome, Edge | Firefox, Safari (desktop) | Safari on iPhone and iPad |
+| --- | --- | --- | --- |
+| Way to a folder | folder picker | file field that takes a folder | none: the browser does not say where a file lies |
+| Project list after a reload | kept | gone, choose the folder again | - |
+| Changes on disk | read again on focus and within 30 seconds | choose the same folder again | - |
+
+In Firefox and Safari a folder of the same name chosen again is taken for the same project: the browser tells the page
+nothing else to tell two folders apart. The whole folder is listed by the browser before the page leaves out what it
+never reads, so a large `node_modules` makes choosing it slower. The browser tests run these paths in Playwright's
+Firefox and WebKit (`web/e2e/readonly.spec.mjs`, `engines.spec.mjs`).
+
 ## Limits
 
-- **Browser:** the File System Access API, so Chrome or Edge. Another browser shows a line that says so.
+- **Browser:** see below. Chrome and Edge have the folder picker; Firefox and Safari read a folder through a file field.
 - **Size of a project:** up to 20 000 files and 256 MiB are read; a larger folder is refused as a whole (half a
   project would be a wrong map). A single file over 4 MiB is left out and the strip says how many were.
 - **What is read:** everything the engine walks. The folders it never walks (`node_modules`, `target`, `dist`,

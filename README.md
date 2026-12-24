@@ -124,7 +124,7 @@ app runs it, it does not replace it. See [The engine](#the-engine).
 ## In the browser, without installing
 
 For a machine on which nothing may be installed or run there is the **web variant**: the same window as one HTML
-file, `docmap.html`, opened from disk in Chrome or Edge. No program, no server, no request to anywhere; the engine
+file, `docmap.html`, opened from disk in Chrome or Edge (Firefox and Safari work with [limits](docs/WEB.md#browsers)). No program, no server, no request to anywhere; the engine
 of docmap.nvim runs inside the page, and a project is a folder you pick in the browser.
 
 ```

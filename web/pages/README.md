@@ -15,7 +15,9 @@ git clone https://github.com/WKDSteve/docmap-web.git
 ```
 
 1. Check the file: `Get-FileHash docmap.html` must match the line in `SHA256SUMS`.
-2. Open `file:///C:/repos/docmap-web/docmap.html` in Chrome or Edge (adjust the path).
+2. Open `file:///C:/repos/docmap-web/docmap.html` in Chrome or Edge (adjust the path). Firefox and Safari work too, but
+   read a folder once through a file field: the project list is gone after a reload, and choosing the same folder again
+   is how a change on disk gets in.
 3. Choose **Add project…**, then **Choose a folder…**, and pick a repository (or a folder that holds several: the
    page lists the checkouts inside it).
 4. A project without a map is generated at once; a map that already lies in the folder (`docs/map`) is shown as it

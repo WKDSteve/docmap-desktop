@@ -21,7 +21,10 @@ const TEXTS = {
     'skipped.one': '1 file of {name} was left out (too large, unreadable or an unusable name).',
     'skipped.many': '{n} files of {name} were left out (too large, unreadable or an unusable name).',
     'picker.missing':
-      'This browser cannot open a folder: the page needs the File System Access API (Chrome or Edge).',
+      'This browser cannot open a folder: the page needs the File System Access API (Chrome or Edge) or a folder field.',
+    'folder.input':
+      'This browser has no folder picker: a folder is read once, as it is when you choose it, and the project list is ' +
+      'gone after a reload. Choose the same folder again to see changes.',
     'menu.unavailable': 'Not part of the web variant',
     'start.failed': 'The engine did not start',
   },
@@ -44,7 +47,11 @@ const TEXTS = {
     'skipped.one': '1 Datei von {name} wurde ausgelassen (zu groß, nicht lesbar oder ein unbrauchbarer Name).',
     'skipped.many': '{n} Dateien von {name} wurden ausgelassen (zu groß, nicht lesbar oder ein unbrauchbarer Name).',
     'picker.missing':
-      'Dieser Browser kann keinen Ordner öffnen: Die Seite braucht die File System Access API (Chrome oder Edge).',
+      'Dieser Browser kann keinen Ordner öffnen: Die Seite braucht die File System Access API (Chrome oder Edge) oder ' +
+      'ein Ordner-Feld.',
+    'folder.input':
+      'Dieser Browser hat keinen Ordner-Dialog: Ein Ordner wird einmal gelesen, so wie er beim Wählen ist, und die ' +
+      'Projektliste ist nach dem Neuladen weg. Wähle denselben Ordner erneut, um Änderungen zu sehen.',
     'menu.unavailable': 'Nicht Teil der Web-Variante',
     'start.failed': 'Die Engine ist nicht gestartet',
   },

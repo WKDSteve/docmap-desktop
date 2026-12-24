@@ -67,7 +67,8 @@ import {
   sortPortfolio,
   trafficNews,
 } from "./lib/traffic.js";
-import { testsLine } from "./lib/test-state.js";
+import { testsLine, testState } from "./lib/test-state.js";
+import { casesOf, fileIndex, firstRedFolder, rowMark, unlisted } from "./lib/test-files.js";
 import {
   scanLanguages,
   invalidateLanguages,
@@ -3364,6 +3365,20 @@ async function renderTests(p) {
   if (view.selectedId !== p.id) return;
   els.tests.dataset.project = p.id;
   els.tests.hidden = !putTestState(els.tests, states.get(p.id));
+  // Red is listed case by case in Files: a way there, to the first folder that has one.
+  const index = fileTestsOf(states.get(p.id));
+  const folder = index ? firstRedFolder(index) : null;
+  if (folder === null || els.tests.hidden) return;
+  const show = document.createElement("button");
+  show.type = "button";
+  show.className = "tests-show";
+  show.textContent = t("tests.files.show");
+  show.addEventListener("click", () => {
+    setPane("files");
+    filesPath = folder;
+    renderFiles();
+  });
+  els.tests.append(" ", show);
 }
 
 /** A day, in the reader's own date format. `null` if the value is unusable. */
@@ -4118,6 +4133,8 @@ async function renderFiles() {
     filesFocus = null;
     list.replaceChildren();
     crumb.textContent = "";
+    // The line about tests belongs to a list that is no longer shown.
+    document.getElementById("files-tests").hidden = true;
     const li = document.createElement("li");
     li.className = "files-msg";
     li.textContent = errorText(e);
@@ -4238,6 +4255,242 @@ async function renderFiles() {
     list.append(li);
   });
   restoreFilesFocus(list);
+  showFileTests(mine);
+}
+
+// ---------------------------------------------------------------------
+// Tests on the rows of the file list
+//
+// What testing.nvim last exported about this project (`test_states`, the same answer the overview's line reads), laid
+// onto the rows: a file says how many of its cases were red, a folder how many lie below it, and a file's mark unfolds
+// its cases. Only red is marked: the export lists the red cases and not the test files, so a row without a mark is not
+// a row that passed. Read when the pane of a selected project is open, never for a project that is only listed.
+// Logic: lib/test-files.js.
+// ---------------------------------------------------------------------
+
+/** Windows and macOS do not tell `A.lua` from `a.lua`; the export and the disk may spell a path either way. */
+const CASELESS_PATHS = /win|mac/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? "");
+
+/** How often an open file list reads the export again. */
+const FILE_TESTS_EVERY_MS = 30_000;
+
+/** The files whose cases are unfolded, by path; emptied with every other folder. */
+const filesCasesOpen = new Set();
+let filesCasesFolder = null;
+let fileTestsTimer = 0;
+
+/** The red cases of one answer of `test_states` by file, or null when it says nothing about files. */
+function fileTestsOf(entry) {
+  if (!entry || entry.status !== "ok") return null;
+  const state = testState(entry.source);
+  return state.state === "unknown" ? null : fileIndex(state, CASELESS_PATHS);
+}
+
+/** Read the export for the project of the list and mark the rows; `mine` is the drawing it belongs to. */
+async function showFileTests(mine) {
+  const id = view.selectedId;
+  const states = await readTestStates();
+  if (mine !== filesSeq || !filesOpen || view.selectedId !== id) return;
+  drawFileTests(fileTestsOf(states.get(id)), states.get(id));
+  clearTimeout(fileTestsTimer);
+  // The same rows again later: the export changes with every test run, the list only when the reader moves.
+  fileTestsTimer = setTimeout(() => showFileTests(mine), FILE_TESTS_EVERY_MS);
+}
+
+function drawFileTests(index, entry) {
+  const list = document.getElementById("files-list");
+  const line = document.getElementById("files-tests");
+  // What is unfolded belongs to one folder of one project.
+  const folder = JSON.stringify([view.selectedId, filesPath]);
+  if (filesCasesFolder !== folder) {
+    filesCasesFolder = folder;
+    filesCasesOpen.clear();
+  }
+  const rows = [...list.querySelectorAll("button.files-row[data-path]")];
+
+  line.hidden = !index || !putTestState(line, entry);
+  if (index && !line.hidden) {
+    const more = [];
+    if (index.outdated) more.push(t("tests.files.outdated", { count: index.stale }));
+    const lost = unlisted(index, filesPath, rows.map((r) => r.dataset.path));
+    if (lost > 0) more.push(t("tests.files.unlisted", { count: lost }));
+    if (index.omitted > 0) more.push(t("tests.files.omitted", { count: index.omitted }));
+    if (index.astray > 0) more.push(t("tests.files.astray", { count: index.astray }));
+    if (more.length > 0) line.append(" ", more.join(" "));
+    line.removeAttribute("title");
+  }
+
+  for (const row of rows) {
+    const li = row.parentElement;
+    const isDir = row.classList.contains("dir");
+    const mark = index ? rowMark(index, row.dataset.path, isDir) : null;
+    const cases = mark && !isDir ? casesOf(index, row.dataset.path) : null;
+    // Drawn again only when it says something else: an unfolded file keeps its nodes, and with them the focus and
+    // whatever the reader unfolded inside.
+    const says = JSON.stringify([mark, cases]);
+    if (li.dataset.tests === says) continue;
+    li.dataset.tests = says;
+    // Only what is inside this row's own mark and cases: the focus of another row is not this row's to move.
+    const hadFocus = document.activeElement !== row && li.contains(document.activeElement);
+    li.querySelectorAll(".files-mark, .files-cases").forEach((n) => n.remove());
+    row.removeAttribute("aria-describedby");
+    if (!mark) {
+      filesCasesOpen.delete(row.dataset.path);
+      if (hadFocus) row.focus();
+      continue;
+    }
+    // A sign and a word: red is not said by colour, and "last red" does not read like a result of today.
+    const text = (mark.last ? "◷ " : "✕ ") + (mark.last ? t("tests.files.lastRed", { count: mark.count }) : t("tests.files.red", { count: mark.count }));
+    const id = `files-mark-${rows.indexOf(row)}`;
+    if (isDir) {
+      const tag = document.createElement("span");
+      tag.className = "files-mark" + (mark.last ? " last" : "");
+      tag.textContent = text;
+      row.insertBefore(tag, row.querySelector(".m"));
+      continue;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = id;
+    button.className = "files-mark" + (mark.last ? " last" : "");
+    button.textContent = text;
+    button.title = t("tests.files.markTitle");
+    // Reached with Right from its row: the list stays one stop for Tab.
+    button.tabIndex = -1;
+    button.setAttribute("aria-controls", `${id}-cases`);
+    button.addEventListener("click", () => toggleCases(row, !filesCasesOpen.has(row.dataset.path), false));
+    row.setAttribute("aria-describedby", id);
+    li.append(button, casesBox(row, `${id}-cases`, cases));
+    const open = filesCasesOpen.has(row.dataset.path);
+    button.setAttribute("aria-expanded", String(open));
+    li.querySelector(".files-cases").hidden = !open;
+    if (hadFocus) (open ? li.querySelector(".files-cases") : row).focus();
+  }
+}
+
+/** The red cases of one file, as text. Nothing of the export is taken for markup or for a path to open. */
+function casesBox(row, id, cases) {
+  const path = row.dataset.path;
+  const box = document.createElement("div");
+  box.id = id;
+  box.className = "files-cases";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", t("tests.files.cases", { file: path }));
+  box.tabIndex = -1;
+  box.hidden = true;
+  const ul = document.createElement("ul");
+  for (const c of cases.shown) {
+    const li = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "files-case-head";
+    const name = document.createElement("span");
+    name.className = "files-case-name";
+    name.textContent = c.name;
+    head.append(name);
+    if (c.ms !== null) {
+      const ms = document.createElement("span");
+      ms.className = "files-case-ms";
+      ms.textContent = t("tests.files.ms", { ms: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(c.ms) });
+      head.append(ms);
+    }
+    if (c.line !== null && c.line > 0) {
+      const at = document.createElement("button");
+      at.type = "button";
+      at.className = "files-case-line";
+      at.textContent = t("tests.files.line", { line: c.line });
+      at.title = t("tests.files.lineTitle");
+      // The path is the row's own, the one the list read from the disk; the export gives only the number.
+      at.addEventListener("click", () =>
+        invoke("open_in_editor", { id: view.selectedId, path, line: c.line }).catch((err) => say(errorText(err)))
+      );
+      head.append(at);
+    }
+    li.append(head);
+    const message = document.createElement("p");
+    message.className = "files-case-msg";
+    message.textContent = c.message.short || t("tests.files.noMessage");
+    li.append(message);
+    if (c.message.cut) {
+      const whole = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = t("tests.files.whole");
+      const pre = document.createElement("pre");
+      pre.textContent = c.message.whole;
+      // It scrolls when the message is long, so the keyboard has to reach it.
+      pre.tabIndex = 0;
+      whole.append(summary, pre);
+      li.append(whole);
+    }
+    ul.append(li);
+  }
+  box.append(ul);
+  if (cases.more > 0) {
+    const more = document.createElement("p");
+    more.className = "files-case-more";
+    more.textContent = t("tests.files.more", { count: cases.more });
+    box.append(more);
+  }
+  // Left and Escape go back to the row, as Right came from it.
+  box.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" && ev.key !== "ArrowLeft") return;
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    toggleCases(row, false, true);
+  });
+  return box;
+}
+
+/** Unfold or fold the cases of a file's row; `moveFocus`: into the cases when they open, back to the row when they close. */
+function toggleCases(row, open, moveFocus) {
+  const li = row.parentElement;
+  const box = li.querySelector(".files-cases");
+  const mark = li.querySelector("button.files-mark");
+  if (!box || !mark) return;
+  if (open) filesCasesOpen.add(row.dataset.path);
+  else filesCasesOpen.delete(row.dataset.path);
+  box.hidden = !open;
+  mark.setAttribute("aria-expanded", String(open));
+  if (!moveFocus) return;
+  if (open) (box.querySelector("button, summary") ?? box).focus();
+  else row.focus();
+}
+
+// The list by keyboard: one stop for Tab, Up and Down from row to row, Home and End, Right into the cases of a file
+// that has some and Left out of them. Enter does what a click does.
+{
+  const list = document.getElementById("files-list");
+  const rowsOf = () => [...list.querySelectorAll("button.files-row")];
+  /** The one row Tab stops at: the one that had the focus last, else the first. */
+  const keepOneStop = (at) => {
+    const rows = rowsOf();
+    const stop = rows.includes(at) ? at : rows[0];
+    for (const r of rows) r.tabIndex = r === stop ? 0 : -1;
+  };
+  new MutationObserver(() => keepOneStop(document.activeElement)).observe(list, { childList: true });
+  list.addEventListener("focusin", (ev) => {
+    if (ev.target.classList?.contains("files-row")) keepOneStop(ev.target);
+  });
+  list.addEventListener("keydown", (ev) => {
+    const row = ev.target.closest?.("button.files-row");
+    if (!row || ev.target !== row || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    const rows = rowsOf();
+    const at = rows.indexOf(row);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[ev.key];
+    if (to !== undefined) {
+      ev.preventDefault();
+      rows[Math.max(0, Math.min(rows.length - 1, to))]?.focus();
+      return;
+    }
+    const hasCases = Boolean(row.parentElement.querySelector(".files-cases"));
+    if (ev.key === "ArrowRight" && hasCases) {
+      ev.preventDefault();
+      toggleCases(row, true, true);
+    } else if (ev.key === "ArrowLeft" && hasCases && filesCasesOpen.has(row.dataset.path)) {
+      ev.preventDefault();
+      toggleCases(row, false, true);
+    }
+  });
 }
 
 /**

@@ -2180,6 +2180,138 @@ button:focus-visible {
   font-size: 11.5px;
 }
 
+/* The row and, for a file with red cases, its mark beside it and its cases below it. */
+.files-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.files-list li > .files-row {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.files-tests {
+  margin: 0;
+  padding: 4px 16px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.files-tests[data-state="red"] {
+  color: var(--ink);
+}
+
+/* Words and a sign, in the ink of the text: the state is read, not seen as a colour. */
+.files-mark {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* The last known state reads quieter than a current one, and says so in its words. */
+.files-mark.last {
+  font-weight: normal;
+  font-style: italic;
+  color: var(--muted);
+}
+
+button.files-mark {
+  margin: 0 12px 0 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+button.files-mark:hover,
+button.files-mark[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+
+.files-cases {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  margin: 2px 16px 8px 30px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.files-cases[hidden] {
+  display: none;
+}
+
+.files-cases ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.files-cases li {
+  display: block;
+  padding: 4px 0;
+}
+
+.files-case-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.files-case-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.files-case-ms {
+  color: var(--muted);
+}
+
+.files-case-line,
+.tests-show {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.files-case-msg,
+.files-cases pre {
+  margin: 2px 0 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.files-cases pre {
+  max-height: 16em;
+  overflow: auto;
+}
+
+.files-cases summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.files-case-more {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
 .files-msg {
   padding: 14px 16px;
   color: var(--muted);

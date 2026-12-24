@@ -45,6 +45,8 @@ export function testState(source) {
       line: count(c.line),
       status: text(c.status),
       message: text(c.message),
+      name: text(c.name),
+      ms: typeof c.duration_ms === 'number' && Number.isFinite(c.duration_ms) && c.duration_ms >= 0 ? c.duration_ms : null,
     }));
   const redTotal = count(doc.cases_red);
   const stale = count(local.stale);

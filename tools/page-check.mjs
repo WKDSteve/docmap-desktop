@@ -107,6 +107,33 @@ try {
       await page.evaluate((name) => document.getElementById(name).close(), id);
     }
   }
+  // The file list of a project with red tests, the cases of one file unfolded: marks, the line above the list, a
+  // message and its whole text.
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute('data-theme', t);
+      document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+      const s = document.querySelector('#projects');
+      s.value = 'p3';
+      s.dispatchEvent(new Event('change'));
+    }, theme);
+    await page.waitForSelector('#projbar:not([hidden])');
+    await page.locator('.viewtabs [data-pane="files"]').click();
+    await page.locator('#files-list .files-row[data-path="tests"]').click();
+    const mark = page.locator('#files-list button.files-mark').first();
+    await mark.click();
+    await page.locator('#files-list .files-cases:not([hidden]) summary').first().click();
+    // Without the unfolded cases the check below would pass over nothing.
+    if ((await page.locator('#files-list .files-cases:not([hidden]) pre').count()) === 0) {
+      console.log(`FAILED ${theme}: the cases of a file with red tests are unfolded`);
+      failed.push(`${theme}: the cases of a file are not unfolded`);
+    }
+    await check(`${theme}: the file list with the red cases of a file`);
+    await mark.hover();
+    await check(`${theme}: the mark of a file under the pointer`);
+    await page.mouse.move(0, 0);
+    await page.locator('.viewtabs [data-pane="map"]').click();
+  }
   // The run view of an agent run, with the decision of one proposal open: its fields, its buttons, the waiver form,
   // an outdated proposal and a decided one (the stub's run-0: D-02 a violation, D-03 outdated).
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));

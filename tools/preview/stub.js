@@ -203,21 +203,37 @@ const SURVEY = {
   found: { via: "root", dir: "C:/Users/me/AppData/Local/nvim-data/github_stats.nvim/digest", repos: 6, newest: Math.floor(Date.now() / 1000) - 86400 }
 };
 
+/** The red cases of a project that has some, against the folders `file_tree` answers: two in one file (one with a
+ *  long message and the escape sequences of a terminal), one whose path differs in case and slash, one in a file the
+ *  tree does not list, one outside `tests`. */
+const ESC = String.fromCharCode(27);
+const RED_CASES = [
+  { id: "tests/a_spec.lua::scan::skips a nested repository", file: "tests/a_spec.lua", line: 41, status: "fail",
+    name: "scan: skips a nested repository", duration_ms: 12.4, message: "expected 0, got 1" },
+  { id: "tests/a_spec.lua::scan::reads a folder once", file: "tests/a_spec.lua", line: 88, status: "fail",
+    name: "scan: reads a folder once", duration_ms: 1477.7,
+    message: `${ESC}[31mFAIL${ESC}[0m scan: reads a folder once: expected the walk to open every folder a single time, got two reads of lua/docmap\n`
+      + Array.from({ length: 30 }, (_, i) => `  stack traceback line ${i + 1}: lua/docmap/core/scan.lua:${100 + i}: in function 'walk'`).join("\n") },
+  { id: "Tests\\B_Spec.lua::serve", file: "Tests\\B_Spec.lua", line: null, status: "error", name: null, duration_ms: null, message: null },
+  { id: "tests/gone_spec.lua::x", file: "tests/gone_spec.lua", line: 3, status: "fail", name: "a case of a deleted file", duration_ms: 2, message: "expected true" },
+  { id: "lua/init.lua::doctest", file: "lua/init.lua", line: 7, status: "fail", name: "doctest of setup()", duration_ms: 3.1, message: "expected a table" },
+];
+
 /** One project per test state; the rest is not in the export. */
 const TESTS = {
   p1: { verdict: "green", partial: false, stale: 0 },
-  p2: { verdict: "red", partial: false, stale: 51, red: 4 },
-  p3: { verdict: "green", partial: false, stale: 3 },
+  p2: { verdict: "red", partial: false, stale: 51, red: 4, cases: true },
+  p3: { verdict: "red", partial: false, stale: 0, red: 5, cases: true },
   p5: { verdict: "green-partial", partial: true, stale: 0 },
 };
 
 function testEntry(id) {
   const l = TESTS[id];
   if (!l) return { id, status: id === "p4" ? "ambiguous" : "missing", source: null };
-  const { red = 0, ...local } = l;
+  const { red = 0, cases = false, ...local } = l;
   return { id, status: "ok", source: JSON.stringify({
     schema: "testing-export/1", kind: "repo", local_read: true,
-    repo: { local: { ...local, ts: daysAgo(2), commit: null } }, cases: [], cases_red: red,
+    repo: { local: { ...local, ts: daysAgo(2), commit: null } }, cases: cases ? RED_CASES : [], cases_red: red,
   }) };
 }
 
@@ -431,6 +447,11 @@ const R = {
       lua: [
         { name: "docmap", path: "lua/docmap", isDir: true },
         { name: "init.lua", path: "lua/init.lua", isDir: false, size: 900 },
+      ],
+      tests: [
+        { name: "a_spec.lua", path: "tests/a_spec.lua", isDir: false, size: 3100 },
+        { name: "b_spec.lua", path: "tests/b_spec.lua", isDir: false, size: 1200 },
+        { name: "c_spec.lua", path: "tests/c_spec.lua", isDir: false, size: 800 },
       ],
     })[a.sub ?? ""] ?? [],
   }),

@@ -888,6 +888,32 @@ two repositories in the export, or two projects in the workspace, share that nam
 the state is *unknown* rather than a guess. The order of the overview does not
 depend on the tests.
 
+### Red tests in Files
+
+With a result for the selected project, **Files** shows where its red tests are.
+Beside the line in the pane of a project with red tests, **Show in Files** opens
+the first folder that has one.
+
+| On the row | What it means |
+|---|---|
+| *✕ 3 red* on a folder | Three red cases lie in files below this folder. |
+| *✕ 2 red* on a file | Two cases of this file were red. Press the mark to see them. |
+| *◷ last red: 2* | The same, from a result that is older than the test files: some of them changed since that run, so this is the last known state and may no longer be true. |
+| nothing | No red case was exported for this row. That is not "passed": the export lists the red cases, not the files that ran. |
+
+The cases of a file open under its row: the name of the case, how long it took,
+the first line of its message, and **line 41**, which opens the file there in your
+editor. A long message is shortened; **Whole message** unfolds it. At most 20
+cases of a file are listed, the rest is a number.
+
+The line above the list gives the result and its day, and what no row can show:
+red cases in files that are not listed here (deleted or renamed since the run, or
+left out of the list), and red cases the export counted without listing them.
+
+The list reads the export again every 30 seconds while it is open; what you
+unfolded stays unfolded. Messages are shown as plain text, without the colour
+codes of a terminal.
+
 ## GitHub traffic
 
 **Optional, read-only, and this app never talks to GitHub or sees a token.**
@@ -1209,6 +1235,11 @@ ends, `Home` and `End` go to the first and the last, and `Enter` or `Space`
 opens the one that has the focus. The arrows alone open nothing, because
 opening **Rules** reads the rules of the project. In **Add project** the
 three tabs work the same way, and there the pane follows the arrows.
+
+**Files** is one stop for `Tab` as well: `↓`/`↑` go from row to row, `Home`
+and `End` to the first and the last. On a file with red tests, `→` unfolds its
+cases and goes into them (`Tab` moves between their buttons), and `←` or
+`Esc` folds them and returns to the row.
 
 In **Files**, a folder opened with `Enter` puts the focus on its first entry,
 and going back up (`..` or a name in the path above the list) puts it on the

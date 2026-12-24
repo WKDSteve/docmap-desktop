@@ -51,7 +51,8 @@ try {
     await new Promise((r) => setTimeout(r, 100));
   }
   browser = await chromium.launch({ channel: 'chrome' });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // The texts are compared in English, whatever the language of the machine.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(String(e)));
@@ -286,6 +287,116 @@ try {
     expectThat('traffic: every other column says that it is not the sorted one',
       second.slice(1).every((v) => v === 'none'), second.join(' '));
     await page.evaluate(() => document.getElementById('trafficallbox').close());
+  }
+
+  // ---- Tests on the rows of the file list: marks, the cases of a file, and the keys of the list --------------------
+  {
+    const choose = async (id) => {
+      await page.evaluate((value) => {
+        document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+        const s = document.querySelector('#projects');
+        s.value = value;
+        s.dispatchEvent(new Event('change'));
+      }, id);
+      await page.waitForSelector('#projbar:not([hidden])');
+      await page.locator('.viewtabs [data-pane="files"]').click();
+      await page.waitForSelector('#files-list .files-row[data-path]');
+      await page.waitForTimeout(300);
+    };
+    const marks = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll('#files-list li')]
+            .filter((li) => li.querySelector('.files-mark'))
+            .map((li) => [li.querySelector('.files-row').dataset.path, li.querySelector('.files-mark').textContent]),
+        ),
+      );
+    const line = () => page.evaluate(() => { const l = document.getElementById('files-tests'); return l.hidden ? null : l.textContent; });
+    const at = () =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return { row: a?.classList.contains('files-row') ? (a.dataset.path ?? '..') : null, inCases: Boolean(a?.closest('.files-cases')) };
+      });
+    const open = (path) =>
+      page.evaluate((p) => {
+        const li = document.querySelector(`#files-list .files-row[data-path="${p}"]`).parentElement;
+        return { shown: !li.querySelector('.files-cases').hidden, says: li.querySelector('button.files-mark').getAttribute('aria-expanded') };
+      }, path);
+
+    // The clock of the page is ours from here: the list reads the export again every 30 s.
+    await page.clock.install();
+    await choose('p3');
+    let found = await marks();
+    expectThat('tests: a folder says how many red cases lie below it, a file how many it has',
+      found.tests === '✕ 4 red' && found.lua === '✕ 1 red' && Object.keys(found).length === 2, JSON.stringify(found));
+    expectThat('tests: the line above the list gives the result and its day', /^Tests: 5 red · /.test((await line()) ?? ''), String(await line()));
+    expectThat('tests: the list is one stop for Tab',
+      (await page.evaluate(() => [...document.querySelectorAll('#files-list button')].filter((b) => b.tabIndex === 0).length)) === 1);
+    await page.locator('#files-list .files-row').first().focus();
+    await key('ArrowDown');
+    expectThat('tests: ArrowDown goes to the next row', (await at()).row === 'tests', JSON.stringify(await at()));
+    await key('End');
+    expectThat('tests: End goes to the last row', (await at()).row === 'README.md');
+    await key('Home');
+    expectThat('tests: Home goes to the first row', (await at()).row === 'lua');
+    await key('ArrowRight');
+    expectThat('tests: Right on a folder opens nothing', (await at()).row === 'lua');
+    await key('ArrowDown');
+    await key('Enter');
+    await page.waitForSelector('#files-list .files-row[data-path="tests/a_spec.lua"]');
+    await page.waitForTimeout(300);
+    found = await marks();
+    expectThat('tests: a path of the export matches its row in another case and with the other slash',
+      found['tests/a_spec.lua'] === '✕ 2 red' && found['tests/b_spec.lua'] === '✕ 1 red' && !('tests/c_spec.lua' in found), JSON.stringify(found));
+    expectThat('tests: a red case in a file the list does not show is counted in the line',
+      ((await line()) ?? '').includes('1 red case is in a file that is not listed here.'), String(await line()));
+    expectThat('tests: after Enter the focus is on the first entry', (await at()).row === 'tests/a_spec.lua');
+    await key('ArrowRight');
+    let state = await open('tests/a_spec.lua');
+    expectThat('tests: Right unfolds the cases of the file and goes into them',
+      state.shown && state.says === 'true' && (await at()).inCases, JSON.stringify([state, await at()]));
+    const shown = await page.evaluate(() => {
+      const box = document.querySelector('#files-list .files-cases:not([hidden])');
+      return { text: box.textContent, whole: [...box.querySelectorAll('details')].map((d) => d.open), names: [...box.querySelectorAll('.files-case-name')].map((n) => n.textContent) };
+    });
+    expectThat('tests: a message is shown without the escape sequences of a terminal, the whole one only when asked for',
+      !shown.text.includes(String.fromCharCode(27)) && shown.text.includes('FAIL scan: reads a folder once') && shown.whole.length === 1 && shown.whole[0] === false &&
+        shown.names.length === 2, JSON.stringify(shown.names));
+    // 31 s later the export is read again: what is unfolded stays, and the focus with it.
+    await page.evaluate(() => document.querySelector('#files-list .files-cases:not([hidden])').setAttribute('data-same', '1'));
+    await page.clock.fastForward(31000);
+    await page.waitForTimeout(300);
+    state = await open('tests/a_spec.lua');
+    expectThat('tests: reading the export again keeps the cases unfolded and the focus in them',
+      state.shown && (await at()).inCases && (await page.evaluate(() => document.querySelector('#files-list .files-cases:not([hidden])')?.dataset.same)) === '1');
+    await key('Escape');
+    state = await open('tests/a_spec.lua');
+    expectThat('tests: Escape folds the cases and goes back to the row',
+      !state.shown && state.says === 'false' && (await at()).row === 'tests/a_spec.lua', JSON.stringify([state, await at()]));
+    await key('ArrowRight');
+    await key('ArrowLeft');
+    expectThat('tests: Left does the same', !(await open('tests/a_spec.lua')).shown && (await at()).row === 'tests/a_spec.lua');
+    await page.locator('#files-list .files-row[data-path="tests/a_spec.lua"] + button.files-mark').click();
+    expectThat('tests: a click on the mark unfolds the cases', (await open('tests/a_spec.lua')).shown);
+
+    // From the line of the project to the first folder with a red case.
+    await page.locator('.viewtabs [data-pane="map"]').click();
+    await page.locator('#proj-tests .tests-show').click();
+    await page.waitForTimeout(400);
+    expectThat('tests: "Show in Files" opens the first folder that has a red case',
+      (await page.evaluate(() => !document.getElementById('files').hidden && document.querySelector('#files-crumb .here')?.textContent)) === 'lua',
+      String(await page.evaluate(() => document.querySelector('#files-crumb')?.textContent)));
+
+    // A result older than the test files: red stays, and reads as the last known state.
+    await choose('p2');
+    found = await marks();
+    expectThat('tests: red of an outdated result reads "last red"', found.tests === '◷ last red: 4' && found.lua === '◷ last red: 1', JSON.stringify(found));
+    expectThat('tests: the line says that the result is outdated',
+      ((await line()) ?? '').includes('51 test files changed since that run'), String(await line()));
+    // No result that can be assigned: the list is the one it was.
+    await choose('p4');
+    expectThat('tests: without a result the list has no mark and no line',
+      Object.keys(await marks()).length === 0 && (await line()) === null);
   }
 
   if (problems.length > 0) {

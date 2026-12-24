@@ -8,6 +8,7 @@
 return {
 	id = "docmap-desktop.web-rules",
 	title = "docmap-desktop: the web-platform rules hold in the real window",
+	task = "docmap-desktop/abnahme-runde-docmap-desktop-in-der-echten-app-im-browser",
 	engine = "webview",
 	app = "window",
 	sizes = { { cols = 1400, rows = 900 } },
@@ -46,6 +47,7 @@ return {
 		},
 	},
 	judge = {
-		"The window looks as it did before; the fields in Settings and in the feedback dialog read comfortably at their new size",
+		"The window looks as it did before; the fields in Settings and in the feedback dialog read comfortably"
+			.. " at their new size",
 	},
 }

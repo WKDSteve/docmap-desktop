@@ -709,8 +709,21 @@ impl Store {
             let sha = self.write_answer(&run.id, long)?;
             *text = serde_json::json!({ ANSWER_REF: sha });
         }
-        let dir = self.ensure_below(&format!("{}/proposals", run.id))?;
-        self.write_json(&dir.join(part_name(batch)), &part)
+        let path = self
+            .ensure_below(&format!("{}/proposals", run.id))?
+            .join(part_name(batch));
+        // A rule that is in another batch by now stays here: until `run.json` is written, its index still names it here.
+        let before: Vec<ProposalRec> = self
+            .read_json_if_there(&path)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        for p in before {
+            if part.iter().all(|q| q.rule_id != p.rule_id) {
+                part.push(p);
+            }
+        }
+        self.write_json(&path, &part)
     }
 
     /// Keep a text under its hash, once.
@@ -1646,6 +1659,26 @@ mod tests {
             store.load("r1").unwrap_err().key(),
             "err.agent.runUnreadable"
         );
+    }
+
+    /// An answer from the chat can move a rule to another batch. A save cut off before `run.json` leaves the old record.
+    #[test]
+    fn a_save_cut_off_before_the_record_leaves_the_run_as_it_was() {
+        let root = fresh_dir("docmap-agent-cut-off");
+        let store = Store::new(&root);
+        let run = split_run();
+        store.save(&run).unwrap();
+        let record = root.join(DIR).join("r1").join("run.json");
+        let before = fs::read(&record).unwrap();
+        let mut next = run.clone();
+        let mut moved = next.proposals[1].clone();
+        moved.batch = "B/2".into();
+        moved.status = "violation".into();
+        next.set_proposal(moved);
+        store.save(&next).unwrap();
+        assert_eq!(store.load("r1").unwrap(), next);
+        fs::write(&record, before).unwrap();
+        assert_eq!(store.load("r1").unwrap(), run);
     }
 
     #[test]

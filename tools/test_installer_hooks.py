@@ -2,7 +2,8 @@
 
 The setup here is a small one around the hooks: silent, without a window, no entry in the registry, everything in a
 folder of the test. The program it calls is a stand-in that writes its arguments into a file, so nothing of the person
-is touched. Needs makensis (the one the Tauri CLI fetched, or one on the machine) and Windows; skipped without.
+is touched. Needs makensis (the one the Tauri CLI fetched, or one on the machine) and Windows; skipped without. Run as a
+program it then prints a line that starts with `n/a`.
 """
 
 import os
@@ -102,4 +103,7 @@ class InstallerHooks(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # A run that checks nothing says so in a line of its own: "OK (skipped=3)" at the end of a green step is not read.
+    if not (sys.platform == "win32" and makensis()):
+        print("n/a  the setup's choice of the PATH entry: no makensis on this machine, nothing was checked", flush=True)
     unittest.main()

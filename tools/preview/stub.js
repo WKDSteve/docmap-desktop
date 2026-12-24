@@ -420,7 +420,20 @@ const R = {
   about_info: () => ({ app: "docmap-desktop", version: "0.1.0" }),
   project_icon: () => null,
   editor_command: () => "nvim",
-  file_tree: () => ({ name: "root", children: [] }),
+  // One folder at a time, as the engine answers: two levels of folders, so that going in and out can be looked at.
+  file_tree: (a) => ({
+    entries: ({
+      "": [
+        { name: "lua", path: "lua", isDir: true },
+        { name: "tests", path: "tests", isDir: true, skipped: true },
+        { name: "README.md", path: "README.md", isDir: false, size: 4200 },
+      ],
+      lua: [
+        { name: "docmap", path: "lua/docmap", isDir: true },
+        { name: "init.lua", path: "lua/init.lua", isDir: false, size: 900 },
+      ],
+    })[a.sub ?? ""] ?? [],
+  }),
   // `pick-folder`'s dialog.open below always answers this path, so this is
   // the one shape worth previewing: not itself a repository, a mix of
   // already-added names (from PROJECTS, matched by name to exercise the

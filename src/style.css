@@ -1378,7 +1378,8 @@ button:focus-visible {
 /* Both header rows/columns stay put while the grid scrolls underneath --
    the one thing that makes a 30-project matrix readable instead of a scroll
    of numbers nobody can trace back to a name. The corner cell needs both. */
-.matrix-table thead th {
+.matrix-table thead th,
+.matrix-table thead td {
   position: sticky;
   top: 0;
   background: var(--bg);
@@ -1390,7 +1391,7 @@ button:focus-visible {
   background: var(--bg);
   z-index: 1;
 }
-.matrix-table thead th:first-child {
+.matrix-table thead td:first-child {
   left: 0;
   z-index: 2;
 }
@@ -2291,6 +2292,11 @@ body.has-bar {
 
 .projbar[hidden] {
   display: none;
+}
+
+/* The panel of the map tab is only a name for the frame: the frame stays the child of the column that it was. */
+.mappane {
+  display: contents;
 }
 
 .viewtabs {

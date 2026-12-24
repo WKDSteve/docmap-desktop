@@ -325,6 +325,8 @@ jobs:
         run: |
           pnpm --dir tools/page-check install --frozen-lockfile
           node tools/page-check.mjs tools/page-check/node_modules
+      - name: tabs, tables and the file list by keyboard
+        run: node tools/keys-check.mjs tools/page-check/node_modules
 
   # The engine contract of engine.lock: docmap.nvim's source at the pinned commit writes that schema and answers those
   # routes, contract/docmap.schema.json is its `.docmap.json` schema byte for byte, and the binary of the rolling release

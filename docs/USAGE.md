@@ -1203,6 +1203,18 @@ which is more than a hand-rolled list would, and none of it can drift.
 Delete key over a list of repositories was always the more frightening of
 the two.
 
+The views of a project (**Map**, **Files**, **Statistics**, **Rules**) are
+one stop for `Tab`: `←`/`→` move from one to the next and go round at the
+ends, `Home` and `End` go to the first and the last, and `Enter` or `Space`
+opens the one that has the focus. The arrows alone open nothing, because
+opening **Rules** reads the rules of the project. In **Add project** the
+three tabs work the same way, and there the pane follows the arrows.
+
+In **Files**, a folder opened with `Enter` puts the focus on its first row,
+and going back up (`..` or a name in the path above the list) puts it on the
+folder you came from. In the traffic table of all projects, `Enter` on a
+column head sorts by it and a second `Enter` turns the order.
+
 Right-clicking the detail block under the picker opens the same per-project
 commands as a context menu, including **Reveal in file manager** and **Copy
 project path** — the latter because the path is on screen and

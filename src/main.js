@@ -145,6 +145,7 @@ import {
   attachedLine,
   canPropose,
 } from "./lib/rules-chat.js";
+import { markTabs, wireTabs } from "./lib/tabs.js";
 
 function fatal(what, err) {
   const box = document.getElementById("placeholder");
@@ -1002,9 +1003,10 @@ function renderMatrix() {
 
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
-  headRow.append(document.createElement("th"));
+  headRow.append(document.createElement("td"));
   for (const id of ids) {
     const th = document.createElement("th");
+    th.scope = "col";
     const span = document.createElement("span");
     span.textContent = names[id] ?? id;
     th.append(span);
@@ -2422,11 +2424,14 @@ let repos = null;
 function showPane(id) {
   addbox.tabs.forEach((t) => t.classList.toggle("on", t.dataset.pane === id));
   addbox.panes.forEach((p) => p.classList.toggle("on", p.id === id));
+  markTabs(addbox.tabs, addbox.tabs.find((t) => t.dataset.pane === id));
 }
 
 addbox.tabs.forEach((tab) => {
   tab.addEventListener("click", () => showPane(tab.dataset.pane));
 });
+// The pane follows the focus: showing one of the three costs nothing.
+wireTabs(addbox.tabs, { follow: (tab) => showPane(tab.dataset.pane) });
 
 els.add.addEventListener("click", () => {
   showPane("pane-folder");
@@ -3728,8 +3733,7 @@ function trafficAllRow(row) {
 function orderTrafficAll() {
   const { key, direction } = trafficAll.sort;
   for (const th of trafficAll.table.tHead.rows[0].cells) {
-    if (th.dataset.key === key) th.setAttribute("aria-sort", direction);
-    else th.removeAttribute("aria-sort");
+    th.setAttribute("aria-sort", th.dataset.key === key ? direction : "none");
   }
   trafficAll.table.tBodies[0].append(
     ...sortPortfolio(trafficAll.rows, key, direction, locale).map((r) => r.tr)
@@ -4070,9 +4074,39 @@ function formatSize(n) {
 /// that finds nothing to show retires whatever is still on its way as well.
 let filesSeq = 0;
 
+/// Where the focus goes once the list is drawn again, for a folder opened or left by keyboard: the list replaces its
+/// rows, and the row that had the focus is gone with them. `first` after going into a folder, else the path of the
+/// folder that was left. Null after a click or a touch: there the focus stays where the browser puts it.
+let filesFocus = null;
+
+/** Open `path` in the list. `ev` is the click that asked: one from the keyboard has no pointer (`detail` 0). */
+function goToFolder(ev, path) {
+  const from = filesPath;
+  filesPath = path;
+  if (ev.detail === 0) filesFocus = from.startsWith(path) && from !== path ? { left: from } : { first: true };
+  renderFiles();
+}
+
+/** Put the focus where `filesFocus` says, once, after the rows are there. */
+function restoreFilesFocus(list) {
+  const want = filesFocus;
+  filesFocus = null;
+  if (!want) return;
+  const rows = [...list.querySelectorAll("button.files-row")];
+  // The folder that was left may lie deeper than one row of this list (a crumb goes up several levels): the row that
+  // leads to it is the one to stand on.
+  const row = want.left
+    ? rows.find((r) => r.dataset.path && (want.left === r.dataset.path || want.left.startsWith(`${r.dataset.path}/`)))
+    : null;
+  (row ?? rows[0] ?? document.querySelector("#files-crumb button"))?.focus();
+}
+
 async function renderFiles() {
   const mine = ++filesSeq;
-  if (!filesOpen || !view.selectedId) return;
+  if (!filesOpen || !view.selectedId) {
+    filesFocus = null;
+    return;
+  }
   const crumb = document.getElementById("files-crumb");
   const list = document.getElementById("files-list");
 
@@ -4081,6 +4115,7 @@ async function renderFiles() {
     listing = await invoke("file_tree", { id: view.selectedId, sub: filesPath });
   } catch (e) {
     if (mine !== filesSeq || !filesOpen) return;
+    filesFocus = null;
     list.replaceChildren();
     crumb.textContent = "";
     const li = document.createElement("li");
@@ -4099,10 +4134,7 @@ async function renderFiles() {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
-    b.addEventListener("click", () => {
-      filesPath = target;
-      renderFiles();
-    });
+    b.addEventListener("click", (ev) => goToFolder(ev, target));
     return b;
   };
   crumb.append(crumbButton(project ? project.name : "/", ""));
@@ -4125,10 +4157,7 @@ async function renderFiles() {
     b.type = "button";
     b.className = "files-row up";
     b.textContent = "..";
-    b.addEventListener("click", () => {
-      filesPath = filesPath.split("/").slice(0, -1).join("/");
-      renderFiles();
-    });
+    b.addEventListener("click", (ev) => goToFolder(ev, filesPath.split("/").slice(0, -1).join("/")));
     up.append(b);
     list.append(up);
   }
@@ -4138,6 +4167,7 @@ async function renderFiles() {
     li.className = "files-msg";
     li.textContent = t("files.empty");
     list.append(li);
+    restoreFilesFocus(list);
     return;
   }
 
@@ -4146,6 +4176,7 @@ async function renderFiles() {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "files-row" + (e.isDir ? " dir" : "");
+    row.dataset.path = e.path;
 
     const name = document.createElement("span");
     name.className = "n";
@@ -4191,10 +4222,9 @@ async function renderFiles() {
     meta.textContent = e.isDir ? "" : formatSize(e.size);
     row.append(meta);
 
-    row.addEventListener("click", () => {
+    row.addEventListener("click", (ev) => {
       if (e.isDir) {
-        filesPath = e.path;
-        renderFiles();
+        goToFolder(ev, e.path);
         return;
       }
       // A file opens where files open — the editor setting decides which,
@@ -4207,6 +4237,7 @@ async function renderFiles() {
     li.append(row);
     list.append(li);
   });
+  restoreFilesFocus(list);
 }
 
 /**
@@ -4282,11 +4313,14 @@ function syncPaneTabs() {
   for (const b of paneTabs) {
     const on = b.dataset.pane === now;
     b.classList.toggle("on", on);
-    b.setAttribute("aria-selected", String(on));
   }
+  markTabs(paneTabs, paneTabs.find((b) => b.dataset.pane === now));
 }
 
 for (const b of paneTabs) b.addEventListener("click", () => setPane(b.dataset.pane));
+// The arrows only move: opening Rules reads the rules of the project, and Files the folder. Enter and Space open, as
+// on any button.
+wireTabs(paneTabs);
 
 // =====================================================================
 // Rules

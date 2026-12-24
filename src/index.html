@@ -188,10 +188,10 @@
            selected project; the workspace overview has no project to search. -->
       <div id="projbar" class="projbar" hidden>
         <div class="viewtabs" role="tablist" data-i18n-aria="pane.label" aria-label="View">
-          <button type="button" role="tab" class="on" data-pane="map" data-i18n="pane.map">Map</button>
-          <button type="button" role="tab" data-pane="files" data-i18n="pane.files">Files</button>
-          <button type="button" role="tab" data-pane="stats" data-i18n="pane.stats">Statistics</button>
-          <button type="button" role="tab" data-pane="rules" data-i18n="pane.rules">Rules</button>
+          <button type="button" role="tab" id="tab-map" class="on" data-pane="map" aria-controls="pane-map" aria-selected="true" data-i18n="pane.map">Map</button>
+          <button type="button" role="tab" id="tab-files" data-pane="files" aria-controls="files" aria-selected="false" tabindex="-1" data-i18n="pane.files">Files</button>
+          <button type="button" role="tab" id="tab-stats" data-pane="stats" aria-controls="stats" aria-selected="false" tabindex="-1" data-i18n="pane.stats">Statistics</button>
+          <button type="button" role="tab" id="tab-rules" data-pane="rules" aria-controls="rules" aria-selected="false" tabindex="-1" data-i18n="pane.rules">Rules</button>
         </div>
 
         <!-- One box for three questions: text in files, file names, and what
@@ -230,7 +230,9 @@
       <!-- The map is loaded in here. An iframe rather than a second window:
            switching projects should replace what is on screen, not spawn
            something to manage. -->
-      <iframe id="map" title="Module map" hidden></iframe>
+      <div id="pane-map" class="mappane" role="tabpanel" aria-labelledby="tab-map">
+        <iframe id="map" title="Module map" hidden></iframe>
+      </div>
 
       <!-- The repository as it is on disk, beside the map of it. A separate
            pane rather than a tab inside the map, because this data is live:
@@ -238,7 +240,7 @@
            true an hour ago is not a filetree. Read one directory at a time
            — a monorepo is tens of thousands of files and a reader opens a
            dozen folders. -->
-      <section id="files" class="files" hidden>
+      <section id="files" class="files" role="tabpanel" aria-labelledby="tab-files" hidden>
         <nav id="files-crumb" class="files-crumb" aria-label="Folder"></nav>
         <ul id="files-list" class="files-list"></ul>
       </section>
@@ -246,7 +248,7 @@
       <!-- What the project is made of, counted now from the files on disk
            (not from the map): how much code, comment, documentation and
            data, per language. Same pane family as the file tree. -->
-      <section id="stats" class="stats" hidden>
+      <section id="stats" class="stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
         <header class="stats-head">
           <h2 id="stats-title">Project statistics</h2>
           <button id="stats-refresh" type="button" class="addbox-secondary" data-i18n="stats.refresh">Count again</button>
@@ -256,17 +258,17 @@
           <div id="stats-tiles" class="stats-tiles"></div>
           <div id="stats-bar" class="stats-bar" role="img"></div>
           <ul id="stats-legend" class="stats-legend"></ul>
-          <h3 data-i18n="stats.languages">Languages</h3>
-          <table class="stats-table">
+          <h3 id="stats-languages" data-i18n="stats.languages">Languages</h3>
+          <table class="stats-table" aria-labelledby="stats-languages">
             <thead>
               <tr>
-                <th data-i18n="stats.col.language">Language</th>
-                <th class="n" data-i18n="stats.col.files">Files</th>
-                <th class="n" data-i18n="stats.col.lines">Lines</th>
-                <th class="n" data-i18n="stats.col.code">Code</th>
-                <th class="n" data-i18n="stats.col.comments">Comments</th>
-                <th class="n" data-i18n="stats.col.blank">Blank</th>
-                <th class="bar"></th>
+                <th scope="col" data-i18n="stats.col.language">Language</th>
+                <th scope="col" class="n" data-i18n="stats.col.files">Files</th>
+                <th scope="col" class="n" data-i18n="stats.col.lines">Lines</th>
+                <th scope="col" class="n" data-i18n="stats.col.code">Code</th>
+                <th scope="col" class="n" data-i18n="stats.col.comments">Comments</th>
+                <th scope="col" class="n" data-i18n="stats.col.blank">Blank</th>
+                <td class="bar"></td>
               </tr>
             </thead>
             <tbody id="stats-rows"></tbody>
@@ -284,7 +286,7 @@
            runs the automated ones in the engine on this machine; nothing
            here sends anything, and no model is asked. The list comes from
            the engine (`rules_catalog`), never from the map. -->
-      <section id="rules" class="rules" hidden>
+      <section id="rules" class="rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
         <header class="rules-head">
           <h2 id="rules-title">Rules</h2>
           <button id="rules-refresh" type="button" class="addbox-secondary" data-i18n="rules.refresh">Read again</button>
@@ -494,17 +496,17 @@
         <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
       </form>
 
-       <h2 class="addbox-title" data-i18n="add.title">Add a project</h2>
+       <h2 id="addbox-title" class="addbox-title" data-i18n="add.title">Add a project</h2>
 
       <!-- Tabs, not a wizard: the three are alternatives, not steps, and
            numbering them would imply an order none of them has. -->
-      <div class="addbox-tabs" role="tablist">
-        <button class="addbox-tab on" role="tab" data-pane="pane-folder" type="button" data-i18n="add.tab.folder">Folder</button>
-        <button class="addbox-tab" role="tab" data-pane="pane-nvim" type="button" data-i18n="add.tab.nvim">Neovim config</button>
-        <button class="addbox-tab" role="tab" data-pane="pane-url" type="button" data-i18n="add.tab.url">URL</button>
+      <div class="addbox-tabs" role="tablist" aria-labelledby="addbox-title">
+        <button class="addbox-tab on" role="tab" id="tab-pane-folder" data-pane="pane-folder" aria-controls="pane-folder" aria-selected="true" type="button" data-i18n="add.tab.folder">Folder</button>
+        <button class="addbox-tab" role="tab" id="tab-pane-nvim" data-pane="pane-nvim" aria-controls="pane-nvim" aria-selected="false" tabindex="-1" type="button" data-i18n="add.tab.nvim">Neovim config</button>
+        <button class="addbox-tab" role="tab" id="tab-pane-url" data-pane="pane-url" aria-controls="pane-url" aria-selected="false" tabindex="-1" type="button" data-i18n="add.tab.url">URL</button>
       </div>
 
-      <section id="pane-folder" class="addbox-pane on" role="tabpanel">
+      <section id="pane-folder" class="addbox-pane on" role="tabpanel" aria-labelledby="tab-pane-folder">
         <p class="addbox-lead" data-i18n="add.folder.lead">
           Any directory on this machine. It does not need a
           <code translate="no">docs/map</code> yet — if it has none and an engine is
@@ -530,7 +532,7 @@
         </div>
       </section>
 
-      <section id="pane-nvim" class="addbox-pane" role="tabpanel">
+      <section id="pane-nvim" class="addbox-pane" role="tabpanel" aria-labelledby="tab-pane-nvim">
         <p class="addbox-lead" data-i18n="add.nvim.lead">
           Adds the <strong>Neovim config itself</strong> and every
           <strong>personal plugin it declares</strong> that is checked out on
@@ -546,7 +548,7 @@
         <p id="nvim-import-result" class="addbox-note" role="status" aria-live="polite" hidden></p>
       </section>
 
-      <section id="pane-url" class="addbox-pane" role="tabpanel">
+      <section id="pane-url" class="addbox-pane" role="tabpanel" aria-labelledby="tab-pane-url">
         <p class="addbox-lead" data-i18n="add.url.lead">
           A repository URL, cloned shallow into this app's own cache and then
           added like any folder. Whatever a plain <code translate="no">git clone</code> of
@@ -696,14 +698,14 @@
         <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
       </form>
 
-      <h2 class="addbox-title" data-i18n="deps.matrix.title">Dependency matrix</h2>
+      <h2 id="matrix-title" class="addbox-title" data-i18n="deps.matrix.title">Dependency matrix</h2>
       <p class="addbox-note" data-i18n="deps.matrix.lead">
         Rows require columns. A cell is call sites, not distinct modules —
         point at one for which modules.
       </p>
 
-      <div id="matrix-wrap" class="matrix-wrap" hidden>
-        <table id="matrix-table" class="matrix-table"></table>
+      <div id="matrix-wrap" class="matrix-wrap" role="region" aria-labelledby="matrix-title" tabindex="0" hidden>
+        <table id="matrix-table" class="matrix-table" aria-labelledby="matrix-title"></table>
       </div>
       <p id="matrix-empty" class="addbox-note" hidden data-i18n="deps.matrix.empty">
         No cross-project dependencies to show yet.
@@ -759,7 +761,7 @@
       </div>
       <p id="traffic-all-state" class="addbox-note" role="status"></p>
       <div id="traffic-all-wrap" class="traffic-all-wrap" role="region" aria-labelledby="traffic-all-title" tabindex="0" hidden>
-        <table id="traffic-all-table" class="traffic-all-table"></table>
+        <table id="traffic-all-table" class="traffic-all-table" aria-labelledby="traffic-all-title"></table>
       </div>
       <p id="traffic-all-note" class="addbox-note" data-i18n="traffic.all.note">
         Change: against the equally long period before. Uniques are a sum of the daily uniques, not distinct visitors.
@@ -828,16 +830,16 @@
       <p id="run-service" class="addbox-note" role="status"></p>
       <p id="run-refused" class="rules-blocked" hidden></p>
 
-      <h3 data-i18n="rules.run.preview">What would be sent</h3>
+      <h3 id="run-preview-title" data-i18n="rules.run.preview">What would be sent</h3>
       <p id="run-preview-state" class="addbox-note" role="status"></p>
-      <table id="run-batches" class="run-batches" hidden>
+      <table id="run-batches" class="run-batches" aria-labelledby="run-preview-title" hidden>
         <thead>
           <tr>
-            <th data-i18n="rules.run.col.batch">Request</th>
-            <th data-i18n="rules.run.col.rules">Rules</th>
-            <th class="n" data-i18n="rules.run.col.files">Files</th>
-            <th class="n" data-i18n="rules.run.col.size">Size</th>
-            <th class="n" data-i18n="rules.run.col.tokens">Tokens (estimate)</th>
+            <th scope="col" data-i18n="rules.run.col.batch">Request</th>
+            <th scope="col" data-i18n="rules.run.col.rules">Rules</th>
+            <th scope="col" class="n" data-i18n="rules.run.col.files">Files</th>
+            <th scope="col" class="n" data-i18n="rules.run.col.size">Size</th>
+            <th scope="col" class="n" data-i18n="rules.run.col.tokens">Tokens (estimate)</th>
           </tr>
         </thead>
         <tbody id="run-batch-rows"></tbody>

@@ -101,6 +101,7 @@ import {
   sidebarCounts,
   judgedOf,
   notSendable,
+  rulesTrusted,
   untrustedRulesets,
 } from "./lib/rules.js";
 import { readAhead } from "./lib/read-ahead.js";
@@ -4372,6 +4373,7 @@ function loadRules(id) {
     st.loading = invoke("rules_catalog", { id })
       .then((catalog) => {
         st.catalog = catalog;
+        keepRulesTrusted(id, rulesTrusted(catalog));
         const rules = rulesList(catalog.rules);
         const known = new Set(rules.map((r) => r.id));
         st.selected = new Set([...st.selected].filter((rid) => known.has(rid)));
@@ -4948,9 +4950,31 @@ function optionText(p) {
  */
 const RULES_SETTLE_MS = 800;
 
+/** Which projects had trusted rules when they were last read (`rulesTrusted`), kept across starts of the app. */
+const rulesTrustedKey = (id) => `docmap-desktop.rules-trusted:${id}`;
+
+function keepRulesTrusted(id, trusted) {
+  try {
+    if (trusted) localStorage.setItem(rulesTrustedKey(id), "1");
+    else localStorage.removeItem(rulesTrustedKey(id));
+  } catch (e) {
+    // Without a memory the rules are read when the tab is opened.
+    void e;
+  }
+}
+
+function wereRulesTrusted(id) {
+  try {
+    return localStorage.getItem(rulesTrustedKey(id)) === "1";
+  } catch (e) {
+    void e;
+    return false;
+  }
+}
+
 const lookAtRules = readAhead({
   current: () => view.selectedId,
-  wanted: (id) => !rulesOf(id).catalog,
+  wanted: (id) => !rulesOf(id).catalog && wereRulesTrusted(id),
   read: async (id) => {
     await loadRules(id);
     if (id === view.selectedId) renderRulesCount();
@@ -4964,8 +4988,8 @@ const lookAtRules = readAhead({
 
 /**
  * The sidebar line of the project that was just selected: what is known of
- * its rules, and, when they have not been read yet, a reading of them in the
- * background (`lib/read-ahead.js` says when).
+ * its rules, and, when they have not been read yet and were trusted the last
+ * time, a reading of them in the background (`lib/read-ahead.js` says when).
  */
 function countRulesFor() {
   renderRulesCount();

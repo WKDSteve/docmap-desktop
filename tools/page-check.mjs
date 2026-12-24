@@ -137,7 +137,17 @@ try {
     state.unloaded = unloaded;
     throw new Error(`no project to choose, or its bar did not show: ${JSON.stringify(state)}`, { cause: e });
   }
-  // The count of open rules comes by itself, without the Rules tab, and stands in the picker's line too.
+  // The rules of a project nobody trusted are not read before its tab is opened. (The reading waits 0.8 s.)
+  await page.waitForTimeout(2500);
+  const quiet = await page.evaluate(() => document.querySelector('#proj-rules').hidden);
+  console.log(`${quiet ? 'ok    ' : 'FAILED'} the rules of a project without trust are not read by themselves`);
+  if (!quiet) failed.push('the rules of a project without trust were read by themselves');
+  // Trusted the last time: the count of open rules comes by itself and stands in the picker's line too.
+  await page.evaluate(() => {
+    const s = document.querySelector('#projects');
+    localStorage.setItem(`docmap-desktop.rules-trusted:${s.value}`, '1');
+    s.dispatchEvent(new Event('change'));
+  });
   const counted = await page
     .waitForFunction(
       () => {
@@ -148,7 +158,7 @@ try {
       { timeout: 15000 },
     )
     .then(() => true, () => false);
-  console.log(`${counted ? 'ok    ' : 'FAILED'} the sidebar counts the open rules of a selected project by itself`);
+  console.log(`${counted ? 'ok    ' : 'FAILED'} the sidebar counts the open rules of a trusted project by itself`);
   if (!counted) failed.push('the count of open rules did not come by itself');
   await page.locator(".viewtabs [data-pane='rules']").click();
   await page.waitForSelector('[data-fk="run:run-0"]');

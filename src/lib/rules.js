@@ -412,6 +412,26 @@ export function notSendable(skipped) {
   return out;
 }
 
+/**
+ * Whether the person at this machine trusts the rules of a project: one of
+ * its rulesets at least was trusted by hand, and none is left that asks for
+ * trust or changed since. Only such a project is read by itself: reading the
+ * rules follows the paths its `.rules.json` names and evaluates its rule
+ * blocks (without any access to the machine), which a folder somebody only
+ * looks at has not been given.
+ *
+ * @param {object} catalog
+ */
+export function rulesTrusted(catalog) {
+  const states = list(catalog?.rulesets).map((r) => r.trust?.state);
+  return (
+    catalog?.available === true &&
+    states.includes("trusted") &&
+    !states.includes("changed") &&
+    untrustedRulesets(catalog).length === 0
+  );
+}
+
 /** The trust states of a ruleset, as the engine side names them. */
 export const TRUST_STATES = ["trusted", "untrusted", "changed", "unreadable"];
 

@@ -25,6 +25,7 @@ import {
   sidebarCounts,
   judgedOf,
   notSendable,
+  rulesTrusted,
   untrustedRulesets,
 } from "../../src/lib/rules.js";
 
@@ -312,4 +313,18 @@ test("a ruleset with predicates that is not trusted is named, one without is not
   assert.equal(untrustedRulesets(cat).length, 0);
   cat.rulesets[0].trust = { state: "untrusted", predicates: 0 };
   assert.equal(untrustedRulesets(cat).length, 0);
+});
+
+test("a project is trusted when a ruleset was trusted by hand and none is left to ask about", () => {
+  const cat = (...trust) => ({ available: true, rulesets: trust.map((t) => ({ trust: t })) });
+  const trusted = { state: "trusted", predicates: 2 };
+  const plain = { state: "untrusted", predicates: 0 };
+  assert.equal(rulesTrusted(cat(trusted)), true);
+  assert.equal(rulesTrusted(cat(trusted, plain)), true);
+  assert.equal(rulesTrusted(cat(plain)), false, "nobody trusted anything here");
+  assert.equal(rulesTrusted(cat(trusted, { state: "untrusted", predicates: 1 })), false);
+  assert.equal(rulesTrusted(cat(trusted, { state: "changed", predicates: 0 })), false);
+  assert.equal(rulesTrusted(cat()), false);
+  assert.equal(rulesTrusted({ ...cat(trusted), available: false }), false);
+  assert.equal(rulesTrusted(null), false);
 });

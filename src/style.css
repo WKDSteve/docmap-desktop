@@ -2294,9 +2294,17 @@ body.has-bar {
   display: none;
 }
 
-/* The panel of the map tab is only a name for the frame: the frame stays the child of the column that it was. */
+/* The panel of the map tab is a box around the frame, there for its name: it takes the place in the column that the
+   frame had, and the frame fills it. Hidden with the frame (main.js), or it would hold that place empty. */
 .mappane {
-  display: contents;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mappane[hidden] {
+  display: none;
 }
 
 .viewtabs {

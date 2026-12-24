@@ -4106,10 +4106,7 @@ function restoreFilesFocus(list) {
 
 async function renderFiles() {
   const mine = ++filesSeq;
-  if (!filesOpen || !view.selectedId) {
-    filesFocus = null;
-    return;
-  }
+  if (!filesOpen || !view.selectedId) return;
   const crumb = document.getElementById("files-crumb");
   const list = document.getElementById("files-list");
 
@@ -4270,6 +4267,8 @@ function setPane(name) {
   els.overview.hidden = overlay || !!view.mapBase || !!view.selectedId || view.projects.length === 0;
   if (filesOpen) {
     filesPath = "";
+    // Opened anew: a place kept for the keyboard belongs to the visit before.
+    filesFocus = null;
     renderFiles();
   }
   if (statsOpen) renderStats();
@@ -4310,6 +4309,13 @@ function refreshPanes(keepPath = false) {
 }
 
 const paneTabs = [...document.querySelectorAll(".viewtabs button")];
+
+// The panel of the Map tab is a box around the frame, there for its name. It is shown exactly when the frame is: the
+// frame is hidden and shown in many places, so the box follows the attribute instead of each of them.
+const mapPane = document.getElementById("pane-map");
+new MutationObserver(() => {
+  mapPane.hidden = els.frame.hidden;
+}).observe(els.frame, { attributes: true, attributeFilter: ["hidden"] });
 
 function syncPaneTabs() {
   const now = rulesOpen ? "rules" : statsOpen ? "stats" : filesOpen ? "files" : "map";

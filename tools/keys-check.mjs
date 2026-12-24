@@ -158,6 +158,27 @@ try {
       `${stops} stops, panel ${at.panel}`);
   }
 
+  // ---- The panel of the map: a box around the frame that shows and hides with it and gives it the whole column -----
+  {
+    const box = () =>
+      page.evaluate(() => {
+        const pane = document.getElementById('pane-map');
+        const frame = document.getElementById('map');
+        const view = document.getElementById('view').getBoundingClientRect();
+        const bar = document.getElementById('projbar').getBoundingClientRect();
+        const f = frame.getBoundingClientRect();
+        return { paneHidden: pane.hidden, frameHidden: frame.hidden, fills: Math.abs(f.height - (view.height - bar.height)) < 2 && Math.abs(f.width - view.width) < 2 };
+      });
+    const over = await box();
+    expectThat('map: its panel is hidden while another view is open', over.paneHidden && over.frameHidden);
+    await page.locator('.viewtabs [data-pane="map"]').click();
+    await page.waitForTimeout(200);
+    const back = await box();
+    expectThat('map: the panel shows with the frame, which fills the column below the bar',
+      back.paneHidden === back.frameHidden && (back.frameHidden || back.fills), JSON.stringify(back));
+    expectThat('map: the stub shows a map, so the size was looked at', !back.frameHidden);
+  }
+
   // ---- The file list: a folder is opened and left without losing the place ---------------------------------------
   {
     await page.locator('.viewtabs [data-pane="files"]').click();

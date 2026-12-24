@@ -765,16 +765,10 @@ mod tests {
     /// A project with a ruleset beside it: one predicate that passes, one that
     /// asks for two gigabytes in a single call, and one grep that fails.
     fn real_project(name: &str) -> (PathBuf, PathBuf, PathBuf) {
-        // Under the build folder, not the temp folder: the standalone engine does not come back from a project
-        // below `AppData\Local\Temp` on Windows (measured 2026-11-14, more than 60 s; under Neovim and on
-        // another drive it answers at once). And as the app stores a root: no `\\?\` in front.
-        let base = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("rules-fixtures")
-            .join(name);
-        let _ = fs::remove_dir_all(&base);
-        fs::create_dir_all(&base).unwrap();
-        let base = PathBuf::from(crate::portable(&fs::canonicalize(&base).unwrap()));
+        // Under the temp folder on purpose: an engine from before docmap.nvim df0bc36 listed every folder above a
+        // project and did not come back from `AppData\Local\Temp` on Windows (more than 90 s). As the app stores a
+        // root: no `\\?\` in front.
+        let base = PathBuf::from(crate::portable(&crate::testutil::fresh_dir(name)));
         let project = base.join("project");
         let ruleset = base.join("ruleset");
         fs::create_dir_all(project.join("lua")).unwrap();

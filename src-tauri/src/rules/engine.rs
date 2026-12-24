@@ -21,9 +21,11 @@ use serde_json::Value;
 use crate::apperr::AppError;
 use crate::proc::{self, ProcError};
 
-/// A catalog reads the rulesets; no code of them runs. As generous as a run: on Windows the engine
-/// resolves every path through `cmd.exe`, a few seconds on a quiet machine and more than a minute
-/// on one that is busy building (measured 2026-11-14, 100 % CPU: over 60 s for seven rules).
+/// A catalog reads the rulesets; no code of them runs. As generous as a run, and both for a machine
+/// that is busy building, not for a quiet one. Measured 2026-12-24 on Windows with the engine of
+/// docmap.nvim 9d2058c at 100 % CPU, four calls each: a project with one rule 1 to 6 s, a project
+/// with a vault of 914 rules 11 to 45 s for the catalog and 24 to 67 s for a run of 63 of them. The
+/// limit is nearly twice the slowest: a call that takes longer is stuck, not slow.
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(120);
 /// A run greps a project and runs the trusted predicates. A predicate in a
 /// loop ends here, as an error the rows show, not as a window that waits.

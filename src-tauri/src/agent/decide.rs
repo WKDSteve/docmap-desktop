@@ -721,16 +721,10 @@ pub(super) mod tests {
         Some(exe.to_string_lossy().into_owned())
     }
 
-    /// A project with a ruleset beside it: two manual rules with a scope, one with a check. Under the build
-    /// folder, not the temp folder, for the reason `rules/tab.rs` gives.
+    /// A project with a ruleset beside it: two manual rules with a scope, one with a check. Under the temp
+    /// folder, as in `rules/tab.rs`.
     pub(in crate::agent) fn real_project(name: &str) -> std::path::PathBuf {
-        let base = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("rules-fixtures")
-            .join(name);
-        let _ = fs::remove_dir_all(&base);
-        fs::create_dir_all(&base).unwrap();
-        let base = std::path::PathBuf::from(crate::portable(&fs::canonicalize(&base).unwrap()));
+        let base = std::path::PathBuf::from(crate::portable(&crate::testutil::fresh_dir(name)));
         let project = base.join("project");
         let ruleset = base.join("ruleset");
         fs::create_dir_all(project.join("lua")).unwrap();

@@ -46,7 +46,10 @@ function page({ store = new Map(), folders = [], clock = { now: 1_800_000_000_00
       if (next === 'blocked') return { kind: 'blocked', message: 'a policy forbids it' };
       return { kind: 'picked', handle: next.handle };
     },
-    permission: { of: (handle) => permissionOf(handle, 'read'), grant: (handle) => grantAccess(handle, 'read') },
+    // A folder of the input has no permission to ask about (folder-access.js).
+    permission: snapshot
+      ? { of: async () => 'granted', grant: async () => 'granted' }
+      : { of: (handle) => permissionOf(handle, 'read'), grant: (handle) => grantAccess(handle, 'read') },
     now: () => clock.now,
     info: { version: '9.9.9', build: 'test', engine: { commit: lock.commit, lib_commit: lock.lib_commit }, contract: { commit: lock.commit, schema: lock.schema, routes: lock.routes }, platform: 'test' },
     ui: {

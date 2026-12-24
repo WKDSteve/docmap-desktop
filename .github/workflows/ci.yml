@@ -350,11 +350,10 @@ jobs:
 
   # The web variant (web/): the window as one HTML file opened from disk, the engine of docmap.nvim in a Lua VM in the
   # page. Its tests run the engine of the commits in engine.lock (the Lua sources are read from git, so both
-  # repositories are cloned), compare the engine in the VM with the rolling sidecar byte for byte (the sources bundled
-  # at the commit the binary was built from: red here without a change in this repository means the engine does
-  # something the page's host does not, see web/test/sidecar-compare.test.mjs), build the file and open the built file
-  # itself in the Chrome of the image, counting the requests it makes (none). It runs for every new tree (no paths in
-  # the plan file): the rolling sidecar it compares with moves without a change here.
+  # repositories are cloned) and hold what it writes to the hashes the binary of the pinned commit left
+  # (web/engine-golden.mjs), build the file and open the built file itself in the Chrome of the image, counting the
+  # requests it makes (none). The comparison with the rolling sidecar (web/test/sidecar-compare.test.mjs) is a warning:
+  # that release moves without a change in this repository. The job runs for every new tree (no paths in the plan file).
   web:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.results).web != 'reuse' }}
@@ -377,13 +376,6 @@ jobs:
           git -C engine-src/docmap.nvim cat-file -e "$(sed -n 's/^commit *= *//p' engine.lock)^{commit}"
           git -C engine-src/lib.nvim cat-file -e "$(sed -n 's/^lib_commit *= *//p' engine.lock)^{commit}"
 
-      - name: download the rolling engine (the sidecar the page is compared with)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bash .github/actions/engine-sidecar/download.sh engine-web \
-            "docmap-x86_64-pc-windows-msvc.exe"
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
@@ -395,9 +387,24 @@ jobs:
         working-directory: web
         run: pnpm install --frozen-lockfile
 
-      - name: node --test (the engine in the VM, the commands of the window, against the sidecar)
+      - name: node --test (the engine in the VM, held to the binary of the pinned commit; the commands of the window)
         working-directory: web
-        run: DOCMAP_WEB_SIDECAR="$(cygpath -w "$PWD/../engine-web/docmap-x86_64-pc-windows-msvc.exe")" pnpm test
+        run: pnpm test
+
+      # A warning, not a gate: the rolling release moves without a change here. Red means that the page's host lacks
+      # something the newest engine needs, to be settled before engine.lock moves there.
+      - name: compare with the newest engine (warning only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! bash .github/actions/engine-sidecar/download.sh engine-web "docmap-x86_64-pc-windows-msvc.exe"; then
+            echo "::warning title=newest engine::not compared, standalone-latest could not be downloaded"
+            exit 0
+          fi
+          export DOCMAP_WEB_SIDECAR="$(cygpath -w "$PWD/engine-web/docmap-x86_64-pc-windows-msvc.exe")"
+          if ! (cd web && node --test test/sidecar-compare.test.mjs); then
+            echo "::warning title=newest engine::the page does not write what standalone-latest writes, see this step's log"
+          fi
 
       - name: build the page
         id: build

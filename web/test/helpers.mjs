@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
 import { bundle } from '../engine-bundle.mjs';
+import { FIXTURE } from '../engine-golden.mjs';
 import { WebEngine } from '../src/engine.js';
 
 export const here = dirname(fileURLToPath(import.meta.url));
@@ -72,7 +73,7 @@ export async function startedClient() {
   return client;
 }
 
-export const FIXTURE = join(here, 'fixtures', 'sample');
+export { FIXTURE };
 
 /** The fixture project: path relative to its root -> bytes. */
 export function fixtureFiles() {

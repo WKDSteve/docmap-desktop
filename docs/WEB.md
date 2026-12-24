@@ -124,8 +124,8 @@ Every command the window sends has an answer in the page or a refusal that names
 The pattern is the one of tasks-desktop's web variant (`tasks.html`), with the parts of appkit's `web-kit`.
 
 The engine in the page is the engine of the sidecar: the same `standalone/vim_shim.lua` and `lua/docmap/core`. For
-the same folder it writes the same bytes as the sidecar does without grammars;
-`web/test/sidecar-compare.test.mjs` compares them in CI.
+the same folder it writes the same bytes as the sidecar of the same commit does without grammars. CI holds the page to
+the hashes that sidecar left (`web/test/engine-golden.json`), and compares it with the newest sidecar as a warning.
 
 ## Building and testing
 
@@ -140,7 +140,11 @@ pnpm build         # web/dist/docmap.html and SHA256SUMS
 pnpm e2e           # the built file, opened from disk in the Chrome of the machine (Playwright)
 ```
 
-`DOCMAP_WEB_SIDECAR=<path to the docmap binary> pnpm test` also runs the comparison with the sidecar.
+`DOCMAP_WEB_SIDECAR=<path to the docmap binary> pnpm test` also runs the comparison with that sidecar.
+
+When `engine.lock` moves, the hashes are written again with a binary built from the new commit (any other is refused):
+`DOCMAP_WEB_SIDECAR=<path to the docmap binary> node engine-golden.mjs --write`. The rolling release of docmap.nvim is
+such a binary for the commit it was last built from (`docmap --capabilities`, `build.commit`).
 
 CI runs all of it on every push (job `web` of `ci.yml`). `web.yml` builds on a tag (`v*`) or by hand, runs the same
 tests and commits `docmap.html`, `SHA256SUMS` and `THIRD-PARTY-NOTICES.md` to `WKDSteve/docmap-web`.

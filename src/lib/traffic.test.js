@@ -14,6 +14,12 @@ import {
   hasNumbers,
   compareTraffic,
   githubUrl,
+  lastDays,
+  rangeBefore,
+  portfolioRows,
+  sortPortfolio,
+  peakOf,
+  trafficNews,
 } from "./traffic.js";
 import { MAIN_RS } from "./rust-main.js";
 
@@ -338,4 +344,136 @@ test("the detail dialog's keys exist in both shipped locales, translated", async
     assert.notEqual(seen.en, seen.de, `${key} was not translated`);
   }
   setLocale("en");
+});
+
+// ------------------------------------------------- all projects compared
+
+const total = (views, clones = 0, complete = true) => ({
+  views: { count: views, uniques: views },
+  clones: { count: clones, uniques: clones },
+  complete,
+});
+
+test("the last days end with the newest recorded day, never after yesterday in UTC", () => {
+  assert.deepEqual(lastDays(7, [], NOW), ["2026-09-21", "2026-09-27"]);
+  assert.deepEqual(lastDays(1, [{ lastDay: null }], NOW), ["2026-09-27", "2026-09-27"]);
+  assert.deepEqual(lastDays(30, [], Date.parse("2028-03-01T00:00:00Z")), ["2028-01-31", "2028-02-29"]);
+  const entries = [{ lastDay: "2026-09-20" }, { lastDay: "2026-09-26" }, { lastDay: null }];
+  assert.deepEqual(lastDays(7, entries, NOW), ["2026-09-20", "2026-09-26"]);
+  assert.deepEqual(lastDays(1, [{ lastDay: "2026-09-28" }], NOW), ["2026-09-27", "2026-09-27"]);
+});
+
+test("the range before is as long and ends the day before; no two days in order give none", () => {
+  assert.deepEqual(rangeBefore(["2026-09-21", "2026-09-27"]), ["2026-09-14", "2026-09-20"]);
+  assert.deepEqual(rangeBefore(["2026-03-01", "2026-03-01"]), ["2026-02-28", "2026-02-28"]);
+  for (const bad of [["", ""], ["2026-09-27", "2026-09-21"], ["2026-02-31", "2026-03-04"], ["2026-9-1", "2026-09-02"]]) {
+    assert.equal(rangeBefore(bad), null, bad.join(" "));
+  }
+});
+
+test("a project without numbers is counted, never a row with a zero", () => {
+  const { rows, without } = portfolioRows(
+    [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }, { id: "c", name: "Gamma" }],
+    [
+      { id: "a", totals: [total(30, 4), total(20, 0)], lastDay: "2026-09-27" },
+      { id: "b", totals: [null, null] },
+      { id: "c", totals: [total(0), null], lastDay: "2026-09-27" },
+    ]
+  );
+  assert.equal(without, 1);
+  assert.deepEqual(rows.map((r) => [r.name, r.views, r.viewsChange, r.clonesChange]), [
+    ["Alpha", 30, 50, null],
+    ["Gamma", 0, null, null],
+  ]);
+});
+
+test("a change is known only when both ranges were recorded in full", () => {
+  for (const totals of [
+    [total(30, 0, false), total(20)],
+    [total(30), total(20, 0, false)],
+    [total(30), null],
+  ]) {
+    const { rows } = portfolioRows([], [{ id: "a", totals }]);
+    assert.equal(rows[0].viewsChange, null);
+  }
+});
+
+test("the table sorts both ways, an unknown change last in both, names break a tie", () => {
+  const rows = [
+    { name: "b10", views: 5, viewsChange: null },
+    { name: "b2", views: 5, viewsChange: -10 },
+    { name: "a", views: 9, viewsChange: 20 },
+  ];
+  const names = (key, direction) => sortPortfolio(rows, key, direction, "en").map((r) => r.name);
+  assert.deepEqual(names("views", "descending"), ["a", "b2", "b10"]);
+  assert.deepEqual(names("views", "ascending"), ["b2", "b10", "a"]);
+  assert.deepEqual(names("viewsChange", "descending"), ["a", "b2", "b10"]);
+  assert.deepEqual(names("viewsChange", "ascending"), ["b2", "a", "b10"]);
+  assert.deepEqual(names("name", "descending"), ["b10", "b2", "a"]);
+});
+
+// ------------------------------------------------------- notifications
+
+const recorded = (recent, o = {}) => ({
+  id: "x",
+  repo: "o/x",
+  status: "ok",
+  fetched: "2026-09-28T06:00:00Z",
+  firstDay: "2026-08-01",
+  lastDay: "2026-09-27",
+  recent,
+  ...o,
+});
+const usual = Array.from({ length: 28 }, (_, i) => [
+  new Date(Date.parse("2026-08-30T00:00:00Z") + i * DAY).toISOString().slice(0, 10),
+  10,
+]);
+
+test("a peak is three times the usual, and at least twenty views", () => {
+  assert.deepEqual(peakOf(recorded([...usual, ["2026-09-27", 30]]), NOW), { day: "2026-09-27", views: 30, usual: 10 });
+  assert.equal(peakOf(recorded([...usual, ["2026-09-27", 29]]), NOW), null);
+  // Quiet days have no value of their own: usual is 0, and 19 views are still no news.
+  assert.equal(peakOf(recorded([["2026-09-27", 19]]), NOW), null);
+  assert.equal(peakOf(recorded([["2026-09-27", 20]]), NOW).usual, 0);
+});
+
+test("a peak is looked for in the last three recorded days, and not when it is old or nothing is there to compare", () => {
+  assert.equal(peakOf(recorded([["2026-09-25", 50]]), NOW).day, "2026-09-25");
+  assert.equal(peakOf(recorded([["2026-09-24", 50]]), NOW), null);
+  assert.equal(peakOf(recorded([["2026-09-27", 50]], { firstDay: "2026-09-14" }), NOW), null);
+  assert.equal(peakOf(recorded([["2026-09-27", 50]], { firstDay: "2026-09-13" }), NOW).views, 50);
+  assert.equal(peakOf(recorded([["2026-09-27", 50]]), NOW + 7 * DAY), null);
+  assert.equal(peakOf({ firstDay: null, lastDay: null, recent: [] }, NOW), null);
+});
+
+test("each peak is said once, and once for two checkouts of a repository", () => {
+  const peak = recorded([["2026-09-27", 50]]);
+  const first = trafficNews([peak, { ...peak, id: "y" }], {}, NOW);
+  assert.deepEqual(first.peaks.map((p) => p.id), ["x"]);
+  assert.equal(trafficNews([peak], first.told, NOW).peaks.length, 0);
+  const next = recorded([["2026-09-27", 50], ["2026-09-28", 500]], { lastDay: "2026-09-28" });
+  assert.equal(trafficNews([next], first.told, NOW + DAY).peaks[0].day, "2026-09-28");
+});
+
+test("old data is said once, for all projects together, and again only after newer data grew old", () => {
+  const old = recorded([], { fetched: "2026-09-20T06:00:00Z" });
+  const said = trafficNews([old, recorded([], { fetched: "2026-09-22T06:00:00Z" })], {}, NOW);
+  assert.deepEqual(said.stale, { days: 6 });
+  assert.equal(trafficNews([recorded([], { fetched: "2026-09-22T06:00:00Z" })], said.told, NOW).stale, null);
+  const fresh = trafficNews([old, recorded([])], said.told, NOW);
+  assert.equal(fresh.stale, null);
+  assert.deepEqual(trafficNews([recorded([])], fresh.told, NOW + 5 * DAY).stale, { days: 5 });
+});
+
+test("without a digest there is no news", () => {
+  const none = recorded([], { status: "not_tracked", fetched: null, firstDay: null, lastDay: null });
+  assert.deepEqual(trafficNews([none], {}, NOW), { peaks: [], stale: null, told: { peaks: {}, stale: null } });
+  assert.deepEqual(trafficNews([none], null, NOW).peaks, []);
+});
+
+test("notifications can be switched off, and then nothing is read for them", () => {
+  assert.match(HTML, /<input id="traffic-notify" type="checkbox"/);
+  const start = MAIN.indexOf("async function lookForTrafficNews");
+  const body = MAIN.slice(start, MAIN.indexOf("\n}\n", start));
+  assert.ok(body.indexOf("!trafficNotifyOn()") > 0 && body.indexOf("!trafficNotifyOn()") < body.indexOf("invoke("));
 });

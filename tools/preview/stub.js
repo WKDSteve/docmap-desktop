@@ -126,6 +126,28 @@ const trafficEntry = (id) => {
     fetched: s ? s.fetched : null
   };
 };
+// A row of the comparison of all projects: the sums of the list entry for every range that is asked for, a little less
+// for the one before.
+const trafficPortfolioEntry = (id, ranges) => {
+  const e = trafficEntry(id);
+  const sum = (n) => ({ count: n, uniques: Math.round(n / 2) });
+  const known = e.status === "ok";
+  return {
+    id,
+    status: e.status,
+    repo: TRAFFIC[id]?.repo ?? null,
+    totals: ranges.map((_, i) =>
+      known
+        ? { views: sum(Math.round(e.views30 * (1 - i / 5))), clones: sum(Math.round(e.clones30 * (1 - i / 5))), complete: true }
+        : null
+    ),
+    fetched: e.fetched,
+    firstDay: null,
+    lastDay: null,
+    recent: [],
+  };
+};
+
 // The detail dialog. Shapes are `traffic.rs`'s `Digest` verbatim -- unlike
 // `Summary` above, `Digest`/`PathItem`/`Referrer` carry no `rename_all`, so
 // every field here is the Rust name as-is (snake_case where it has one,
@@ -203,6 +225,8 @@ const R = {
   traffic_info: (a) => TRAFFIC[a.id] || { status: "no_remote", repo: null, message: null, summary: null, dir: null, via: null },
   test_states: (a) => (a.ids || []).map(testEntry),
   traffic_list: (a) => (a.ids || []).map(trafficEntry),
+  traffic_portfolio: (a) => (a.ids || []).map((id) => trafficPortfolioEntry(id, a.ranges)),
+  traffic_notify: () => null,
   traffic_detail: (a) => TRAFFIC_DETAIL[a.id] || null,
   traffic_settings: () => SURVEY,
   traffic_set_dir: (a) => ({ ...SURVEY, explicit: a.path || null }),

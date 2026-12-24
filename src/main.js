@@ -61,6 +61,11 @@ import {
   hasNumbers,
   isStale,
   ageInDays,
+  lastDays,
+  rangeBefore,
+  portfolioRows,
+  sortPortfolio,
+  trafficNews,
 } from "./lib/traffic.js";
 import { testsLine } from "./lib/test-state.js";
 import {
@@ -3272,6 +3277,7 @@ async function fillOverviewTraffic() {
     open.classList.add("has-traffic");
     open.append(chip);
   }
+  document.getElementById("ov-traffic-all").hidden = ![...trafficEntries.values()].some(hasNumbers);
 }
 
 /** How long one answer of `test_states` serves: the overview is drawn again
@@ -3349,7 +3355,10 @@ async function renderTests(p) {
 /** A day, in the reader's own date format. `null` if the value is unusable. */
 function trafficDay(iso) {
   const at = Date.parse(iso);
-  return Number.isFinite(at) ? new Date(at).toLocaleDateString(locale) : null;
+  if (!Number.isFinite(at)) return null;
+  // A bare day is a day of GitHub's (UTC): west of Greenwich it would else be the one before.
+  const bare = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  return new Date(at).toLocaleDateString(locale, bare ? { timeZone: "UTC" } : {});
 }
 
 /** The sidebar's traffic line for one project — or nothing at all. */
@@ -3460,6 +3469,7 @@ function renderTrafficSurvey(survey) {
 /** Fill the Settings panel. Asked when the dialog opens, like telemetry. */
 async function renderTrafficSettings() {
   const p = view.projects.find((x) => x.id === view.selectedId);
+  document.getElementById("traffic-notify").checked = trafficNotifyOn();
   trafficUi.show.disabled = !p;
   trafficUi.show.checked = p ? !p.traffic_hidden : true;
 
@@ -3638,6 +3648,249 @@ document.getElementById("proj-traffic-detail").addEventListener("click", async (
     say(errorText(e));
   }
 });
+
+// ---------------------------------------------------------------------
+// The traffic of all projects, compared
+//
+// One table for one range of days: the last 7, 30 or 90 complete ones or a
+// range of the reader's own. The backend sums the days; what is unknown stays
+// out of the table and is counted under it. Project names are the user's
+// content and reach the table through `textContent`.
+// ---------------------------------------------------------------------
+
+const trafficAll = {
+  el: document.getElementById("trafficallbox"),
+  period: document.getElementById("traffic-all-period"),
+  from: document.getElementById("traffic-all-from"),
+  to: document.getElementById("traffic-all-to"),
+  state: document.getElementById("traffic-all-state"),
+  wrap: document.getElementById("traffic-all-wrap"),
+  table: document.getElementById("traffic-all-table"),
+  rows: [],
+  sort: { key: "views", direction: "descending" },
+  /** Counts the reads, so that a slow one never replaces a newer one. */
+  read: 0,
+};
+
+const TRAFFIC_COLUMNS = [
+  ["name", "traffic.all.project"],
+  ["views", "traffic.all.views"],
+  ["viewsChange", "traffic.all.viewsChange"],
+  ["viewsUniques", "traffic.all.viewsUniques"],
+  ["clones", "traffic.all.clones"],
+  ["clonesChange", "traffic.all.clonesChange"],
+];
+
+function trafficAllRow(row) {
+  const nf = new Intl.NumberFormat(locale);
+  const tr = document.createElement("tr");
+  const head = document.createElement("th");
+  head.scope = "row";
+  const go = document.createElement("button");
+  go.type = "button";
+  go.textContent = row.name;
+  go.addEventListener("click", () => {
+    trafficAll.el.close();
+    select(row.id);
+  });
+  head.append(go);
+  if (!row.complete) {
+    const mark = document.createElement("span");
+    mark.className = "traffic-partial";
+    mark.textContent = t("traffic.all.partial");
+    mark.title = t("traffic.all.partialTitle", { date: trafficDay(row.lastDay) ?? "–" });
+    head.append(" ", mark);
+  }
+  tr.append(head);
+  for (const [key] of TRAFFIC_COLUMNS.slice(1)) {
+    const td = document.createElement("td");
+    if (key.endsWith("Change")) {
+      const { arrow, text } = trendOf(row[key], locale);
+      td.textContent = text ? `${arrow} ${text}` : "–";
+    } else {
+      td.textContent = nf.format(row[key]);
+    }
+    tr.append(td);
+  }
+  return tr;
+}
+
+/** Put the rows that are there into the order of the chosen column. */
+function orderTrafficAll() {
+  const { key, direction } = trafficAll.sort;
+  for (const th of trafficAll.table.tHead.rows[0].cells) {
+    if (th.dataset.key === key) th.setAttribute("aria-sort", direction);
+    else th.removeAttribute("aria-sort");
+  }
+  trafficAll.table.tBodies[0].append(
+    ...sortPortfolio(trafficAll.rows, key, direction, locale).map((r) => r.tr)
+  );
+}
+
+function drawTrafficAll() {
+  const thead = document.createElement("thead");
+  const tr = document.createElement("tr");
+  for (const [key, label] of TRAFFIC_COLUMNS) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.dataset.key = key;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = t(label);
+    button.setAttribute("aria-description", t("traffic.all.sortable"));
+    button.addEventListener("click", () => {
+      const now = trafficAll.sort;
+      // A name is looked for from A, a number from the largest.
+      const first = key === "name" ? "ascending" : "descending";
+      const other = first === "ascending" ? "descending" : "ascending";
+      trafficAll.sort = { key, direction: now.key === key && now.direction === first ? other : first };
+      orderTrafficAll();
+    });
+    th.append(button);
+    tr.append(th);
+  }
+  thead.append(tr);
+  for (const row of trafficAll.rows) row.tr = trafficAllRow(row);
+  trafficAll.table.replaceChildren(thead, document.createElement("tbody"));
+  orderTrafficAll();
+}
+
+async function readTrafficAll() {
+  const mine = ++trafficAll.read;
+  const range = [trafficAll.from.value, trafficAll.to.value];
+  const before = rangeBefore(range);
+  if (!before) {
+    trafficAll.wrap.hidden = true;
+    trafficAll.state.textContent = t("traffic.all.badRange");
+    return;
+  }
+  trafficAll.state.textContent = t("traffic.all.reading");
+  try {
+    const projects = view.projects;
+    const entries = await invoke("traffic_portfolio", {
+      ids: projects.map((p) => p.id),
+      ranges: [range, before],
+    });
+    if (mine !== trafficAll.read) return;
+    const { rows, without } = portfolioRows(projects, entries);
+    trafficAll.rows = rows;
+    trafficAll.wrap.hidden = rows.length === 0;
+    trafficAll.state.textContent =
+      rows.length > 0
+        ? t("traffic.all.state", {
+            n: rows.length,
+            total: rows.length + without,
+            from: trafficDay(range[0]) ?? range[0],
+            to: trafficDay(range[1]) ?? range[1],
+          })
+        : t("traffic.all.none");
+    drawTrafficAll();
+  } catch (e) {
+    if (mine !== trafficAll.read) return;
+    trafficAll.wrap.hidden = true;
+    trafficAll.state.textContent = errorText(e);
+  }
+}
+
+/** Fill the two days from the chosen period; an own one keeps what is there. */
+function applyTrafficPeriod() {
+  if (trafficAll.period.value !== "own") {
+    [trafficAll.from.value, trafficAll.to.value] = lastDays(
+      Number(trafficAll.period.value),
+      [...trafficEntries.values()]
+    );
+  }
+  void readTrafficAll();
+}
+
+trafficAll.period.addEventListener("change", applyTrafficPeriod);
+for (const day of [trafficAll.from, trafficAll.to]) {
+  day.addEventListener("change", () => {
+    trafficAll.period.value = "own";
+    void readTrafficAll();
+  });
+}
+document.getElementById("ov-traffic-open").addEventListener("click", () => {
+  applyTrafficPeriod();
+  trafficAll.el.showModal();
+});
+
+// ---------------------------------------------------------------------
+// Notifications about the traffic
+//
+// Looked at after the start and every hour while the window is open: a peak
+// in the last recorded days, and data that nobody refreshed. Each is said
+// once. Off in Settings means nothing is read for it.
+// ---------------------------------------------------------------------
+
+const TRAFFIC_NOTIFY_KEY = "docmap.trafficNotify";
+const TRAFFIC_TOLD_KEY = "docmap.trafficTold";
+const TRAFFIC_LOOK_EVERY = 3_600_000;
+
+function trafficNotifyOn() {
+  try {
+    return localStorage.getItem(TRAFFIC_NOTIFY_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** The words of one notification for the peaks, or `null`. */
+function peakWords(peaks) {
+  if (peaks.length === 0) return null;
+  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const names = new Map(view.projects.map((p) => [p.id, p.name]));
+  const lines = peaks.map((p) =>
+    t("traffic.notify.peak", {
+      name: names.get(p.id) ?? p.repo,
+      views: nf.format(p.views),
+      usual: nf.format(p.usual),
+      date: trafficDay(p.day) ?? p.day,
+    })
+  );
+  return { title: t("traffic.notify.peakTitle"), body: lines.join("\n") };
+}
+
+async function lookForTrafficNews() {
+  if (web || !trafficNotifyOn() || view.projects.length === 0) return;
+  try {
+    const entries = await invoke("traffic_portfolio", {
+      ids: view.projects.map((p) => p.id),
+      ranges: [lastDays(7)],
+    });
+    let told = {};
+    try {
+      told = JSON.parse(localStorage.getItem(TRAFFIC_TOLD_KEY) ?? "{}");
+    } catch {
+      // Unreadable: said once more, and written anew below.
+    }
+    const news = trafficNews(entries, told);
+    // Remembered first: without a place to remember it, it would be said every hour.
+    localStorage.setItem(TRAFFIC_TOLD_KEY, JSON.stringify(news.told));
+    const words =
+      peakWords(news.peaks) ??
+      (news.stale && {
+        title: t("traffic.notify.staleTitle"),
+        body: t("traffic.notify.stale", { days: news.stale.days }),
+      });
+    if (words) await invoke("traffic_notify", words);
+  } catch (e) {
+    // A notification that cannot be made is not worth a message of its own.
+    void e;
+  }
+}
+
+document.getElementById("traffic-notify").addEventListener("change", (ev) => {
+  try {
+    localStorage.setItem(TRAFFIC_NOTIFY_KEY, ev.target.checked ? "1" : "0");
+  } catch (e) {
+    void e;
+  }
+  if (ev.target.checked) void lookForTrafficNews();
+});
+// Not in the first seconds: the window has its own work to do then.
+setTimeout(lookForTrafficNews, 20_000);
+setInterval(lookForTrafficNews, TRAFFIC_LOOK_EVERY);
 
 // =====================================================================
 // What changed since the map was made

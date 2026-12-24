@@ -27,6 +27,7 @@ mod import;
 mod instances;
 mod languages;
 mod menu;
+mod notify;
 mod nvim;
 mod offscreen;
 mod open_at;
@@ -248,6 +249,8 @@ fn main() {
             traffic_cmds::traffic_info,
             traffic_cmds::traffic_detail,
             traffic_cmds::traffic_list,
+            traffic_cmds::traffic_portfolio,
+            traffic_cmds::traffic_notify,
             traffic_cmds::traffic_settings,
             traffic_cmds::traffic_set_dir,
             traffic_cmds::traffic_ask_neovim,

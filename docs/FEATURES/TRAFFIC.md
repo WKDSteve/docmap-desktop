@@ -34,6 +34,36 @@ A row on the **All projects** overview carries the 30-day views figure too, wher
 there is one; a row without numbers is untouched, and the overview's own order —
 by what needs doing — does not change.
 
+## All projects compared, for any period
+
+**Compare GitHub traffic…** on the **All projects** overview (shown once a project
+has numbers) opens a table: views, clones and unique views of each project for the
+last 7, 30 or 90 recorded days or for two days of your own, with the change
+against the equally long period before. Every column sorts.
+
+The days are summed from the daily values of the digest, so any range works that
+was recorded. **Absent is still not zero:** a range that was recorded in part is
+marked as incomplete and gets no change, and a project without numbers for it is
+counted, not listed.
+
+- **Module:** `src-tauri/src/traffic.rs` (`range_totals`, `portfolio_entry`), `src/lib/traffic.js`, `src/main.js`
+- **Docs:** [USAGE.md](../USAGE.md#github-traffic)
+
+## Notifications — a peak, or data that is out of date
+
+While the window is open it looks at the digests after the start and every hour,
+and notifies through the desktop: about a day with at least 20 views and three
+times the usual (the average of up to 28 days before it), and once when the newest
+data of all projects is more than three days old. Each is said once; the switch
+is in **Settings → GitHub traffic**. Nothing is fetched for it: the app reads the
+same local files as everywhere else.
+
+On Windows the notification belongs to a tray icon that is there for as long as the
+notification; macOS and Linux show it through `osascript` and `notify-send`.
+
+- **Module:** `src/lib/traffic.js` (`peakOf`, `trafficNews`), `src-tauri/src/notify.rs`
+- **Config:** in the window's own storage, like the theme
+
 ## The fifth sort order — most traffic
 
 **Most traffic** puts the projects with the most views in the last 30 days first,

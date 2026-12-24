@@ -165,3 +165,195 @@ export function githubUrl(repo) {
   if (!m || m[2] === "." || m[2] === "..") return null;
   return `https://github.com/${m[1]}/${m[2]}`;
 }
+
+// ------------------------------------------------- all projects compared
+
+const DAY_MS = 86_400_000;
+
+/** `YYYY-MM-DD` as a day number, or `null` for anything that is no such day. */
+function dayNumber(day) {
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const at = Date.parse(day + "T00:00:00Z");
+  if (!Number.isFinite(at)) return null;
+  // 31 February parses in some engines: it must come back as it went in.
+  return new Date(at).toISOString().slice(0, 10) === day ? at / DAY_MS : null;
+}
+
+const dayText = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * The last `days` recorded days. They end with the newest day any project has
+ * a value for: GitHub reports a day late, and a range up to yesterday would be
+ * incomplete for every project almost always. Never after yesterday, the last
+ * complete day in the UTC days GitHub counts in; and yesterday when nothing is
+ * known.
+ *
+ * @param {number} days
+ * @param {object[]} [entries] with the `lastDay` of each project
+ * @param {number} [now] epoch milliseconds
+ * @returns {[string, string]}
+ */
+export function lastDays(days, entries = [], now = Date.now()) {
+  const yesterday = Math.floor(now / DAY_MS) - 1;
+  const recorded = entries.map((e) => dayNumber(e.lastDay)).filter((n) => n !== null);
+  const end = Math.min(yesterday, recorded.length > 0 ? Math.max(...recorded) : yesterday);
+  return [dayText(end - days + 1), dayText(end)];
+}
+
+/**
+ * The equally long range right before `[from, to]`, or `null` when the two are
+ * not days in order.
+ *
+ * @param {[string, string]} range
+ * @returns {[string, string]|null}
+ */
+export function rangeBefore([from, to]) {
+  const a = dayNumber(from);
+  const b = dayNumber(to);
+  if (a === null || b === null || a > b) return null;
+  return [dayText(a - (b - a + 1)), dayText(a - 1)];
+}
+
+/**
+ * The change from `before` to `now` in percent. `null` where there is nothing
+ * to compare: a range that was not recorded in full, or none before.
+ */
+function change(now, before, metric) {
+  if (!now?.complete || !before?.complete) return null;
+  const was = before[metric].count;
+  return was > 0 ? ((now[metric].count - was) / was) * 100 : null;
+}
+
+/**
+ * The rows of the comparison, and how many projects have no numbers for the
+ * range (no GitHub remote, not tracked, nothing recorded in it): those are
+ * counted, never shown as a zero.
+ *
+ * @param {{ id: string, name: string }[]} projects
+ * @param {object[]} entries what `traffic_portfolio` returned
+ */
+export function portfolioRows(projects, entries) {
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  const rows = [];
+  let without = 0;
+  for (const e of entries) {
+    const [now, before] = e.totals;
+    if (!now) {
+      without += 1;
+      continue;
+    }
+    rows.push({
+      id: e.id,
+      name: names.get(e.id) ?? e.id,
+      views: now.views.count,
+      viewsUniques: now.views.uniques,
+      viewsChange: change(now, before, "views"),
+      clones: now.clones.count,
+      clonesUniques: now.clones.uniques,
+      clonesChange: change(now, before, "clones"),
+      complete: now.complete,
+      lastDay: e.lastDay ?? null,
+    });
+  }
+  return { rows, without };
+}
+
+/**
+ * The rows in the order of one column. A change that is unknown comes last in
+ * both directions; equal values stand in the order of the names.
+ *
+ * @param {object[]} rows
+ * @param {string} key a field of a row
+ * @param {"ascending"|"descending"} direction
+ * @param {string} [locale]
+ */
+export function sortPortfolio(rows, key, direction, locale) {
+  const names = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+  const factor = direction === "ascending" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (key === "name") return factor * names.compare(a.name, b.name);
+    const x = a[key];
+    const y = b[key];
+    if ((x === null) !== (y === null)) return x === null ? 1 : -1;
+    return (x === null ? 0 : factor * (x - y)) || names.compare(a.name, b.name);
+  });
+}
+
+// ------------------------------------------------------- notifications
+
+/** A day is a peak from this many times the usual views on, … */
+const PEAK_FACTOR = 3;
+/** … and from this many views on: 4 instead of 1 is not news. */
+const PEAK_VIEWS = 20;
+/** What is usual is the average of the days before it, at most this many … */
+const USUAL_DAYS = 28;
+/** … and at least this many, else nothing is known to compare with. */
+const USUAL_DAYS_MIN = 14;
+/** How far back from the last recorded day a peak is looked for: the app may not have been open yesterday. */
+const PEAK_LOOK_BACK = 3;
+/** A peak older than this many days is no news any more. */
+const PEAK_MAX_AGE = 7;
+
+/**
+ * The newest peak in the last recorded days of one project, or `null`.
+ *
+ * A day inside the recorded span without a value of its own had no views.
+ *
+ * @param {object} e an entry of `traffic_portfolio`
+ * @param {number} [now] epoch milliseconds
+ * @returns {{ day: string, views: number, usual: number }|null}
+ */
+export function peakOf(e, now = Date.now()) {
+  const first = dayNumber(e.firstDay);
+  const last = dayNumber(e.lastDay);
+  if (first === null || last === null) return null;
+  const views = new Map(e.recent.map(([day, n]) => [dayNumber(day), n]));
+  const today = Math.floor(now / DAY_MS);
+  for (let day = last; day > last - PEAK_LOOK_BACK; day -= 1) {
+    const from = Math.max(first, day - USUAL_DAYS);
+    const n = views.get(day) ?? 0;
+    if (day - from < USUAL_DAYS_MIN || today - day > PEAK_MAX_AGE || n < PEAK_VIEWS) continue;
+    let sum = 0;
+    for (let d = from; d < day; d += 1) sum += views.get(d) ?? 0;
+    const usual = sum / (day - from);
+    if (n >= PEAK_FACTOR * usual) return { day: dayText(day), views: n, usual };
+  }
+  return null;
+}
+
+/**
+ * What is worth a notification and has not been one yet, and what to remember
+ * so that it is said once.
+ *
+ * Old data is said once for all projects: one Neovim session refreshes them
+ * together. It is said again only after newer data came and grew old too.
+ *
+ * @param {object[]} entries what `traffic_portfolio` returned
+ * @param {{ peaks?: Record<string,string>, stale?: string|null }} told what was remembered last time
+ * @param {number} [now] epoch milliseconds
+ */
+export function trafficNews(entries, told, now = Date.now()) {
+  const before = new Map(Object.entries(told?.peaks ?? {}));
+  const seen = [];
+  const peaks = [];
+  let newest = null;
+  for (const e of entries) {
+    if (e.status !== "ok") continue;
+    const at = Date.parse(e.fetched ?? "");
+    if (Number.isFinite(at) && (newest === null || at > Date.parse(newest))) newest = e.fetched;
+    const peak = peakOf(e, now);
+    // The same repository can be two projects (a second checkout).
+    if (!peak || seen.some(([repo]) => repo === e.repo)) continue;
+    seen.push([e.repo, peak.day]);
+    // Days of this form are in order as text.
+    if (!(before.get(e.repo) >= peak.day)) peaks.push({ id: e.id, repo: e.repo, ...peak });
+  }
+  const old = newest !== null && isStale(newest, now);
+  const stale = old && told?.stale !== newest ? { days: ageInDays(newest, now) } : null;
+  for (const [repo, day] of seen) if (!(before.get(repo) >= day)) before.set(repo, day);
+  return {
+    peaks,
+    stale,
+    told: { peaks: Object.fromEntries(before), stale: old ? newest : null },
+  };
+}

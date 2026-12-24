@@ -437,6 +437,10 @@
           <button id="ov-gen-behind" type="button"></button>
         </p>
         <ul id="ov-list" class="ov-list"></ul>
+        <!-- Shown once a project of the workspace has traffic numbers. -->
+        <p id="ov-traffic-all" class="ov-actions" hidden>
+          <button id="ov-traffic-open" class="addbox-secondary" type="button" data-i18n="traffic.all.open">Compare GitHub traffic…</button>
+        </p>
 
         <!-- Who depends on whom, across the workspace. `<details>` because
              it is the second question: the list above answers "what needs
@@ -726,6 +730,42 @@
       </p>
     </dialog>
 
+    <!-- The GitHub traffic of all projects side by side, for a range of days.
+         A table, because the question is which project stands out. -->
+    <dialog id="trafficallbox" class="addbox trafficallbox" aria-labelledby="traffic-all-title">
+      <form method="dialog" class="addbox-close-form">
+        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+      </form>
+
+      <h2 id="traffic-all-title" class="addbox-title" data-i18n="traffic.all.title">GitHub traffic of all projects</h2>
+      <div class="traffic-range">
+        <label>
+          <span data-i18n="traffic.all.period">Period</span>
+          <select id="traffic-all-period">
+            <option value="7" data-i18n="traffic.all.period.7">Last 7 days</option>
+            <option value="30" data-i18n="traffic.all.period.30" selected>Last 30 days</option>
+            <option value="90" data-i18n="traffic.all.period.90">Last 90 days</option>
+            <option value="own" data-i18n="traffic.all.period.own">Own period</option>
+          </select>
+        </label>
+        <label>
+          <span data-i18n="traffic.all.from">From</span>
+          <input id="traffic-all-from" type="date" />
+        </label>
+        <label>
+          <span data-i18n="traffic.all.to">To</span>
+          <input id="traffic-all-to" type="date" />
+        </label>
+      </div>
+      <p id="traffic-all-state" class="addbox-note" role="status"></p>
+      <div id="traffic-all-wrap" class="traffic-all-wrap" role="region" aria-labelledby="traffic-all-title" tabindex="0" hidden>
+        <table id="traffic-all-table" class="traffic-all-table"></table>
+      </div>
+      <p id="traffic-all-note" class="addbox-note" data-i18n="traffic.all.note">
+        Change: against the equally long period before. Uniques are a sum of the daily uniques, not distinct visitors.
+      </p>
+    </dialog>
+
     <!-- Trusting a ruleset: its `lua_predicate` checks are code that runs
          with the user's rights. The dialog says what would be trusted (the
          real folder, how much is in it, every rule that brings code, the
@@ -977,6 +1017,10 @@
         <label class="prefs-check">
           <input id="traffic-show" type="checkbox" checked />
           <span data-i18n="traffic.show">Show GitHub traffic for the selected project</span>
+        </label>
+        <label class="prefs-check">
+          <input id="traffic-notify" type="checkbox" checked />
+          <span data-i18n="traffic.notify">Notify me about a peak in the views, or when the data is out of date</span>
         </label>
       </section>
 

@@ -896,6 +896,23 @@ data carries one more figure under its counts — *210 views / 30 d* — and a r
 that has none is exactly as it was. The overview's own order is unchanged: it
 ranks by what needs doing, and traffic is a fact about a project, not a task.
 
+**All projects compared.** **Compare GitHub traffic…** under that list opens a
+table of every project with numbers: views, clones and unique views, and the
+change against the equally long period before. A click on a column sorts by it,
+a second click turns the order round, and a click on a name opens the project.
+The period is the last 7, 30 or 90 recorded days (GitHub reports a day late), or
+any two days you choose.
+A project whose numbers cover only a part of the period is marked *incomplete*
+and has no change; one without any numbers for it is counted above the table and
+never listed with a zero.
+
+**Notifications.** While the window is open it looks at the same files every hour
+and notifies you through your desktop about two things: a **peak** (one of the
+last three recorded days has at least 20 views and three times the average of up to
+28 days before it) and **data that is out of date** (nothing newer than three
+days for any project). Each is said once. **Settings → GitHub traffic** has the
+switch; off, nothing is read for it. On Linux it needs `notify-send`.
+
 **What it says when there is nothing to show — and what it does not say:**
 
 | Situation | What you see |
@@ -1208,6 +1225,7 @@ to alphanumerics, `-`, `_` and space before it is used as one.
 | `nvim --headless` | Import from the Neovim config, switching telemetry, **Ask Neovim** in the traffic settings | 60 s (30 s for Ask Neovim) |
 | `git clone --depth 1` | Clone in the URL tab | 15 min, or **Stop** |
 | `gh repo list` | **List my GitHub repositories** in the URL tab | 60 s |
+| `notify-send` (Linux), `osascript` (macOS) | A notification about the [GitHub traffic](#github-traffic); Windows needs no program for it | 10 s |
 
 Each of them is a child of the window: no console window, its output read by
 the window and capped, and it ends with the window, also when the window

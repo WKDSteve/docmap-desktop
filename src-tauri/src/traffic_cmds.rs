@@ -128,6 +128,58 @@ pub(crate) async fn traffic_list(
     .map_err(AppError::task)
 }
 
+/// Every listed project's sums over the given ranges of days, for the
+/// comparison of all projects. At most two ranges: the one that is shown and
+/// the one before it.
+#[tauri::command]
+pub(crate) async fn traffic_portfolio(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+    ranges: Vec<traffic::DayRange>,
+) -> Result<Vec<traffic::PortfolioEntry>, AppError> {
+    if ranges.is_empty() || ranges.len() > 2 || !ranges.iter().all(traffic::valid_range) {
+        return Err(AppError::new("err.traffic.range"));
+    }
+    let ws = read_workspace(&app)?;
+    let sources = traffic_sources(&ws);
+    let wanted: Vec<(String, TrafficProject)> = ids
+        .into_iter()
+        .filter_map(|id| traffic_project(&ws, &id).map(|p| (id, p)))
+        .collect();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let located = traffic::locate(&sources).0;
+        wanted
+            .into_iter()
+            .map(|(id, (root, repo_url, hidden))| {
+                let repo = traffic_repo(&root, repo_url.as_deref(), hidden);
+                traffic::portfolio_entry(&id, repo.as_deref(), hidden, located.as_ref(), &ranges)
+            })
+            .collect()
+    })
+    .await
+    .map_err(AppError::task)
+}
+
+/// Say something about the traffic outside the window. The words come from the
+/// window, which knows the language; they are shown as text and nothing else.
+/// Returns at once: a notification stays for a while and nobody waits for it.
+#[tauri::command]
+pub(crate) fn traffic_notify(window: tauri::WebviewWindow, title: String, body: String) {
+    #[cfg(windows)]
+    {
+        let Ok(handle) = window.hwnd().map(|h| h.0 as isize) else {
+            return;
+        };
+        std::thread::spawn(move || notify::show(handle, &title, &body));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        tauri::async_runtime::spawn_blocking(move || notify::show(&title, &body));
+    }
+}
+
 /// What the Settings panel shows: the chosen folder, the answer Neovim gave,
 /// and what the discovery chain found (or why not).
 #[tauri::command]

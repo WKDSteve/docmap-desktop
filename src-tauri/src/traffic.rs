@@ -977,6 +977,8 @@ pub struct ListEntry {
     pub clones30: Option<u64>,
     pub trend: Option<f64>,
     pub fetched: Option<String>,
+    /// The last recorded day.
+    pub last_day: Option<String>,
 }
 
 pub fn list_entry(id: &str, info: &Info) -> ListEntry {
@@ -989,6 +991,145 @@ pub fn list_entry(id: &str, info: &Info) -> ListEntry {
         clones30: s.map(|s| s.clones.d30.count.0),
         trend: s.and_then(|s| s.views.trend),
         fetched: s.and_then(|s| s.fetched.clone().or_else(|| Some(s.generated.clone()))),
+        last_day: s.and_then(|s| s.span_to.clone()),
+    }
+}
+
+/// The sums of one series over a range of days.
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq)]
+pub struct RangeSum {
+    pub count: Count,
+    pub uniques: Count,
+}
+
+/// What a project's digest says about one range of days.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RangeTotals {
+    pub views: RangeSum,
+    pub clones: RangeSum,
+    /// Whether the digest covers every day of the range. When it does not, the
+    /// sums are a floor: the days outside were never recorded, not empty.
+    pub complete: bool,
+}
+
+/// A range of days, both ends included, as `YYYY-MM-DD`.
+pub type DayRange = (String, String);
+
+/// Whether `s` has the form `YYYY-MM-DD`. Days in that form sort as text.
+fn is_day(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            _ => c.is_ascii_digit(),
+        })
+}
+
+/// Whether both ends are days and in order.
+pub fn valid_range(range: &DayRange) -> bool {
+    is_day(&range.0) && is_day(&range.1) && range.0 <= range.1
+}
+
+/// The first and the last day of a digest's series. Not its `span`: that names
+/// everything the plugin ever recorded, and the series is cut to the newest
+/// days, so a sum over the days before it would be too low and look complete.
+/// `None` for a digest that holds no day at all.
+fn covered(d: &Digest) -> Option<(&str, &str)> {
+    let days = || {
+        d.daily
+            .views
+            .iter()
+            .chain(&d.daily.clones)
+            .map(|p| p.0.as_str())
+            .filter(|day| is_day(day))
+    };
+    Some((days().min()?, days().max()?))
+}
+
+fn sum_days(points: &[DayPoint], range: &DayRange) -> RangeSum {
+    let mut sum = RangeSum::default();
+    for DayPoint(day, count, uniques) in points {
+        if is_day(day) && *day >= range.0 && *day <= range.1 {
+            sum.count.0 = sum.count.0.saturating_add(count.0);
+            sum.uniques.0 = sum.uniques.0.saturating_add(uniques.0);
+        }
+    }
+    sum
+}
+
+/// The totals of one range, or `None` when the digest covers none of its days:
+/// nothing was recorded then, and a zero would claim otherwise.
+pub fn range_totals(d: &Digest, range: &DayRange) -> Option<RangeTotals> {
+    let (from, to) = covered(d)?;
+    if range.1.as_str() < from || range.0.as_str() > to {
+        return None;
+    }
+    Some(RangeTotals {
+        views: sum_days(&d.daily.views, range),
+        clones: sum_days(&d.daily.clones, range),
+        complete: from <= range.0.as_str() && to >= range.1.as_str(),
+    })
+}
+
+/// One project's row in the comparison of all projects.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioEntry {
+    pub id: String,
+    pub status: Status,
+    pub repo: Option<String>,
+    /// One entry per range that was asked for, in that order.
+    pub totals: Vec<Option<RangeTotals>>,
+    pub fetched: Option<String>,
+    /// The first and the last day the digest covers.
+    pub first_day: Option<String>,
+    pub last_day: Option<String>,
+    /// The views of the last [`RECENT`] recorded days, as `[date, count]`, from which the window tells a peak.
+    pub recent: Vec<(String, Count)>,
+}
+
+/// How many recorded days a row of the portfolio carries one by one.
+const RECENT: usize = 40;
+
+fn recent_views(d: &Digest) -> Vec<(String, Count)> {
+    let mut days: Vec<_> = d
+        .daily
+        .views
+        .iter()
+        .filter(|p| is_day(&p.0))
+        .map(|p| (p.0.clone(), p.1))
+        .collect();
+    days.sort_by(|a, b| a.0.cmp(&b.0));
+    days.split_off(days.len().saturating_sub(RECENT))
+}
+
+/// The row of one project. A project without a readable digest keeps its status
+/// and has no totals, as in [`list_entry`].
+pub fn portfolio_entry(
+    id: &str,
+    repo: Option<&str>,
+    hidden: bool,
+    located: Option<&(Via, Found)>,
+    ranges: &[DayRange],
+) -> PortfolioEntry {
+    let info = info_with(repo, hidden, located);
+    let digest = match (info.status, repo, located) {
+        (Status::Ok, Some(repo), Some((_, found))) => digest_file(found, repo).map(|p| load(&p)),
+        _ => None,
+    };
+    let read = digest.as_deref().and_then(|d| d.as_ref().ok());
+    PortfolioEntry {
+        id: id.to_string(),
+        status: info.status,
+        totals: ranges
+            .iter()
+            .map(|r| read.and_then(|d| range_totals(d, r)))
+            .collect(),
+        first_day: read.and_then(covered).map(|(from, _)| from.to_string()),
+        last_day: read.and_then(covered).map(|(_, to)| to.to_string()),
+        recent: read.map(recent_views).unwrap_or_default(),
+        fetched: list_entry(id, &info).fetched,
+        repo: info.repo,
     }
 }
 
@@ -1132,6 +1273,93 @@ mod tests {
             explicit: Some(dir.to_string_lossy().to_string()),
             ..Default::default()
         }
+    }
+
+    // --------------------------------------------------- range of days
+
+    fn range(from: &str, to: &str) -> DayRange {
+        (from.to_string(), to.to_string())
+    }
+
+    #[test]
+    fn a_range_sums_its_days_with_both_ends() {
+        let d = parse(DIGEST.as_bytes()).unwrap();
+        let both = range_totals(&d, &range("2026-09-22", "2026-09-23")).unwrap();
+        assert_eq!((both.views.count.0, both.views.uniques.0), (3, 3));
+        assert_eq!((both.clones.count.0, both.clones.uniques.0), (27, 14));
+        assert!(both.complete);
+        let one = range_totals(&d, &range("2026-09-23", "2026-09-23")).unwrap();
+        assert_eq!((one.views.count.0, one.clones.count.0), (1, 0));
+    }
+
+    #[test]
+    fn a_range_that_was_not_recorded_is_none_and_a_partly_recorded_one_says_so() {
+        let mut d = parse(DIGEST.as_bytes()).unwrap();
+        // Inside `span` and before the series: the plugin has it, the digest does not.
+        assert_eq!(range_totals(&d, &range("2026-07-01", "2026-07-07")), None);
+        assert_eq!(range_totals(&d, &range("2026-09-24", "2026-09-30")), None);
+        for (from, to) in [("2026-09-01", "2026-09-23"), ("2026-09-22", "2026-09-24")] {
+            let t = range_totals(&d, &range(from, to)).unwrap();
+            assert!(!t.complete, "{from} {to}");
+            assert_eq!(t.views.count.0, 3);
+        }
+        // Recorded, and nobody came: that is a zero.
+        d.daily.views = ["2026-09-20", "2026-09-23"]
+            .map(|day| DayPoint(day.to_string(), Count(5), Count(5)))
+            .to_vec();
+        let quiet = range_totals(&d, &range("2026-09-21", "2026-09-21")).unwrap();
+        assert_eq!((quiet.views.count.0, quiet.complete), (0, true));
+        d.daily = Daily::default();
+        assert_eq!(range_totals(&d, &range("2026-09-22", "2026-09-23")), None);
+    }
+
+    #[test]
+    fn a_range_is_two_days_in_order() {
+        assert!(valid_range(&range("2026-09-22", "2026-09-22")));
+        for (from, to) in [
+            ("2026-09-23", "2026-09-22"),
+            ("2026-9-2", "2026-09-22"),
+            ("", "2026-09-22"),
+            ("2026-09-22", "2026-09-22T00"),
+            ("2026/09/22", "2026-09-22"),
+        ] {
+            assert!(!valid_range(&range(from, to)), "{from} {to}");
+        }
+    }
+
+    #[test]
+    fn the_portfolio_keeps_the_status_of_a_project_without_numbers() {
+        let dir = data_dir("portfolio");
+        let located = locate(&sources_for(&dir)).0;
+        let ranges = [
+            range("2026-09-22", "2026-09-23"),
+            range("2026-01-01", "2026-01-02"),
+        ];
+        let row = |repo: Option<&str>, hidden: bool| {
+            portfolio_entry("p", repo, hidden, located.as_ref(), &ranges)
+        };
+        let read = row(Some("owner/alpha"), false);
+        assert_eq!(read.status, Status::Ok);
+        assert_eq!(read.totals.len(), 2);
+        assert_eq!(read.totals[0].as_ref().unwrap().views.count.0, 3);
+        assert_eq!(read.totals[1], None);
+        assert_eq!(read.first_day.as_deref(), Some("2026-09-22"));
+        assert_eq!(read.last_day.as_deref(), Some("2026-09-23"));
+        let days: Vec<_> = read.recent.iter().map(|(d, n)| (d.as_str(), n.0)).collect();
+        assert_eq!(days, [("2026-09-22", 2), ("2026-09-23", 1)]);
+        assert_eq!(read.fetched.as_deref(), Some("2026-09-27T20:37:37Z"));
+        for (repo, hidden, status) in [
+            (Some("owner/beta"), false, Status::NotTracked),
+            (None, false, Status::NoRemote),
+            (Some("owner/alpha"), true, Status::Disabled),
+        ] {
+            let none = row(repo, hidden);
+            assert_eq!(none.status, status);
+            assert_eq!(none.totals, vec![None, None]);
+            assert_eq!(none.last_day, None);
+            assert!(none.recent.is_empty());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     // ------------------------------------------------------- repo parsing

@@ -39,6 +39,8 @@ export const UNAVAILABLE = [
   'search_docs',
   'open_feedback',
   'traffic_detail',
+  'traffic_portfolio',
+  'traffic_notify',
   'traffic_set_dir',
   'traffic_ask_neovim',
   'traffic_set_hidden',

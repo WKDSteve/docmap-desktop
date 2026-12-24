@@ -132,6 +132,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("err.traffic.rootNewer", "root.json is newer than this app understands"),
     ("err.traffic.digestDirIgnored", "root.json's digest_dir ({dir}) is not an absolute local path, so it is ignored"),
     ("err.traffic.noDigests", "root.json points to a folder with no digests"),
+    ("err.traffic.range", "The period is not two days in order."),
     ("err.traffic.nothing", "No root.json and no digest folder"),
     // The rules agent: ai-desktop, the engine's plan, and the run record.
     ("err.agent.unreachable", "ai-desktop does not answer at {url}. Is it running, and is this the port it listens on?"),
@@ -447,6 +448,7 @@ mod tests {
         ("languages.rs", include_str!("languages.rs")),
         ("main.rs", include_str!("main.rs")),
         ("menu.rs", include_str!("menu.rs")),
+        ("notify.rs", include_str!("notify.rs")),
         ("nvim.rs", include_str!("nvim.rs")),
         ("offscreen.rs", include_str!("offscreen.rs")),
         ("open_at.rs", include_str!("open_at.rs")),

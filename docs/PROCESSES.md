@@ -32,6 +32,7 @@ The ways:
 | `nvim --headless` | **Import from the Neovim config**, switching telemetry, **Ask Neovim** in the traffic settings | the call, at most 60 seconds (30 seconds for Ask Neovim) | child |
 | `git clone --depth 1` | **Clone** in the URL tab | at most 15 minutes, or **Stop** (the half-cloned folder is removed) | child |
 | `gh repo list` | **List my GitHub repositories** in the URL tab | the call, at most 60 seconds | child |
+| `notify-send` (Linux), `osascript` (macOS) | a notification about the GitHub traffic, off in **Settings**; Windows shows it without a program | the call, at most 10 seconds | child |
 | your editor command (`code`, `nvim {file}`, …) | **Open in editor** | yours: it outlives the window | named exception: launch with a console of its own (`Window::NewConsole`); a terminal editor is a window you work in, a windowed editor ignores the console; a `.cmd` wrapper shows its console for as long as it runs |
 | the browser, the file manager, the program of a file type | **Open map in browser**, **Reveal in file manager**, the documentation, a link | yours | system |
 | `msedgewebview2.exe` (several) | the WebView2 runtime draws the window | as long as the window; they end within a second after it | started by WebView2, not by the app's code |

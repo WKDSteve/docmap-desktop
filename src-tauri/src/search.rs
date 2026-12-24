@@ -882,7 +882,7 @@ mod tests {
         fs::write(root.join("evil."), "inside").unwrap();
         fs::write(base.join("outside.txt"), "needle").unwrap();
         if !crate::testutil::file_link(&root.join("evil"), &base.join("outside.txt")) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let stored = PathBuf::from(crate::portable(&root));

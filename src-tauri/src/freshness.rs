@@ -389,7 +389,7 @@ mod tests {
             &root.join("docs").join("map").join("module_map.json"),
             Path::new(&target),
         ) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let started = std::time::Instant::now();

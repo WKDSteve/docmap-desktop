@@ -153,14 +153,17 @@ mod tests {
         assert!(root.is_dir());
     }
 
-    /// A skip in an `eprintln!` is read by nobody: see `not_applicable`.
+    /// A skip printed with `println!` or `eprintln!` is read by nobody: see `not_applicable`.
     #[test]
     fn no_test_skips_in_silence() {
-        let found = sources_with(concat!("eprintln!(\"", "skipped"));
-        assert!(
-            found.is_empty(),
-            "take crate::testutil::not_applicable() instead: {found:?}"
-        );
+        for said in ["skipped", "SKIP", "n/a"] {
+            // Finds `eprintln!` too, which ends the same.
+            let found = sources_with(&format!("println!(\"{said}"));
+            assert!(
+                found.is_empty(),
+                "take crate::testutil::not_applicable() instead: {found:?}"
+            );
+        }
     }
 
     /// The source files other than this one that contain `text`.

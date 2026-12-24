@@ -943,7 +943,7 @@ mod tests {
                     .unwrap();
                 assert_eq!(bash.status.code(), Some(6), "{bash:?}");
             }
-            None => println!("n/a  Git Bash: no Git for Windows here"),
+            None => crate::testutil::not_applicable("no Git for Windows here, so no Git Bash"),
         }
 
         std::fs::remove_file(&program).unwrap();

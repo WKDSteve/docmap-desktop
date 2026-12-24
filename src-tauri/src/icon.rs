@@ -618,7 +618,7 @@ mod tests {
         assert_eq!((size, none.links, p), (3, 0, plain.clone()));
 
         if !crate::testutil::file_link(&root.join("d/l.png"), &plain) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let link = root.join("d/l.png");
@@ -636,7 +636,7 @@ mod tests {
         write(&root.join(rel).join("plain.png"), b"p");
         write(&root.join("big.png"), b"the-linked-one-is-larger");
         if !crate::testutil::file_link(&root.join(rel).join("l0.png"), &root.join("big.png")) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         for i in 1..(MAX_LINKS + 8) {
@@ -875,7 +875,7 @@ mod tests {
         write(&set.join("Icon-60.png"), b"s");
         write(&outer.join("private.png"), b"outside-and-much-larger-bytes");
         if !crate::testutil::file_link(&set.join("Leak.png"), &outer.join("private.png")) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         assert_eq!(find(&project).unwrap(), canon(set.join("Icon-60.png")));
@@ -889,7 +889,7 @@ mod tests {
         write(&set.join("Icon-60.png"), b"s");
         let target = format!(r"\\{}\share\Leak.png", crate::testutil::unc_host());
         if !crate::testutil::file_link(&set.join("Leak.png"), Path::new(&target)) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let started = std::time::Instant::now();

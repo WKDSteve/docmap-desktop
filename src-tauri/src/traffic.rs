@@ -1968,7 +1968,7 @@ mod tests {
         fs::create_dir_all(root.join("docs")).unwrap();
         let target = format!(r"\\{}\share\l.md", crate::testutil::unc_host());
         if !crate::testutil::file_link(&root.join("docs").join("l.md"), Path::new(&target)) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let started = std::time::Instant::now();

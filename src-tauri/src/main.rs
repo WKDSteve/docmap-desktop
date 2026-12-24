@@ -952,7 +952,7 @@ mod tests {
         // is nothing to test here.
         let target = format!(r"\\{}\share\x.md", crate::testutil::unc_host());
         if std::os::windows::fs::symlink_file(&target, dir.join("l.md")).is_err() {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let started = std::time::Instant::now();
@@ -1090,7 +1090,7 @@ mod tests {
         fs::write(&outside, "{}").unwrap();
         fs::write(root.join("inside.json"), "{}").unwrap();
         if !file_link(&map.join("in.json"), &root.join("inside.json")) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         assert!(file_link(&map.join("out.json"), &outside));
@@ -1131,7 +1131,7 @@ mod tests {
         for (name, host) in &names {
             let target = format!(r"\\{host}\share\{name}");
             if !file_link(&map.join(name), Path::new(&target)) {
-                eprintln!("SKIP: no privilege to create symlinks");
+                crate::testutil::not_applicable("no privilege to create symlinks");
                 return;
             }
         }
@@ -1191,7 +1191,7 @@ mod tests {
         assert!(map_file(&root, &reentry, "module_map.json").is_some());
         fs::remove_file(map.join("module_map.json")).unwrap();
         if !file_link(&map.join("module_map.json"), &outside) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         assert!(map_file(&root, &plain, "module_map.json").is_none());
@@ -1222,7 +1222,7 @@ mod tests {
         let flags = ProjectFlags::default();
         assert!(refuse_linked_output(&root_str, &flags).is_ok());
         if !file_link(&map.join("probe.json"), &root.join("inside.json")) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         fs::remove_file(map.join("probe.json")).unwrap();
@@ -1266,7 +1266,7 @@ mod tests {
         fs::write(dir.join(&deep).join("f.png"), "x").unwrap();
         let target = format!("{}f.png", deep.replace('/', "\\"));
         if std::os::windows::fs::symlink_file(&target, dir.join("l")).is_err() {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         // A budget of the real size is spent by a tree of 1 100 levels (4 s to
@@ -1303,7 +1303,7 @@ mod tests {
             made &= std::os::windows::fs::symlink_file(&to, bottom.join(format!("x{i}"))).is_ok();
         }
         if !made {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let resolved = resolve_inside(&dir, &format!("{deep}x1")).unwrap();
@@ -1321,7 +1321,7 @@ mod tests {
         fs::create_dir_all(dir.join("public")).unwrap();
         let share = format!(r"\\{}\share", crate::testutil::unc_host());
         if std::os::windows::fs::symlink_dir(&share, dir.join("x")).is_err() {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         for (link, target) in [
@@ -1358,7 +1358,7 @@ mod tests {
         if std::os::windows::fs::symlink_dir(&share, dir.join("a").join("evil")).is_err()
             || std::os::windows::fs::symlink_file(r"evil.\f.txt", dir.join("a").join("l")).is_err()
         {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let started = std::time::Instant::now();
@@ -1388,7 +1388,7 @@ mod tests {
             || std::os::windows::fs::symlink_dir(&share2, root.join("NUL")).is_err()
             || std::os::windows::fs::symlink_dir("NUL", root.join("sub3")).is_err()
         {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let stored = PathBuf::from(portable(&root));
@@ -1417,7 +1417,7 @@ mod tests {
         let dir = fresh_dir("docmap-rooted-target");
         let target = format!(r"\Device\Mup\{}\share\x", crate::testutil::unc_host());
         if std::os::windows::fs::symlink_file(&target, dir.join("g")).is_err() {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let err = resolve_inside(&dir, "g").unwrap_err();
@@ -1521,7 +1521,7 @@ mod tests {
         ];
         for link in &links {
             if std::os::windows::fs::symlink_dir(share(), link).is_err() {
-                eprintln!("SKIP: no privilege to create symlinks");
+                crate::testutil::not_applicable("no privilege to create symlinks");
                 return;
             }
         }
@@ -1652,7 +1652,7 @@ mod tests {
         ];
         for (i, target) in targets.iter().enumerate() {
             if std::os::windows::fs::symlink_dir(target, dir.join(format!("g{i}"))).is_err() {
-                eprintln!("SKIP: no privilege to create symlinks");
+                crate::testutil::not_applicable("no privilege to create symlinks");
                 return;
             }
         }
@@ -1675,7 +1675,7 @@ mod tests {
         fs::write(dir.join("real/f.txt"), "x").unwrap();
         // A junction to a directory inside the project resolves.
         if !dir_link(&dir.join("d"), &dir.join("real")) {
-            eprintln!("SKIP: could not create a directory link");
+            crate::testutil::not_applicable("could not create a directory link");
             return;
         }
         assert_eq!(
@@ -1686,7 +1686,7 @@ mod tests {
         if std::os::windows::fs::symlink_dir("b", dir.join("a")).is_err()
             || std::os::windows::fs::symlink_dir("a", dir.join("b")).is_err()
         {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let err = resolve_inside(&dir, "a/x").unwrap_err();

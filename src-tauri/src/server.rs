@@ -944,7 +944,7 @@ Host: evil.example
         fs::write(root.join(".env"), "SECRET=1").unwrap();
         assert!(servable_file(&root, &map, "index.html").is_some());
         if !crate::testutil::file_link(&map.join("leak"), &root.join(".env")) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         // It stays inside the project but leaves the map directory.
@@ -962,7 +962,7 @@ Host: evil.example
         fs::create_dir_all(&map).unwrap();
         let target = format!(r"\\{}\share\leak", crate::testutil::unc_host());
         if !crate::testutil::file_link(&map.join("leak"), std::path::Path::new(&target)) {
-            eprintln!("SKIP: no privilege to create symlinks");
+            crate::testutil::not_applicable("no privilege to create symlinks");
             return;
         }
         let started = std::time::Instant::now();

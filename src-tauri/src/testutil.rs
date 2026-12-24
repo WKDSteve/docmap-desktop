@@ -67,6 +67,15 @@ pub fn unc_host() -> String {
     format!("203.0.113.{n}")
 }
 
+/// A test that cannot run here says so and returns: `n/a  <test>: <reason>`. Written past the capture of the test
+/// harness (`eprintln!` of a passing test is never shown), because its line there says "ok" all the same.
+pub fn not_applicable(reason: &str) {
+    use std::io::Write;
+    let thread = std::thread::current();
+    let test = thread.name().unwrap_or("a test");
+    let _ = writeln!(std::io::stderr(), "n/a  {test}: {reason}");
+}
+
 /// The folder of this test process for its scratch directories: `docmap-tests/<pid>` under the temp directory, made
 /// on first use (not canonical, like `temp_dir()`). A name the tests choose is unique only within one process: two
 /// test runs at once (two sessions, two worktrees, `cargo test` beside an editor's) each empty their own folders,
@@ -144,12 +153,20 @@ mod tests {
         assert!(root.is_dir());
     }
 
-    /// No test takes the temp directory itself any more: a fixed name there is shared by every run on the machine.
+    /// A skip in an `eprintln!` is read by nobody: see `not_applicable`.
     #[test]
-    fn no_test_takes_the_temp_directory_itself() {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    fn no_test_skips_in_silence() {
+        let found = sources_with(concat!("eprintln!(\"", "skipped"));
+        assert!(
+            found.is_empty(),
+            "take crate::testutil::not_applicable() instead: {found:?}"
+        );
+    }
+
+    /// The source files other than this one that contain `text`.
+    fn sources_with(text: &str) -> Vec<String> {
         let mut found = Vec::new();
-        let mut stack = vec![src];
+        let mut stack = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
         while let Some(dir) = stack.pop() {
             for entry in fs::read_dir(&dir).unwrap().flatten() {
                 let path = entry.path();
@@ -157,14 +174,19 @@ mod tests {
                     stack.push(path);
                 } else if path.extension().is_some_and(|e| e == "rs")
                     && !path.ends_with("testutil.rs")
+                    && fs::read_to_string(&path).unwrap().contains(text)
                 {
-                    let text = fs::read_to_string(&path).unwrap();
-                    if text.contains(concat!("env::", "temp_dir()")) {
-                        found.push(path.display().to_string());
-                    }
+                    found.push(path.display().to_string());
                 }
             }
         }
+        found
+    }
+
+    /// No test takes the temp directory itself any more: a fixed name there is shared by every run on the machine.
+    #[test]
+    fn no_test_takes_the_temp_directory_itself() {
+        let found = sources_with(concat!("env::", "temp_dir()"));
         assert!(
             found.is_empty(),
             "take crate::testutil::temp_root() instead: {found:?}"

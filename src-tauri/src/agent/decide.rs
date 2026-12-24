@@ -812,7 +812,9 @@ pub(super) mod tests {
     #[test]
     fn with_the_real_engine_a_decision_is_written_by_rules_nvim_and_an_outdated_one_is_refused() {
         let Some((engine, judge)) = real_engine() else {
-            eprintln!("skipped: no real engine with rules-write in src-tauri/binaries");
+            crate::testutil::not_applicable(
+                "no real engine with rules-write in src-tauri/binaries",
+            );
             return;
         };
         let project = real_project("docmap-decide-real");
@@ -934,7 +936,9 @@ pub(super) mod tests {
     #[test]
     fn with_the_real_engine_a_checklist_item_is_answered_like_a_rule_and_its_file_is_not_written() {
         let Some((engine, judge)) = real_engine() else {
-            eprintln!("skipped: no real engine with rules-write in src-tauri/binaries");
+            crate::testutil::not_applicable(
+                "no real engine with rules-write in src-tauri/binaries",
+            );
             return;
         };
         let routes = real_routes();
@@ -955,7 +959,9 @@ pub(super) mod tests {
         // a real binary from before the route skips with the rest of what it cannot do
         let listed = match routes.checklist(&project) {
             Err(e) if e.key() == "err.rules.engineNoChecklist" => {
-                eprintln!("skipped: the engine in src-tauri/binaries has no checklist/items");
+                crate::testutil::not_applicable(
+                    "the engine in src-tauri/binaries has no checklist/items",
+                );
                 return;
             }
             other => other.unwrap(),

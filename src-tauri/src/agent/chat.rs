@@ -1370,7 +1370,7 @@ mod tests {
     {
         use super::super::decide::tests::{real_engine, real_project, real_run};
         let Some((engine, _)) = real_engine() else {
-            eprintln!("skipped: no real engine in src-tauri/binaries");
+            crate::testutil::not_applicable("no real engine in src-tauri/binaries");
             return;
         };
         let project = real_project("docmap-chat-real");

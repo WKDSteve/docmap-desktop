@@ -813,7 +813,7 @@ mod tests {
     #[test]
     fn with_the_real_engine_a_predicate_runs_only_once_its_ruleset_is_trusted() {
         let Some(engine) = real_engine() else {
-            eprintln!("skipped: no real engine in src-tauri/binaries");
+            crate::testutil::not_applicable("no real engine in src-tauri/binaries");
             return;
         };
         let (project, ruleset, store) = real_project("docmap-rules-real-trust");
@@ -857,7 +857,7 @@ mod tests {
     #[test]
     fn with_the_real_engine_a_predicate_that_takes_all_the_memory_ends_as_an_error() {
         let Some(engine) = real_engine() else {
-            eprintln!("skipped: no real engine in src-tauri/binaries");
+            crate::testutil::not_applicable("no real engine in src-tauri/binaries");
             return;
         };
         let (project, _, store) = real_project("docmap-rules-real-memory");

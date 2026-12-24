@@ -598,11 +598,28 @@ pub(crate) fn read_replaced(path: &Path) -> std::io::Result<Option<String>> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) if tries > 0 && may_pass(&e) => {
                 tries -= 1;
-                std::thread::sleep(READ_PAUSE);
+                read_pause();
             }
             Err(e) => return Err(e),
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What a test does in the next pause of [`read_replaced`] on its thread, in place of the wait: a test that lets go
+    /// of a file after a time of its own loses against the tries on a busy machine.
+    pub(crate) static IN_READ_PAUSE: std::cell::Cell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// The wait between two tries of [`read_replaced`].
+fn read_pause() {
+    #[cfg(test)]
+    if let Some(act) = IN_READ_PAUSE.take() {
+        return act();
+    }
+    std::thread::sleep(READ_PAUSE);
 }
 
 /// Whether a failed open can be the moment of a replacement: ERROR_ACCESS_DENIED or ERROR_SHARING_VIOLATION. A rename

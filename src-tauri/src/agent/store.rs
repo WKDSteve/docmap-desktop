@@ -1407,7 +1407,7 @@ mod tests {
         assert!(failed.is_empty(), "{failed:?}");
     }
 
-    /// The race above seldom hits the moment; this holds the file the way it is held then, for longer than one try.
+    /// The race above seldom hits the moment; this holds the file the way it is held then, until the first try failed.
     #[cfg(windows)]
     #[test]
     fn a_record_that_is_locked_for_a_moment_is_waited_for() {
@@ -1424,13 +1424,12 @@ mod tests {
             .share_mode(0)
             .open(root.join(DIR).join("r1").join("run.json"))
             .unwrap();
-        std::thread::scope(|s| {
-            s.spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(30));
-                drop(held);
-            });
-            assert_eq!(store.load("r1").unwrap(), run);
-        });
+        crate::workspace::IN_READ_PAUSE.set(Some(Box::new(move || drop(held))));
+        assert_eq!(store.load("r1").unwrap(), run);
+        assert!(
+            crate::workspace::IN_READ_PAUSE.take().is_none(),
+            "the record was read while it was locked"
+        );
     }
 
     /// `is_file()` is false for whatever cannot be looked at. A folder stands in for that: it is there, and cannot be

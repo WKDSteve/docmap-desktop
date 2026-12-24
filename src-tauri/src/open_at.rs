@@ -7,7 +7,7 @@
 //!
 //! The request is untrusted. The repository is only ever *matched* against the projects of the workspace (never
 //! searched for on a disk), and the file is only ever a repository-relative path in the one spelling of code-ref/1: no
-//! absolute path, no `~/`, no `$HOME`, no `..`, nothing normalized. `src/lib/open-at-cases.json` holds this file and
+//! absolute path, no `~/`, no `$HOME`, no `..`, nothing normalized. `TESTS/fixtures/open-at-cases.json` holds this file and
 //! `open-at.js` to the same answers.
 
 use std::sync::Mutex;
@@ -200,7 +200,7 @@ mod tests {
     use serde_json::Value;
 
     fn cases() -> Value {
-        serde_json::from_str(include_str!("../../src/lib/open-at-cases.json")).unwrap()
+        serde_json::from_str(include_str!("../../TESTS/fixtures/open-at-cases.json")).unwrap()
     }
 
     fn project(id: &str, name: &str, root: &str) -> Project {

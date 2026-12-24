@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { leavesRepo, problems } from 'appkit-web/code-ref';
 import { relativePath } from '../../src/lib/open-at.js';
 
-const { paths } = JSON.parse(readFileSync(new URL('../../src/lib/open-at-cases.json', import.meta.url), 'utf8'));
+const { paths } = JSON.parse(readFileSync(new URL('../../TESTS/fixtures/open-at-cases.json', import.meta.url), 'utf8'));
 
 /** Whether code-ref/1 accepts `file` (every other field of the document valid). */
 function codeRefAccepts(file) {

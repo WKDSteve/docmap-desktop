@@ -2,7 +2,7 @@
 //
 //   node scripts/e2e/web-rules.mjs
 //
-// What src/lib/web-rules.test.js can only read as text, this runs: reduced motion, translate="no", field size and
+// What TESTS/window/web-rules.test.js can only read as text, this runs: reduced motion, translate="no", field size and
 // spellcheck, tabular figures, the 24px targets, errors tied to their field, the feedback button while it works, and
 // the dialogs that ask before typed input is thrown away (real keystrokes, real Escape). Same harness as
 // trusted-types.mjs: src/ under the CSP of tauri.conf.json, `window.__TAURI__` a stub.

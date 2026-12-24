@@ -119,12 +119,13 @@ jobs:
       - name: no colour outside the tokens
         if: ${{ !cancelled() }}
         run: python3 tools/check-colors.py
-      # What the window ships is the folder src/ (tauri.conf.json: frontendDist), parsed and read at every start. 1049 kB
-      # measured (two WOFF2 subsets of about 63 kB each, 923 kB without the fonts) plus about a tenth. When it is used up,
-      # find what grew (the output names the five largest files) before raising it, and write the reason here.
+      # What the window ships is the folder src/ (tauri.conf.json: frontendDist), parsed and read at every start. 836 kB
+      # measured (two WOFF2 subsets of about 63 kB each) plus about a tenth. It was 1155 until the tests moved out of the
+      # window (285 kB that no user needs; TESTS/window/shipped.test.js keeps them out). When it is used up, find what grew
+      # (the output names the five largest files) before raising it, and write the reason here.
       - name: the window stays within its size budget
         if: ${{ !cancelled() }}
-        run: python3 tools/check-dist-size.py src --budget 1155
+        run: python3 tools/check-dist-size.py src --budget 920
       # Every process the app starts goes through src-tauri/src/proc.rs (appkit_core::child) or
       # appkit_core::launch; tools/process-starts.allow names the rest, with a reason and a count.
       - name: no process started by hand
@@ -166,7 +167,7 @@ jobs:
           done
       - name: node --test
         if: ${{ !cancelled() }}
-        run: node --test src/lib/*.test.js scripts/e2e/*.test.mjs
+        run: node --test TESTS/window/*.test.js scripts/e2e/*.test.mjs
 
   test:
     needs: plan

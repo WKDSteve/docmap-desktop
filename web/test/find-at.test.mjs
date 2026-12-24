@@ -1,6 +1,6 @@
 // "Open the map at a file and line" is resolved twice: by `resolveAt` (src/lib/open-at.js, from module_map.json) in the
 // window, and by `find.at` of docmap.nvim (`core/find.lua`, behind `gen_map.lua --at=` and `:DocMap here`). Two
-// implementations of one rule: this holds both to the same cases (src/lib/open-at-cases.json, `at`), with the
+// implementations of one rule: this holds both to the same cases (TESTS/fixtures/open-at-cases.json, `at`), with the
 // `find.lua` of the commit of engine.lock run in the Lua VM. Either side drifting turns this red.
 
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { LuaFactory } from 'wasmoon';
 import { checkout, gitFiles, readLock } from '../engine-bundle.mjs';
 import { nodeFragment, resolveAt } from '../../src/lib/open-at.js';
 
-const { at } = JSON.parse(readFileSync(new URL('../../src/lib/open-at-cases.json', import.meta.url), 'utf8'));
+const { at } = JSON.parse(readFileSync(new URL('../../TESTS/fixtures/open-at-cases.json', import.meta.url), 'utf8'));
 
 /** The map as the IR `find.at` reads: `order` and `nodes` by id, each with `source` and `functions`. */
 function irLiteral(map) {

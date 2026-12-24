@@ -9,7 +9,7 @@ A Tauri 2 desktop workspace for the module maps docmap.nvim generates, plus a we
 - `src-tauri/` — the Rust side (commands, the engine sidecar, processes, git/gh). Every process goes through
   `src-tauri/src/proc.rs` (appkit_core::child) or appkit_core::launch; `tools/process-starts.allow` names the rest.
 - `src/` — the window: `index.html`, `main.js` (needs `window.__TAURI__`, not unit-tested), the helpers in `src/lib/`
-  with their `*.test.js`. Plain JS, no bundler and no package manager for the desktop app.
+  with their tests in `TESTS/window/*.test.js` (never in `src/`: the whole folder ships). Plain JS, no bundler and no package manager for the desktop app.
 - `web/` — the web variant (docmap-web): `web/src` is its shell, `web/build.mjs` packs `src/` + engine into
   `web/dist/docmap.html` (esbuild, `target: 'es2022'`, a meta CSP that forbids every request). pnpm.
 - `TESTS/sheets/` — testing.nvim sheets; `.testing.lua` says how the apps start.
@@ -21,7 +21,7 @@ A Tauri 2 desktop workspace for the module maps docmap.nvim generates, plus a we
 - Rust, in `src-tauri/`: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test`
   (CI stages placeholder sidecar/grammars files first, see ci.yml).
 - Texts of the window: `i18n/<language>.json`, then `node tools/gen-i18n.mjs` (writes `src/lib/i18n-catalogs.js`); see `i18n/README.md`.
-- Frontend: `node --check --input-type=module - < file` for `src/*.js` and `src/lib/*.js` (with the path instead, it passes a broken module), then `node --test src/lib/*.test.js`.
+- Frontend: `node --check --input-type=module - < file` for `src/*.js` and `src/lib/*.js` (with the path instead, it passes a broken module), then `node --test TESTS/window/*.test.js`.
 - Tools: `python tools/check-colors.py` (no colour outside the appkit tokens), `python tools/check-process-starts.py`,
   `python -m unittest discover -s tools -p "test_*.py"`, plus the pin checks of appkit and release-kit.
 - Web, in `web/`: `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm build`, `pnpm e2e` (needs the engine sources
@@ -38,7 +38,7 @@ Commits: conventional style with a scope (`fix(import): …`, `build(engine): �
 - Rules: the maintainer's ruleset for the web platform (private, not cited here by name or id: this repository is public and a test keeps the current tree free of private names).
 - No HTML is assigned in `src/` or `web/src`: `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `srcdoc`.
   Build nodes with DOM APIs (`createElement`, `textContent`, `replaceChildren`); catalog sentences with `<strong>`/`<code>` go through
-  `renderRich` (`src/lib/rich-text.js`). `src/lib/rich-text.test.js` fails for a new assignment in `main.js`. The CSP of the window
+  `renderRich` (`src/lib/rich-text.js`). `TESTS/window/rich-text.test.js` fails for a new assignment in `main.js`. The CSP of the window
   (`tauri.conf.json`) and of the web page (`web/build.mjs`) requires Trusted Types for scripts; the window creates no policy
   (`trusted-types 'none'`), the web page has one (`web/src/trusted-types.js`) that passes only the build's markup and its own worker blob.
   `node scripts/e2e/trusted-types.mjs` runs the window under that CSP in Chromium.

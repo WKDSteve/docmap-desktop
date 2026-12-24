@@ -25,7 +25,7 @@
 //!   marked) for a key its catalog does not know, what a log line shows, and
 //!   what `Display` prints. Never a raw key.
 //!
-//! [`ENGLISH`] is the list of keys. `src/lib/errors.test.js` reads it out of
+//! [`ENGLISH`] is the list of keys. `TESTS/window/errors.test.js` reads it out of
 //! this file and holds it against the catalog both ways, sentence for
 //! sentence, so a key renamed or reworded on one side is a failing test; the
 //! test module below holds it against every key the Rust source uses.
@@ -44,7 +44,7 @@ use serde::ser::{Serialize, SerializeMap, SerializeStruct, Serializer};
 use std::fmt;
 
 /// The English sentence of every key. The catalog's `en` entry must be the
-/// same text, character for character (`src/lib/errors.test.js`).
+/// same text, character for character (`TESTS/window/errors.test.js`).
 ///
 /// One entry per line, a plain string with no quote or backslash in it: the
 /// test reads this table with a regular expression. Backticks quote a value.

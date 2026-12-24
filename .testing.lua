@@ -63,14 +63,14 @@ return {
 			["appkit-tokens"] = { run = { "python", "tools/check-appkit-tokens.py" }, timeout = "2m" },
 			colors = { run = { "python", "tools/check-colors.py" }, timeout = "2m" },
 			["dist-size"] = {
-				run = { "python", "tools/check-dist-size.py", "src", "--budget", "1155" },
+				run = { "python", "tools/check-dist-size.py", "src", "--budget", "920" },
 				timeout = "2m",
 			},
 			["process-starts"] = { run = { "python", "tools/check-process-starts.py" }, timeout = "2m" },
 			-- the frontend parses: node --check on each file of the CI's loop
 			["node-check"] = { run = { "python", "-c", node_check }, timeout = "5m" },
 			["node-test"] = {
-				run = { "node", "--test", "src/lib/*.test.js", "scripts/e2e/*.test.mjs" },
+				run = { "node", "--test", "TESTS/window/*.test.js", "scripts/e2e/*.test.mjs" },
 				timeout = "10m",
 			},
 			["web-install"] = {

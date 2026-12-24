@@ -21,7 +21,7 @@ use crate::workspace::{self, Project};
 /// list as `PRIVATE` in docmap.nvim's `core/fleet.lua`, which warns when one is named on purpose.
 ///
 /// Assembled from parts (`concat!`): the source of this public repository names no private repository
-/// (`src/lib/private-names.test.js`), the program still knows them.
+/// (`TESTS/window/private-names.test.js`), the program still knows them.
 pub(crate) const PRIVATE: [&str; 2] = [concat!("tri", "centis"), concat!("wk", "dbook")];
 
 /// How long the engine may take for all repositories together: about two minutes for sixty on a busy machine.

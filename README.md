@@ -288,7 +288,7 @@ no `npm install` involved, on purpose, the same reasoning `src/index.html`
 gives for no bundler:
 
 ```bash
-node --test src/lib/*.test.js
+node --test TESTS/window/*.test.js
 ```
 
 The web variant (`web/`) is the one part with a package manager: its tests, its build and its browser tests are

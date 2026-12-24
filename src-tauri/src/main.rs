@@ -178,7 +178,7 @@ fn main() {
         // sentence as a marked fallback. The window renders it with
         // `errorText` (`src/lib/errors.js`) in its own language; a command
         // never returns a sentence baked in Rust. The keys are listed once,
-        // in `apperr::ENGLISH`, and `src/lib/errors.test.js` holds that list
+        // in `apperr::ENGLISH`, and `TESTS/window/errors.test.js` holds that list
         // against the catalog both ways. The page host's `/api/*` answers
         // (`server.rs`) use the same shape under `api.*` keys, which belong to
         // the generated page's catalog, not to this window's.
@@ -1812,7 +1812,7 @@ mod tests {
     // findings, unless it is told `--lenient`. A map is "generated" when the
     // engine wrote it, so a Generate has to ask for that exit code - and still
     // pass everything else. (That `generate` really builds its command line
-    // here is `src/lib/wiring.test.js`'s job.)
+    // here is `TESTS/window/wiring.test.js`'s job.)
     #[test]
     fn generate_asks_for_the_exit_code_that_means_the_map_was_written() {
         let plain = generate_command(

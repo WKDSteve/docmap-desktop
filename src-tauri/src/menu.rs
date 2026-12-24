@@ -414,7 +414,7 @@ mod tests {
 
     /// The labels the frontend would send, faked with the key as its own
     /// text. The *content* is `i18n/en.json`'s problem and
-    /// `src/lib/menu.test.js` checks the two lists agree; what cannot be
+    /// `TESTS/window/menu.test.js` checks the two lists agree; what cannot be
     /// checked from JavaScript is whether Tauri will actually build this
     /// tree, which is what these exercise.
     fn labels() -> HashMap<String, String> {

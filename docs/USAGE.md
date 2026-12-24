@@ -430,9 +430,11 @@ not be sent says why. What a person decided about a manual rule appears in the
 when on hover) or `– waived` (a waiver in `.rules-waivers.json` that has not
 expired).
 
-Once a project's rules have been read, the sidebar shows two numbers for it:
-manual rules still open (no verdict and no waiver in force), and automated ones
-whose last run did not pass.
+The sidebar shows two numbers for the selected project: manual rules still open
+(no verdict and no waiver in force), and automated ones whose last run did not
+pass. For them the window reads the project's rules once, in the background, when
+the project has been selected for a moment; opening the tab reads them at once.
+Nothing is run by that and nothing is sent anywhere.
 
 ### An agent run over manual rules
 
@@ -1221,7 +1223,7 @@ to alphanumerics, `-`, `_` and space before it is used as one.
 
 | Program | When | Limit |
 |---|---|---|
-| the engine (`docmap`) | Generate, Check, the map page's panels, the Rules tab, a rules run; `--capabilities` once per engine file | 30 min for Generate and Check, 2 min otherwise; the Rules tab's run also has a memory limit |
+| the engine (`docmap`) | Generate, Check, the map page's panels, the Rules tab and the count of open rules in the sidebar (once per selected project), a rules run; `--capabilities` once per engine file | 30 min for Generate and Check, 2 min otherwise; the Rules tab's run also has a memory limit |
 | `nvim --headless` | Import from the Neovim config, switching telemetry, **Ask Neovim** in the traffic settings | 60 s (30 s for Ask Neovim) |
 | `git clone --depth 1` | Clone in the URL tab | 15 min, or **Stop** |
 | `gh repo list` | **List my GitHub repositories** in the URL tab | 60 s |

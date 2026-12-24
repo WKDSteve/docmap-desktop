@@ -137,6 +137,19 @@ try {
     state.unloaded = unloaded;
     throw new Error(`no project to choose, or its bar did not show: ${JSON.stringify(state)}`, { cause: e });
   }
+  // The count of open rules comes by itself, without the Rules tab, and stands in the picker's line too.
+  const counted = await page
+    .waitForFunction(
+      () => {
+        const s = document.querySelector('#projects');
+        return !document.querySelector('#proj-rules').hidden && s.selectedOptions[0].textContent.includes('○');
+      },
+      null,
+      { timeout: 15000 },
+    )
+    .then(() => true, () => false);
+  console.log(`${counted ? 'ok    ' : 'FAILED'} the sidebar counts the open rules of a selected project by itself`);
+  if (!counted) failed.push('the count of open rules did not come by itself');
   await page.locator(".viewtabs [data-pane='rules']").click();
   await page.waitForSelector('[data-fk="run:run-0"]');
   await page.locator('[data-fk="run:run-0"]').click();

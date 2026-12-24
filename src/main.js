@@ -103,6 +103,7 @@ import {
   notSendable,
   untrustedRulesets,
 } from "./lib/rules.js";
+import { readAhead } from "./lib/read-ahead.js";
 import {
   backendName,
   defaultTitle as defaultRunTitle,
@@ -758,10 +759,7 @@ async function render() {
   for (const p of sortedProjects()) {
     const o = document.createElement("option");
     o.value = p.id;
-    // A mark inside the option, because the closed control shows exactly one
-    // line and this is the one thing worth carrying into it.
-    const f = freshness.get(p.id);
-    o.textContent = (f && f.stale ? "• " : "") + p.name + rulesMark(p.id);
+    o.textContent = optionText(p);
     els.list.append(o);
   }
 
@@ -4934,13 +4932,44 @@ function rulesMark(id) {
 }
 
 /**
+ * The line of a project in the picker. Its marks are inside the option,
+ * because the closed control shows exactly one line and this is the one thing
+ * worth carrying into it.
+ */
+function optionText(p) {
+  const f = freshness.get(p.id);
+  return (f && f.stale ? "• " : "") + p.name + rulesMark(p.id);
+}
+
+/**
+ * How long a project stays selected before its rules are read: longer than a
+ * step through the picker with the arrow keys, short enough to be one wait
+ * with the engine's own answer (a second and more on Windows).
+ */
+const RULES_SETTLE_MS = 800;
+
+const lookAtRules = readAhead({
+  current: () => view.selectedId,
+  wanted: (id) => !rulesOf(id).catalog,
+  read: async (id) => {
+    await loadRules(id);
+    if (id === view.selectedId) renderRulesCount();
+    // Its mark in the picker, without drawing the whole page again.
+    const p = view.projects.find((x) => x.id === id);
+    const option = [...els.list.options].find((o) => o.value === id);
+    if (p && option) option.textContent = optionText(p);
+  },
+  settleMs: RULES_SETTLE_MS,
+});
+
+/**
  * The sidebar line of the project that was just selected: what is known of
- * its rules, and nothing when they have not been read yet. Reading them is
- * not done here: it starts the engine, which takes seconds on Windows, and a
- * project switch is not a request to do that. Opening the tab is.
+ * its rules, and, when they have not been read yet, a reading of them in the
+ * background (`lib/read-ahead.js` says when).
  */
 function countRulesFor() {
   renderRulesCount();
+  lookAtRules();
 }
 
 rulesUi.count.addEventListener("click", () => setPane("rules"));

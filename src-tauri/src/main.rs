@@ -41,6 +41,7 @@ mod shellopen;
 mod stats;
 mod telemetry;
 mod telemetry_reason;
+mod test_state;
 #[cfg(test)]
 mod testutil;
 mod traffic;
@@ -243,6 +244,7 @@ fn main() {
             nvim::editor_command,
             nvim::telemetry_info,
             nvim::set_telemetry,
+            test_state::test_states,
             traffic_cmds::traffic_info,
             traffic_cmds::traffic_detail,
             traffic_cmds::traffic_list,

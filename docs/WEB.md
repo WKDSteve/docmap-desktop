@@ -62,6 +62,7 @@ The strip under the menu bar says this on the page itself (**What is different h
 | Function-level facts (functions, calls, complexity) | with the tree-sitter grammars | not in a map generated here: the page carries no parser. A map that lies in the folder has what it was generated with |
 | "Generate fully" (types from lua-language-server) | when the program is installed | not there: a run is always the plain one, and the project setting for it is not offered |
 | History, checklist status | from git, through the local server | not there: no git. The map's own text for a page opened from disk applies |
+| Test state of a project | from the export folder of testing.nvim | not there: the folder is outside the picked one |
 | Telemetry, loaded modules | from a Neovim session's data | not there: those files are outside the folder |
 | Rule runs with an agent | through ai-desktop | not there |
 | Accepting a proposal, waiving a rule | written into the project by the engine (`.rules-verdicts.json`, `.rules-waivers.json`) | not there: the page writes nothing into a folder, and the Rules tab is not offered |

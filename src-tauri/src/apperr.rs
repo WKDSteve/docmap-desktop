@@ -467,6 +467,7 @@ mod tests {
         ("telemetry.rs", include_str!("telemetry.rs")),
         ("telemetry_reason.rs", include_str!("telemetry_reason.rs")),
         ("testutil.rs", include_str!("testutil.rs")),
+        ("test_state.rs", include_str!("test_state.rs")),
         ("traffic.rs", include_str!("traffic.rs")),
         ("traffic_cmds.rs", include_str!("traffic_cmds.rs")),
         ("views.rs", include_str!("views.rs")),

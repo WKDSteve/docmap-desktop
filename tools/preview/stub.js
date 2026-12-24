@@ -181,8 +181,27 @@ const SURVEY = {
   found: { via: "root", dir: "C:/Users/me/AppData/Local/nvim-data/github_stats.nvim/digest", repos: 6, newest: Math.floor(Date.now() / 1000) - 86400 }
 };
 
+/** One project per test state; the rest is not in the export. */
+const TESTS = {
+  p1: { verdict: "green", partial: false, stale: 0 },
+  p2: { verdict: "red", partial: false, stale: 51, red: 4 },
+  p3: { verdict: "green", partial: false, stale: 3 },
+  p5: { verdict: "green-partial", partial: true, stale: 0 },
+};
+
+function testEntry(id) {
+  const l = TESTS[id];
+  if (!l) return { id, status: id === "p4" ? "ambiguous" : "missing", source: null };
+  const { red = 0, ...local } = l;
+  return { id, status: "ok", source: JSON.stringify({
+    schema: "testing-export/1", kind: "repo", local_read: true,
+    repo: { local: { ...local, ts: daysAgo(2), commit: null } }, cases: [], cases_red: red,
+  }) };
+}
+
 const R = {
   traffic_info: (a) => TRAFFIC[a.id] || { status: "no_remote", repo: null, message: null, summary: null, dir: null, via: null },
+  test_states: (a) => (a.ids || []).map(testEntry),
   traffic_list: (a) => (a.ids || []).map(trafficEntry),
   traffic_detail: (a) => TRAFFIC_DETAIL[a.id] || null,
   traffic_settings: () => SURVEY,

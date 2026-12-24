@@ -36,6 +36,10 @@ The notes shown over a panel the engine here cannot fill. Catalogued
 test: they were built as English literals inside `contextNoteFor`,
 where nothing walking `data-i18n` attributes would ever find them.
 
+## tests.partial
+"Partly", not "green": the result is green, but it covers a selection or files that have changed since. The
+line must never read as a pass.
+
 ## traffic.line
 GitHub traffic. Read from the small digest github_stats.nvim writes;
 this app never talks to GitHub and never sees a token. "Uniques" is

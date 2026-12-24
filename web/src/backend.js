@@ -801,6 +801,9 @@ export function createBackend(deps) {
     }),
 
 
+    // The export of testing.nvim lies outside the picked folder: the same answer as a machine without one.
+    test_states: async () => [],
+
     traffic_list: async ({ ids }) =>
       (ids ?? []).map((/** @type {string} */ id) => ({
         id,

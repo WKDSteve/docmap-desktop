@@ -460,6 +460,7 @@ test('what the window asks of the engine itself is answered from the page', asyn
   assert.equal(langs.build.commit, lock.commit.slice(0, 12));
   assert.ok(langs.languages.length > 10);
   assert.match((await p.backend.invoke('about_info')).appVersion, /^9\.9\.9 \(web, test\)$/);
+  assert.deepEqual(await p.backend.invoke('test_states', { ids: ['a'] }), []);
   assert.deepEqual(await p.backend.invoke('traffic_list', { ids: ['a'] }), [{ id: 'a', status: 'no_remote', views7: null, views30: null, clones30: null, trend: null, fetched: null }]);
   assert.equal(await p.backend.invoke('set_zoom', { factor: 9 }), 3);
   assert.equal(await p.backend.invoke('set_zoom', { factor: 0.1 }), 0.5);

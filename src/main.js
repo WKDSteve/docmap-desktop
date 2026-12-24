@@ -62,6 +62,7 @@ import {
   isStale,
   ageInDays,
 } from "./lib/traffic.js";
+import { testsLine } from "./lib/test-state.js";
 import {
   scanLanguages,
   invalidateLanguages,
@@ -187,6 +188,7 @@ const els = {
   langs: document.getElementById("proj-langs"),
   schema: document.getElementById("proj-schema"),
   stale: document.getElementById("proj-stale"),
+  tests: document.getElementById("proj-tests"),
   traffic: document.getElementById("proj-traffic"),
   trafficAge: document.getElementById("proj-traffic-age"),
   trafficDetailOpen: document.getElementById("proj-traffic-detail"),
@@ -1118,6 +1120,7 @@ async function renderOverview() {
   // screen first. The traffic figures follow for the same reason — the
   // first ask may run `git` once per project.
   renderDeps();
+  fillOverviewTests();
   fillOverviewTraffic();
 }
 
@@ -1183,6 +1186,7 @@ async function renderDetail() {
     });
 
   refreshFreshness(p.id);
+  renderTests(p);
   renderTraffic(p);
   countRulesFor();
 }
@@ -3268,6 +3272,78 @@ async function fillOverviewTraffic() {
     open.classList.add("has-traffic");
     open.append(chip);
   }
+}
+
+/** How long one answer of `test_states` serves: the overview is drawn again
+    after every project it measures, and the export changes once per test run. */
+const TESTS_KEEP_MS = 10_000;
+let testStates = { ids: "", at: 0, answer: Promise.resolve(new Map()) };
+
+/** What testing.nvim last exported about the listed projects, by project id. */
+function readTestStates() {
+  const ids = view.projects.map((p) => p.id);
+  const key = JSON.stringify(ids);
+  if (testStates.ids !== key || Date.now() - testStates.at > TESTS_KEEP_MS) {
+    const answer = invoke("test_states", { ids }).then(
+      (list) => new Map(list.map((entry) => [entry.id, entry])),
+      // A failed read costs the line and nothing else.
+      () => new Map()
+    );
+    testStates = { ids: key, at: Date.now(), answer };
+  }
+  return testStates.answer;
+}
+
+const TEST_WHY = {
+  missing: "tests.why.missing",
+  ambiguous: "tests.why.ambiguous",
+  notRead: "tests.why.notRead",
+  noResult: "tests.why.noResult",
+  unreadable: "tests.why.unreadable",
+};
+
+/** Write one project's test state into `el`; `false` when there is none. */
+function putTestState(el, entry) {
+  const line = testsLine(entry);
+  if (!line) return false;
+  el.dataset.state = line.state;
+  if (line.state === "unknown") {
+    el.textContent = t("tests.unknown");
+    el.title = t(TEST_WHY[line.why]);
+    return true;
+  }
+  let text = line.state === "green" ? t("tests.green") : t("tests.partial");
+  if (line.state === "red") {
+    text = line.red > 0 ? t("tests.redCount", { count: line.red }) : t("tests.red");
+  }
+  // Never a result without its date: an old green looks like a new one.
+  el.textContent = text + " · " + (trafficDay(line.at) ?? t("tests.noDate"));
+  if (line.changed > 0) el.title = t("tests.title.changed", { count: line.changed });
+  else el.title = line.state === "partial" ? t("tests.title.partial") : t("tests.title");
+  return true;
+}
+
+/** The test state on each row of the overview. The ranking does not read it. */
+async function fillOverviewTests() {
+  const states = await readTestStates();
+  for (const li of els.ovList.children) {
+    const open = li.querySelector(".ov-open");
+    if (!open || open.querySelector(".ov-tests")) continue;
+    const chip = document.createElement("span");
+    chip.className = "ov-tests";
+    if (!putTestState(chip, states.get(li.dataset.id))) continue;
+    open.classList.add("has-tests");
+    open.append(chip);
+  }
+}
+
+/** The sidebar's test line for one project — or nothing at all. */
+async function renderTests(p) {
+  if (els.tests.dataset.project !== p.id) els.tests.hidden = true;
+  const states = await readTestStates();
+  if (view.selectedId !== p.id) return;
+  els.tests.dataset.project = p.id;
+  els.tests.hidden = !putTestState(els.tests, states.get(p.id));
 }
 
 /** A day, in the reader's own date format. `null` if the value is unusable. */

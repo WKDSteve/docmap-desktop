@@ -21,6 +21,7 @@ the code, not recalled.
 - [Opening the map at a file and line](#opening-the-map-at-a-file-and-line)
 - [Generate, Generate all, Generate the out-of-date ones](#generate-generate-all-generate-the-out-of-date-ones)
 - [The staleness mark](#the-staleness-mark)
+- [Test state](#test-state)
 - [GitHub traffic](#github-traffic)
 - [Settings](#settings)
 - [Project settings](#project-settings)
@@ -848,6 +849,31 @@ that variable is set, else `%LOCALAPPDATA%\Temp\nvim` on Windows and
 `~/.cache/nvim` elsewhere (`$NVIM_APPNAME` in place of `nvim` when it is
 set). If your Neovim keeps it somewhere else, **Settings → Neovim →
 Locate cache…** names the folder.
+
+## Test state
+
+**Optional, read-only: this window runs no tests.**
+[testing.nvim](https://github.com/WKDSteve/testing.nvim) can write its last
+results into one folder (`testing export --out <folder>`, or by itself after a
+full run). The window reads that folder if the environment variable
+`TESTING_EXPORT_DIR` names it, the same variable testing.nvim writes to. It must
+be an absolute path on this computer. **Without the variable or without an export
+in the folder, nothing appears.** After setting the variable, start the window again.
+
+With an export, every row of the overview (**All projects**) and the pane of the
+selected project carry one line, with the day of the result:
+
+| Line | What it means |
+|---|---|
+| *Tests: 4 red* | The last result has red tests. |
+| *Tests: green* | The whole suite passed, and no test file is without a current result. |
+| *Tests: partly checked* | What ran was green, but it was a selection, or there are test files without a result for their current state. |
+| *Tests: unknown* | There is nothing to go by. Hover for the reason. |
+
+Unknown is never shown as green. A project is found by the name of its folder: if
+two repositories in the export, or two projects in the workspace, share that name,
+the state is *unknown* rather than a guess. The order of the overview does not
+depend on the tests.
 
 ## GitHub traffic
 

@@ -1,7 +1,7 @@
 // What testing.nvim last found in a project, read from its export folder (`testing export --out`, `testing-export/1`,
 // docs/OUTPUT-FORMATS.md of testing.nvim). The app only reads; it runs nothing.
 //
-// Folder: `testing-export.json` (manifest), `fleet.json`, `repos/<key>.json` (one `kind: "repo"` document each).
+// `src-tauri/src/test_state.rs` finds the document of a project in that folder; this decides what it says.
 // The reader ignores unknown fields, refuses a higher schema and reads a missing or null value as unknown, never as
 // 0 or green (the contract's own rule).
 
@@ -69,19 +69,31 @@ export function specFileState(state, file) {
   return 'unknown';
 }
 
+/** Why nothing is known, as far as the window tells reasons apart; any other reason is `unreadable`. */
+const WHY = {
+  missing: 'missing',
+  ambiguous: 'ambiguous',
+  'not-read': 'notRead',
+  'no-result': 'noResult',
+  verdict: 'noResult',
+};
+
 /**
- * The `repos/<key>.json` of the manifest that belong to a folder name. A key is `<basename>-<12 hex>`; two clones of
- * different repositories with one name give two, and the caller must not guess between them.
+ * What the window says about one project: the state, how many cases are red (0: no number is known), how many test
+ * files have no current result, when the result was made, and for an unknown state why.
+ *
+ * `entry` is an answer of the command `test_states`; `null` without one (this machine has no export), which shows
+ * nothing. Only `ok` carries a document: every other status is unknown.
  */
-export function repoFiles(manifestSource, folderName) {
-  let doc;
-  try {
-    doc = JSON.parse(manifestSource);
-  } catch {
-    return [];
-  }
-  if (doc?.schema !== SCHEMA || doc.kind !== 'manifest' || !Array.isArray(doc.files)) return [];
-  const escaped = folderName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const wanted = new RegExp(`^repos/${escaped}-[0-9a-f]{12}\\.json$`);
-  return doc.files.map((f) => f?.path).filter((p) => typeof p === 'string' && wanted.test(p));
+export function testsLine(entry) {
+  if (!entry) return null;
+  const s = entry.status === 'ok' ? testState(entry.source) : unknown(entry.status);
+  const known = s.state !== 'unknown';
+  return {
+    state: s.state,
+    red: s.redTotal || s.red.length,
+    changed: s.stale ?? 0,
+    at: s.at,
+    why: known ? null : (WHY[s.reason] ?? 'unreadable'),
+  };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_DOC_BYTES, repoFiles, specFileState, testState } from './test-state.js';
+import { MAX_DOC_BYTES, specFileState, testState, testsLine } from './test-state.js';
 
 const local = (over = {}) => ({ verdict: 'green', partial: false, stale: 0, ts: '2026-12-24T10:00:00Z', commit: null, ...over });
 const doc = (over = {}) =>
@@ -50,18 +50,31 @@ test('what cannot be read is unknown, with the reason', () => {
   }
 });
 
-test('the manifest gives the documents of a folder name, and only those', () => {
-  const manifest = JSON.stringify({
-    schema: 'testing-export/1',
-    kind: 'manifest',
-    files: [
-      { path: 'fleet.json' },
-      { path: 'repos/lib.nvim-0123456789ab.json' },
-      { path: 'repos/libXnvim-0123456789ab.json' },
-      { path: 'repos/lib.nvim-extra-0123456789ab.json' },
-      { path: '../repos/lib.nvim-0123456789ab.json' },
-    ],
-  });
-  assert.deepEqual(repoFiles(manifest, 'lib.nvim'), ['repos/lib.nvim-0123456789ab.json']);
-  assert.deepEqual(repoFiles('nonsense', 'lib.nvim'), []);
+test('without an export the window says nothing', () => {
+  assert.equal(testsLine(undefined), null);
+});
+
+test('only a document that was found and read can be anything but unknown', () => {
+  for (const [status, why] of [
+    ['missing', 'missing'],
+    ['ambiguous', 'ambiguous'],
+    ['unreadable', 'unreadable'],
+    ['a status of a newer app', 'unreadable'],
+  ]) {
+    // a source beside such a status is not looked at
+    const l = testsLine({ status, source: doc() });
+    assert.equal(l.state, 'unknown', status);
+    assert.equal(l.why, why);
+  }
+  assert.equal(testsLine({ status: 'ok', source: null }).state, 'unknown');
+  assert.equal(testsLine({ status: 'ok', source: doc({ local_read: false }) }).why, 'notRead');
+  assert.equal(testsLine({ status: 'ok', source: doc({ repo: { local: null } }) }).why, 'noResult');
+});
+
+test('the line carries the state, the red cases, the outdated files and the time', () => {
+  const line = (over, more) => testsLine({ status: 'ok', source: doc({ repo: { local: local(over) }, ...more }) });
+  const at = '2026-12-24T10:00:00Z';
+  assert.deepEqual(line({}), { state: 'green', red: 0, changed: 0, at, why: null });
+  assert.deepEqual(line({ verdict: 'red', stale: 51 }, { cases: [redCase], cases_red: 30 }), { state: 'red', red: 30, changed: 51, at, why: null });
+  assert.deepEqual(line({ stale: 3 }), { state: 'partial', red: 0, changed: 3, at, why: null });
 });

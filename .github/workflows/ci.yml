@@ -220,6 +220,10 @@ jobs:
           DOCMAP_TEST_ENGINE_REQUIRED: "1"
         run: cargo test
 
+      # The hooks of the setup, compiled and run silently in a folder of the test; the job `hygiene` (Linux) skips it.
+      - name: the setup's choice of the PATH entry
+        run: python tools/test_installer_hooks.py -v
+
   # The cfg(unix) branches of the Rust code (paths::hand_to_system through appkit_core::launch, views.rs, the editor
   # start, the proc tests with sh) are compiled by no Windows run. This job compiles and lints them on Linux, with
   # Tauri's system packages and the same kind of placeholder sidecar as above, and runs the tests of the children of

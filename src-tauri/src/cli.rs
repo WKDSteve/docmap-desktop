@@ -31,8 +31,11 @@ pub(crate) enum Command {
     Stop,
     /// The report over many repositories (`report.rs`).
     Report(ReportArgs),
-    /// What the setup calls after it copied the files: make the command and put its folder on the `PATH`.
-    SetupInstall,
+    /// What the setup calls after it copied the files: make the command and put its folder on the `PATH`, unless
+    /// `--no-path` says to leave the `PATH` alone.
+    SetupInstall {
+        no_path: bool,
+    },
     /// What the setup calls before it removes the files.
     SetupUninstall,
 }
@@ -85,7 +88,8 @@ pub(crate) fn parse(args: &[String]) -> Parsed {
             Ok(args) => Parsed::Run(Command::Report(args)),
             Err(what) => usage_of(&what),
         },
-        ["--install-command"] => Parsed::Run(Command::SetupInstall),
+        ["--install-command"] => Parsed::Run(Command::SetupInstall { no_path: false }),
+        ["--install-command", "--no-path"] => Parsed::Run(Command::SetupInstall { no_path: true }),
         ["--uninstall-command"] => Parsed::Run(Command::SetupUninstall),
         [word @ ("status" | "stop" | "version"), ..] => {
             usage_of(&format!("`{word}` takes no arguments"))
@@ -202,12 +206,14 @@ fn register_in_family(env: &Env, program: &Path) -> String {
     }
 }
 
-/// The setup's word: make the command of the program that runs, and tell the family where the program is.
-fn install_command() -> Result<String, String> {
+/// The setup's word: make the command of the program that runs, and tell the family where the program is. With
+/// `no_path` the starter is made and the `PATH` of the user is not changed (an entry that is there stays).
+fn install_command(no_path: bool) -> Result<String, String> {
     let env = Env::from_process();
     let Some(path) = path_store(&env) else {
         return Ok(String::new());
     };
+    let path = path_to_write(path, no_path);
     let program = std::env::current_exe().map_err(|e| format!("the program is not found: {e}"))?;
     // First, so that a command that cannot be made does not cost the family its entry.
     let family = register_in_family(&env, &program);
@@ -216,6 +222,11 @@ fn install_command() -> Result<String, String> {
         Err(e) if family.is_empty() => Err(e),
         Err(e) => Err(format!("{e}\n{}", family.trim_end())),
     }
+}
+
+/// The store the install may write to: none with `--no-path`.
+fn path_to_write(store: Option<&dyn UserPath>, no_path: bool) -> Option<&dyn UserPath> {
+    store.filter(|_| !no_path)
 }
 
 /// The setup's word: take the command away (and the folder and its `PATH` entry with the last starter), and the entry
@@ -319,7 +330,7 @@ pub(crate) fn run(command: &Command) -> i32 {
             1
         }),
         Command::Report(args) => report::run(args),
-        Command::SetupInstall => done(install_command()),
+        Command::SetupInstall { no_path } => done(install_command(*no_path)),
         Command::SetupUninstall => done(uninstall_command()),
     }
 }
@@ -396,12 +407,44 @@ mod tests {
         }
         assert_eq!(
             parsed(&["--install-command"]),
-            Parsed::Run(Command::SetupInstall)
+            Parsed::Run(Command::SetupInstall { no_path: false })
+        );
+        assert_eq!(
+            parsed(&["--install-command", "--no-path"]),
+            Parsed::Run(Command::SetupInstall { no_path: true })
         );
         assert_eq!(
             parsed(&["--uninstall-command"]),
             Parsed::Run(Command::SetupUninstall)
         );
+    }
+
+    /// `--no-path`: the starter is made, the `PATH` of the user is neither read nor written, and the line says that the
+    /// folder is not on it.
+    #[test]
+    fn no_path_makes_the_command_and_leaves_the_path_of_the_user_alone() {
+        struct Untouched;
+        impl UserPath for Untouched {
+            fn read(&self) -> Result<Option<(String, bool)>, String> {
+                panic!("the PATH of the user was read")
+            }
+            fn write(&self, _value: &str, _expand: bool) -> Result<(), String> {
+                panic!("the PATH of the user was written")
+            }
+        }
+        let root = crate::testutil::fresh_dir("cli-no-path");
+        let env = Env::from_pairs(vec![(
+            command_entry::FAMILY_DIR_VAR.to_owned(),
+            root.join("family").into_os_string(),
+        )]);
+        let store = path_to_write(Some(&Untouched), true);
+        let said = command_entry::install(COMMAND, &root.join("x.exe"), &env, store).unwrap();
+        assert!(said.contains("is not on PATH"), "{said}");
+        let dir = command_entry::starter_dir(&env).unwrap();
+        for file in command_entry::starter_files(&dir, COMMAND) {
+            assert!(file.is_file(), "{}", file.display());
+        }
+        assert!(path_to_write(Some(&Untouched), false).is_some());
     }
 
     /// What the window took before is the window's still: the request from outside, a path, a word of its own.
@@ -426,6 +469,8 @@ mod tests {
             &["--version", "x"],
             &["version", "x"],
             &["--install-command", "x"],
+            &["--install-command", "--no-path", "x"],
+            &["--uninstall-command", "--no-path"],
             &["report", "--top=0"],
             &["report", "--dir=E:/repos"],
         ] {

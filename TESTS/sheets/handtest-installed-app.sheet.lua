@@ -15,6 +15,10 @@ return {
 				.. " commit that engine.lock has?",
 		},
 		{
+			ask = "The first page of the setup has a ticked box for the command on the PATH, readable and not over the"
+				.. " text; unticked, the command is not found by its name in a new terminal (on a PATH without the entry)?",
+		},
+		{
 			ask = "A project's map loads, Generate map reports in the status line, and the theme switch in"
 				.. " File -> Settings... takes effect?",
 		},

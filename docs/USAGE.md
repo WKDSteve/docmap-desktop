@@ -672,7 +672,8 @@ not allowed in a Windows path); everything else below applies unchanged.
 
 tasks-desktop finds the app by the entry its setup writes for the family of apps
 (`%LOCALAPPDATA%\appkit-family\installed\docmap-desktop.json`; no port, no server). An installation from before that
-entry gets it with the next setup, or with `docmap-desktop --install-command`.
+entry gets it with the next setup, or with `docmap-desktop --install-command` (`--no-path` after it
+leaves the `PATH` alone).
 
 `<project>` is a project this app already has, named by its sidebar name, its id or its folder; `<file>` is a path
 **relative to the repository** (`lua/docmap/init.lua`). The window selects the project and opens its map on the tree at

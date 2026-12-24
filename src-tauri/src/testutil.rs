@@ -195,6 +195,17 @@ mod tests {
         }
     }
 
+    /// A project of a test lies under the temp folder (`fresh_dir`), where the engine once did not come back from, not
+    /// in the build folder: there it is inside this repository, and a test passes on a history that is not its own.
+    #[test]
+    fn no_test_keeps_its_project_in_the_build_folder() {
+        let found = sources_with("join(\"target\")");
+        assert!(
+            found.is_empty(),
+            "take crate::testutil::fresh_dir() instead: {found:?}"
+        );
+    }
+
     /// The source files other than this one that contain `text`.
     fn sources_with(text: &str) -> Vec<String> {
         let mut found = Vec::new();

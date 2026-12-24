@@ -32,6 +32,11 @@ The Linux script puts the AppImage in `~/.local/bin/docmap-desktop` (it needs FU
 file that would not run. What is checked is that the installer is the file `SHA256SUMS` of this release lists: that proves
 it is whole and the one of this release, not who made the release.
 
+## Going back to an older version
+
+Runs of the rules agent are kept in a new form (`.rules-proposals/` of a project): runs from before stay
+readable, but an older docmap-desktop shows a run made or resumed with a newer one without its proposals.
+
 ## Files
 
 | System | Installer |

@@ -26,4 +26,6 @@ Or take the files yourself:
 
 - **macOS (Apple silicon, experimental, unsigned):** `docmap-desktop-macos-aarch64.app.tar.gz`, the app with the engine inside. `install.sh` installs it on a Mac into `~/Applications` (it checks the archive against `SHA256SUMS` first); the app is not signed, so a copy downloaded in a browser needs a right click, then Open. The file is missing from a run whose macOS build failed.
 
+**Going back to an older version:** Runs of the rules agent are kept in a new form (`.rules-proposals/` of a project): runs from before stay readable, but an older docmap-desktop shows a run made or resumed with a newer one without its proposals.
+
 The installers are named by their platform, not by a version: `docmap-desktop --version` does not exist, the window's **Help → About** names the engine and the build.

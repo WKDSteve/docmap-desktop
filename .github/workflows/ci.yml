@@ -419,9 +419,19 @@ jobs:
         working-directory: web
         run: python ../tools/check-dist-size.py dist/docmap.html --budget 2040
 
-      - name: open the built file from disk in Chrome
+      # Firefox and WebKit are Playwright's own builds (the folder input and the engine in the page run there,
+      # web/playwright.config.mjs); kept in the tool cache of the runner.
+      - name: Firefox and WebKit for the web page
+        working-directory: web
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
+        run: pnpm exec playwright install firefox webkit
+
+      - name: open the built file from disk in Chrome, Firefox and WebKit
         id: e2e
         working-directory: web
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
         run: pnpm e2e
 
       # The rules of the window that a text test can only read (reduced motion, field size, targets, errors, the question

@@ -71,9 +71,19 @@ jobs:
         # The build the page names (Help > About): the ref, its commit and the day it was built.
         run: WEB_BUILD="$GITHUB_REF_NAME@${GITHUB_SHA::7} $(date -u +%Y-%m-%d)" pnpm build
 
-      # The same suite as in ci.yml: the built file itself, from disk, in Chrome. What is published is what was tested.
-      - name: open the built file from disk in Chrome
+      # Firefox and WebKit are Playwright's own builds (the folder input and the engine in the page run there,
+      # web/playwright.config.mjs); kept in the tool cache of the runner.
+      - name: Firefox and WebKit for the web page
         working-directory: web
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
+        run: pnpm exec playwright install firefox webkit
+
+      # The same suite as in ci.yml: the built file itself, from disk. What is published is what was tested.
+      - name: open the built file from disk in Chrome, Firefox and WebKit
+        working-directory: web
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
         run: pnpm e2e
 
       - name: traces of failed browser tests

@@ -5,8 +5,8 @@
 // bridge src/main.js talks to in the desktop app, answered here by backend.js. The engine starts in a worker in the
 // background; a command that comes before it is ready waits for it.
 
-import { grantAccess, idbKeyValue, permissionOf, pickFolder, pickerSupport } from 'appkit-web/folder';
 import { createBackend } from './backend.js';
+import { folderAccess } from './folder-access.js';
 import { HIDDEN } from './hidden.js';
 import { WorkerClient } from './client.js';
 import { loadParts, startBlobWorker } from './embedded.js';
@@ -26,6 +26,8 @@ export const PICKER_ID = 'docmap-web-project';
 const INFO = __WEB_INFO__;
 
 const doc = document;
+/** The folder picker, or the folder input of a browser without one. */
+const access = folderAccess(window, { pickerId: PICKER_ID, database: DATABASE });
 doc.documentElement.classList.add('web');
 // The icon of the tab and of a page installed from the browser: the markup may name no href, so it comes from here.
 for (const icon of __WEB_ICONS__) doc.head.append(Object.assign(doc.createElement('link'), { rel: 'icon', ...icon }));
@@ -87,8 +89,10 @@ function drawStrip() {
   if (failed !== null) {
     strip.append(el('p', 'web-strip-bad', `${text(locale, 'start.failed')}: ${failed}`));
   }
-  if (pickerSupport(window) !== 'ok') {
+  if (access.mode === 'none') {
     strip.append(el('p', 'web-strip-bad', text(locale, 'picker.missing')));
+  } else if (access.mode === 'input') {
+    strip.append(el('p', 'web-strip-input', text(locale, 'folder.input')));
   }
   const waiting = notice.waiting.filter((w) => w.state !== 'gone');
   const gone = notice.waiting.filter((w) => w.state === 'gone');
@@ -127,12 +131,10 @@ async function start() {
   await client.init({ wasm: parts.wasm, bundle: parts.bundle, host: parts.host });
   return createBackend({
     client,
-    kv: idbKeyValue(window.indexedDB, DATABASE),
-    pick: () => pickFolder(/** @type {any} */ (window), { id: PICKER_ID, mode: 'read' }),
-    permission: {
-      of: (handle) => permissionOf(handle, 'read'),
-      grant: (handle) => grantAccess(handle, 'read'),
-    },
+    kv: access.kv,
+    pick: access.pick,
+    permission: access.permission,
+    snapshot: access.snapshot,
     now: () => Date.now(),
     info: {
       version: INFO.version,

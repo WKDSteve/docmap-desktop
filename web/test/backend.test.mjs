@@ -6,10 +6,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { grantAccess, permissionOf } from 'appkit-web/folder';
+import { folderOfFiles } from 'appkit-web/folder-input';
 import { readLock } from '../engine-bundle.mjs';
 import { UNAVAILABLE, createBackend, plainOutDir, themed } from '../src/backend.js';
 import { fakeFolder } from './fake-folder.mjs';
 import { fixtureFiles, startedClient, web } from './helpers.mjs';
+import { inputFiles } from './input-files.mjs';
 
 const lock = readLock();
 let client;
@@ -22,12 +24,13 @@ const GIT = { '.git/HEAD': 'ref: refs/heads/main\n' };
 const sample = (name = 'sample', extra = {}) => fakeFolder(name, { ...fixtureFiles(), ...GIT, ...extra });
 
 /** A page: a backend over `store` (what IndexedDB kept) that picks from `folders` in turn. */
-function page({ store = new Map(), folders = [], clock = { now: 1_800_000_000_000 }, beforeGet = async () => {}, start = '' } = {}) {
+function page({ store = new Map(), folders = [], clock = { now: 1_800_000_000_000 }, beforeGet = async () => {}, start = '', snapshot = false } = {}) {
   const ui = { menus: [], titles: [], zooms: [], downloads: [], opened: [], blobs: new Map(), revoked: [], notices: [] };
   let nextBlob = 1;
   const queue = [...folders];
   const backend = createBackend({
     client,
+    snapshot,
     kv: {
       // A read answers with what the store held when it began, however long it then takes (an IndexedDB transaction).
       get: async (key) => {
@@ -120,6 +123,35 @@ test('a project added while the first read of the store is still under way is ke
   assert.ok(shown.some((x) => x.name === 'sample'));
   // Generate finds the project by its root later: it is still in the list.
   assert.deepEqual((await p.backend.invoke('list_projects')).map((x) => x.name), ['sample']);
+});
+
+/** The sample project as the folder input of Firefox and Safari hands it over. */
+const inputSample = (extra = {}) => ({
+  handle: folderOfFiles(inputFiles('sample', { ...fixtureFiles(), ...GIT, ...extra })),
+});
+
+test('a folder of the input chosen again is the same project, with the files chosen now', async () => {
+  const p = page({
+    snapshot: true,
+    folders: [inputSample(), inputSample({ 'lua/sample/added.lua': "---@module 'sample.added'\nreturn {}\n" })],
+  });
+  const [first] = await addPicked(p);
+  assert.equal((await p.backend.invoke('generate', { root: first.root })).ok, true);
+  const changes = [];
+  await p.backend.listen('web:folders-changed', (e) => changes.push(e.payload));
+  const again = await addPicked(p);
+  assert.deepEqual(again.map((x) => x.id), [first.id]);
+  assert.deepEqual(changes, [[first.id]]);
+  assert.equal((await p.backend.invoke('generate', { root: first.root })).ok, true);
+  const map = await p.backend.invoke('map_artifact', { id: first.id });
+  assert.match(JSON.stringify(map), /sample\.added/);
+});
+
+test('an empty folder and a browser without paths are errors that say so', async () => {
+  for (const [kind, key] of [['empty', 'web.emptyFolder'], ['no_paths', 'web.noPaths']]) {
+    const backend = createBackend({ client, pick: async () => ({ kind }) });
+    await assert.rejects(backend.dialog.open({ directory: true }), (e) => e.key === key);
+  }
 });
 
 test('every command the page calls has an answer here, or a refusal by name', async () => {

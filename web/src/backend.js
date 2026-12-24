@@ -158,7 +158,8 @@ export function storedProject(p) {
  * @param {{
  *   client: { ask(type: string, args?: object, transfer?: Transferable[]): Promise<any> },
  *   kv: { get(key: string): Promise<unknown>, put(key: string, value: unknown): Promise<void> },
- *   pick: () => Promise<{ kind: 'picked', handle: any } | { kind: 'cancelled' } | { kind: 'blocked' | 'failed', message: string }>,
+ *   pick: () => Promise<{ kind: 'picked', handle: any } | { kind: 'cancelled' | 'empty' | 'no_paths' } | { kind: 'blocked' | 'failed', message: string }>,
+ *   snapshot?: boolean,
  *   permission: { of(handle: any): Promise<string>, grant(handle: any): Promise<string> },
  *   now: () => number,
  *   info: { version: string, build: string | null, engine: { commit: string, lib_commit: string },
@@ -411,6 +412,9 @@ export function createBackend(deps) {
 
   /** @param {any} handle @param {StoredProject[]} among */
   async function sameAs(handle, among) {
+    // A folder of the folder input has nothing to be compared by but its name (no handle, no place on the disk): the
+    // same name is the folder chosen again.
+    if (deps.snapshot) return among.find((p) => p.name === String(handle.name)) ?? null;
     for (const p of among) {
       try {
         if (typeof handle.isSameEntry === 'function' && (await handle.isSameEntry(p.handle))) return p;
@@ -419,6 +423,20 @@ export function createBackend(deps) {
       }
     }
     return null;
+  }
+
+  /**
+   * A project of a snapshot folder that was chosen again: its files are the ones chosen now, read at the next look.
+   * @param {StoredProject} p @param {any} handle
+   */
+  async function replaceFolder(p, handle) {
+    const s = sessionOf(p);
+    await s.loading?.catch(() => {});
+    p.handle = handle;
+    s.loaded = false;
+    s.signature = null;
+    s.artifact = undefined;
+    backend.emit('web:folders-changed', [p.id]);
   }
 
   /** @param {State} s @param {any} handle @returns {StoredProject} */
@@ -569,9 +587,12 @@ export function createBackend(deps) {
     add_project: async ({ root }) => {
       const handle = pickedHandle(root);
       const s = await load();
-      if (!(await sameAs(handle, active(s).projects))) {
+      const known = await sameAs(handle, active(s).projects);
+      if (!known) {
         active(s).projects.push(newProject(s, handle));
         await save();
+      } else if (deps.snapshot) {
+        await replaceFolder(known, handle);
       }
       publishNotice().catch(() => {});
       return listed(s);
@@ -588,7 +609,9 @@ export function createBackend(deps) {
           errors.push({ name: String(root), error: appError('err.path.notDirectory', { path: String(root) }) });
           continue;
         }
-        if (await sameAs(handle, active(s).projects)) {
+        const known = await sameAs(handle, active(s).projects);
+        if (known) {
+          if (deps.snapshot) await replaceFolder(known, handle);
           already += 1;
           continue;
         }
@@ -858,11 +881,13 @@ export function createBackend(deps) {
     commands: () => Object.keys(commands).sort(),
 
     dialog: {
-      /** Only a folder can be picked: the picker of the browser, read only. @param {{ directory?: boolean }} [options] */
+      /** Only a folder can be picked: the picker or the folder input of the browser, read only. @param {{ directory?: boolean }} [options] */
       open: async (options = {}) => {
         if (!options.directory) return null;
         const result = await deps.pick();
         if (result.kind === 'cancelled') return null;
+        if (result.kind === 'empty') throw appError('web.emptyFolder');
+        if (result.kind === 'no_paths') throw appError('web.noPaths');
         if (result.kind !== 'picked') throw appError('web.picker', {}, result.message);
         const token = `folder:${result.handle.name}`;
         picked.set(token, result.handle);

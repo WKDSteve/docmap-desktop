@@ -2544,7 +2544,14 @@ folderScan.go.addEventListener("click", () =>
 );
 
 document.getElementById("pick-folder").addEventListener("click", async () => {
-  const dir = await open({ directory: true, multiple: false, title: "Add project" });
+  let dir;
+  try {
+    dir = await open({ directory: true, multiple: false, title: "Add project" });
+  } catch (e) {
+    resetFolderScan();
+    folderScan.note.textContent = errorText(e);
+    return;
+  }
   if (!dir) return;
 
   resetFolderScan();

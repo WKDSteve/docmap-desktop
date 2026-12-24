@@ -9,4 +9,4 @@
 src-tauri/src/shellopen.rs 2 the shell opens a folder, document or address (ShellExecuteExW, SHOpenFolderAndSelectItems)
 
 # Test code outside a #[cfg(test)] module of its own file: main.rs declares it `#[cfg(test)] mod testutil;`.
-src-tauri/src/testutil.rs 1 test helper only (mklink /J for a junction); compiled only into the tests
+src-tauri/src/testutil.rs 2 test helpers only (mklink /J for a junction, git for a repository); compiled only into the tests

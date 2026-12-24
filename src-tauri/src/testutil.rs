@@ -76,6 +76,35 @@ pub fn not_applicable(reason: &str) {
     let _ = writeln!(std::io::stderr(), "n/a  {test}: {reason}");
 }
 
+/// `dir` becomes a git repository whose one commit holds all its files and is of `date`. Built from git's plumbing and
+/// without the configuration of the machine: nothing is signed and no hook runs. False without git.
+pub fn commit_all(dir: &Path, date: &str) -> bool {
+    let nowhere = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let git = |args: &[&str]| -> Option<String> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", nowhere)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .envs(["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"].map(|k| (k, "t")))
+            .envs(["GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"].map(|k| (k, "t@example.com")))
+            .envs(["GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"].map(|k| (k, date)))
+            .output()
+            .ok()?;
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        Some(String::from_utf8(out.stdout).unwrap().trim().to_string())
+    };
+    if git(&["init", "-q"]).is_none() {
+        return false;
+    }
+    git(&["add", "-A"]);
+    let tree = git(&["write-tree"]).unwrap();
+    let commit = git(&["commit-tree", &tree, "-m", "files"]).unwrap();
+    git(&["update-ref", "HEAD", &commit]);
+    true
+}
+
 /// The folder of this test process for its scratch directories: `docmap-tests/<pid>` under the temp directory, made
 /// on first use (not canonical, like `temp_dir()`). A name the tests choose is unique only within one process: two
 /// test runs at once (two sessions, two worktrees, `cargo test` beside an editor's) each empty their own folders,

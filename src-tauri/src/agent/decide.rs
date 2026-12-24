@@ -956,6 +956,11 @@ pub(super) mod tests {
         )
         .unwrap();
         let before = fs::read(&file).unwrap();
+        // The list asks the history when a cited file last changed: here before the item was looked at.
+        if !crate::testutil::commit_all(&project, "2026-01-05T12:00:00Z") {
+            crate::testutil::not_applicable("no git here");
+            return;
+        }
         // a real binary from before the route skips with the rest of what it cannot do
         let listed = match routes.checklist(&project) {
             Err(e) if e.key() == "err.rules.engineNoChecklist" => {

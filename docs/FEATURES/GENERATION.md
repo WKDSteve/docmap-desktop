@@ -99,22 +99,26 @@ falls back through the list rather than failing later with a raw OS error.
 
 The engine is a rolling release with no version number, so what this app
 pins is the contract, not the binary: one commit of docmap.nvim, the
-artifact schema it writes and the `/api/*` routes it answers, the same shape
+artifact schema it writes, the schemas this app reads (`schemas`) and the
+`/api/*` routes that commit answers, the same shape
 `engine.lock` has in tasks-desktop and rules-desktop. `contract/docmap.schema.json`
 is that commit's `.docmap.json` schema, byte for byte.
 
 **Held in three places.** CI checks the engine source at the pinned commit
-and the binary of the rolling release against the lock, so a schema bump in
-the engine turns this repository red until the lock moves. The lock is
+and the binary of the rolling release against the lock, so a schema the list
+does not have turns this repository red until somebody has looked at it. The lock is
 compiled into the app, and the engine panel's **Contract** row compares it
 with what the engine on this machine answers: a binary on `PATH`, one chosen
 by hand, or a bundled one older than the lock.
 
-**Newer is not "fine".** The schema is compared for equality, the routes as a
-lower bound: an engine with one more route serves this window exactly as
-well, while a schema bump may remove a field the window reads.
+**Newer is not "fine".** The schema has to be one of a closed list, the routes
+are a lower bound: an engine with one more route serves this window exactly as
+well, while a schema bump may remove a field the window reads. The list is the
+line `schemas` of `engine.lock`; `src/lib/engine-schemas.js` repeats it for the
+window and the web page, and a test compares the two. Two schemas of the list
+are not behind one another: a map of 7 is not called old at an engine of 8.
 
-- **Module:** `src-tauri/src/contract.rs`, `src/lib/contract.js`, `tools/check-engine-lock.py`
+- **Module:** `src-tauri/src/contract.rs`, `src/lib/contract.js`, `src/lib/engine-schemas.js`, `tools/check-engine-lock.py`
 - **Config:** `engine.lock` — moved with `python tools/check-engine-lock.py --write --commit <sha>`
 - **Docs:** [USAGE.md](../USAGE.md#the-engine-indicator)
 

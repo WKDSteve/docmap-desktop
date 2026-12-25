@@ -30,6 +30,8 @@
 // decision in it, and a decision that can only be checked by opening the app
 // is one nobody checks.
 
+import { schemaLag } from "./engine-schemas.js";
+
 /** How urgently a row wants attention. Lower sorts first. */
 export const RANK = {
   /** Nothing to read at all. */
@@ -59,12 +61,10 @@ export const RANK = {
 export function row(project, status, fresh, engineSchema) {
   const hasMap = status ? !!status.exists : null;
   // A map with no schema field predates the field, which is strictly older
-  // than any engine that reports one — the same reading `schemaNote` uses.
+  // than any engine that reports one.
   const mapSchema = status && status.exists ? (status.schema ?? 0) : null;
-  const lag =
-    mapSchema !== null && typeof engineSchema === "number" && engineSchema > mapSchema
-      ? engineSchema - mapSchema
-      : 0;
+  // The same reading `schemaNote` (main.js) uses.
+  const lag = mapSchema !== null ? schemaLag(mapSchema, engineSchema) : 0;
 
   const r = {
     id: project.id,

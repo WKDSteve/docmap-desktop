@@ -287,7 +287,7 @@ pub(crate) struct Workspace {
     #[serde(default)]
     pub(crate) nvim_config_dir: Option<String>,
     /// Neovim's state folder, when the one worked out from the environment
-    /// (`nvim::default_nvim_state_dir`) is not where this Neovim keeps it.
+    /// (`nvim::nvim_state_dir_from`) is not where this Neovim keeps it.
     /// Named after the cache folder it was until the telemetry moved; a cache
     /// folder saved then still works (`telemetry::locate`).
     #[serde(default)]

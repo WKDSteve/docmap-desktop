@@ -208,19 +208,19 @@
               <label class="finder-label" for="finder-path" data-i18n="find.scope">Scope</label>
               <input id="finder-path" class="finder-path" type="text" autocomplete="off" spellcheck="false" />
               <button id="finder-pick" type="button" class="finder-btn" data-i18n="find.pick">Choose…</button>
-              <select id="finder-scope" class="finder-select" aria-label="Scope">
+              <select id="finder-scope" class="finder-select" data-i18n-aria="find.scope.kind" aria-label="Kind of scope">
                 <option value="folder" data-i18n="find.scope.folder">Folder</option>
                 <option value="view" data-i18n="find.scope.view">View (what the map shows)</option>
               </select>
             </div>
             <div id="finder-modes" class="finder-row finder-modes">
-              <div class="finder-seg" role="group">
+              <div class="finder-seg" role="group" data-i18n-aria="find.mode" aria-label="Search for">
                 <button id="finder-mode-text" type="button" class="on" aria-pressed="true" data-i18n="find.mode.text">Text</button>
                 <button id="finder-mode-files" type="button" aria-pressed="false" data-i18n="find.mode.files">File names</button>
               </div>
               <label class="finder-case"><input id="finder-case" type="checkbox" /> <span data-i18n="find.case">Match case</span></label>
             </div>
-            <p id="finder-state" class="finder-state"></p>
+            <p id="finder-state" class="finder-state" role="status"></p>
             <ul id="finder-results" class="finder-results"></ul>
           </div>
         </div>

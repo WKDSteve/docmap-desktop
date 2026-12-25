@@ -28,6 +28,10 @@ A Tauri 2 desktop workspace for the module maps docmap.nvim generates, plus a we
   of `engine.lock`, see the job `web`). Under Windows `pnpm e2e` raises itself to normal priority
   (`web/e2e/priority.mjs`), also below `testing ci commit`, which runs lowered: a BelowNormal process gets no CPU while
   processes of normal priority fill every core, and no longer wait helps against that.
+- `pnpm e2e` also runs `readonly` and `engines` in Playwright's Firefox and WebKit
+  (`pnpm exec playwright install firefox webkit`). Started from the Claude desktop app, Firefox does not start from
+  `%LOCALAPPDATA%\ms-playwright` (side-by-side error, `mozglue`), because the app redirects AppData: set
+  `PLAYWRIGHT_BROWSERS_PATH` to `web/node_modules/.cache/ms-playwright` for both the install and the run.
 
 Commits: conventional style with a scope (`fix(import): …`, `build(engine): …`), a body that says why.
 

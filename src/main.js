@@ -4154,18 +4154,35 @@ async function renderFiles() {
     b.addEventListener("click", (ev) => goToFolder(ev, target));
     return b;
   };
-  crumb.append(crumbButton(project ? project.name : "/", ""));
+  // An ordered list, so the way down is counted and read as one; the strokes between the steps are for the eye only.
+  const trail = document.createElement("ol");
+  const step = (part) => {
+    const li = document.createElement("li");
+    if (trail.childElementCount) {
+      const stroke = document.createElement("span");
+      stroke.className = "sep";
+      stroke.setAttribute("aria-hidden", "true");
+      stroke.textContent = "/";
+      li.append(stroke);
+    }
+    li.append(part);
+    trail.append(li);
+  };
+  step(crumbButton(project ? project.name : "/", ""));
   segments.forEach((seg, i) => {
-    crumb.append(document.createTextNode(" / "));
     if (i === segments.length - 1) {
       const here = document.createElement("span");
       here.className = "here";
+      here.setAttribute("aria-current", "page");
       here.textContent = seg;
-      crumb.append(here);
+      step(here);
       return;
     }
-    crumb.append(crumbButton(seg, segments.slice(0, i + 1).join("/")));
+    step(crumbButton(seg, segments.slice(0, i + 1).join("/")));
   });
+  // At the root the project's own step is where the list is.
+  if (!segments.length) trail.querySelector("button").setAttribute("aria-current", "page");
+  crumb.append(trail);
 
   list.replaceChildren();
   if (filesPath) {

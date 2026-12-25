@@ -2111,14 +2111,24 @@ button:focus-visible {
 }
 
 .files-crumb {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
   font-size: 12.5px;
   color: var(--muted);
+}
+
+.files-crumb ol,
+.files-crumb li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.files-crumb ol {
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .files-crumb button {

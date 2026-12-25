@@ -397,6 +397,27 @@ try {
     expectThat('tests: "Show in Files" opens the first folder that has a red case',
       (await page.evaluate(() => !document.getElementById('files').hidden && document.querySelector('#files-crumb .here')?.textContent)) === 'lua',
       String(await page.evaluate(() => document.querySelector('#files-crumb')?.textContent)));
+    // The way to that folder, as a screen reader gets it: a counted list, the folder it stands in marked, and the
+    // strokes between the steps kept to the eye.
+    const trail = await page.evaluate(() => {
+      const nav = document.getElementById('files-crumb');
+      const steps = [...nav.querySelectorAll(':scope > ol > li')];
+      const current = [...nav.querySelectorAll('[aria-current="page"]')];
+      return {
+        steps: steps.length,
+        current: current.map((el) => el.textContent),
+        strokes: [...nav.querySelectorAll('li')].map((li) => [...li.childNodes]
+          .filter((n) => n.textContent.trim() === '/')
+          .every((n) => n.nodeType === 1 && n.getAttribute('aria-hidden') === 'true')),
+        label: nav.getAttribute('aria-label'),
+      };
+    });
+    expectThat('files: the breadcrumb is a list of two steps, the project and the folder',
+      trail.steps === 2, JSON.stringify(trail));
+    expectThat('files: the breadcrumb marks the folder the list shows, and only that one',
+      trail.current.length === 1 && trail.current[0] === 'lua', JSON.stringify(trail));
+    expectThat('files: the strokes between the steps are hidden from a screen reader',
+      trail.strokes.length === 2 && trail.strokes.every(Boolean), JSON.stringify(trail));
 
     // A result older than the test files: red stays, and reads as the last known state.
     await choose('p2');

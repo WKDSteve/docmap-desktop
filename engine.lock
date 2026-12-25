@@ -21,7 +21,7 @@
 # which copies the schema file, rewrites schema and routes from that commit, and stops for review. Then write
 # web/test/engine-golden.json again with a binary of that commit (web/engine-golden.mjs says how).
 repo = https://github.com/WKDSteve/docmap.nvim
-commit = b43d467425ee0b527cf738ac8a3d4b4096bd937b
+commit = 863e438147a768b4edc29f1c9c07f02bca736f9f
 lib_commit = e3938841227aea6eceb74c9e1182fcfa86675906
 schema = 7
-routes = checklist checklist/items commits loaded loaded/snapshots rules/accept rules/attach rules/catalog rules/judged rules/plan rules/run rules/validate rules/waive telemetry telemetry/snapshots traffic
+routes = checklist checklist/items commits loaded loaded/snapshots rules/accept rules/attach rules/catalog rules/judged rules/plan rules/run rules/validate rules/waive telemetry telemetry/snapshots testing/state traffic

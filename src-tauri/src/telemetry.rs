@@ -56,16 +56,19 @@ fn legacy_dirs(cache_root: &str) -> [PathBuf; 2] {
     ]
 }
 
-/// Whether `dir` is a store: it holds at least one JSON file. The folder alone
-/// says nothing, because the plugin renders its reports (`.md`, `.html`, `.svg`)
-/// into `runtime-analysis.nvim/telemetry` below Neovim's *cache* folder (its
-/// `telemetry/report_file.lua`), which is [`dir`] of a chosen cache folder.
+/// Whether `dir` is a store: it holds a JSON file, or a namespace in it holds
+/// a snapshot (`:RATelemetry reset` removes the record and keeps those). The
+/// folder alone says nothing, because the plugin renders its reports (`.md`,
+/// `.html`, `.svg`) into `runtime-analysis.nvim/telemetry` below Neovim's
+/// *cache* folder (its `telemetry/report_file.lua`), which is [`dir`] of a
+/// chosen cache folder.
 fn is_store(dir: &Path) -> bool {
-    fs::read_dir(dir).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|e| e.path().extension().is_some_and(|x| x == "json"))
-    })
+    let paths = |dir: &Path| {
+        let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+        entries.map(|e| e.path())
+    };
+    let is_json = |p: PathBuf| p.extension().is_some_and(|x| x == "json");
+    paths(dir).any(is_json) || paths(dir).any(|ns| paths(&ns.join("snapshots")).any(is_json))
 }
 
 /// The folder [`locate`] answers with.
@@ -416,6 +419,24 @@ mod tests {
         );
         assert_eq!(find(), dir(&state));
         assert_eq!(info(&find(), "cmdlog.nvim").sessions, 5);
+    }
+
+    #[test]
+    fn a_store_with_only_snapshots_is_still_the_store() {
+        // `:RATelemetry reset` removes `<ns>.json` and keeps the snapshots.
+        let (chosen, state) = chosen_with_reports(&tmp("only-snapshots"));
+        let [old, _] = legacy_dirs(&chosen);
+        write(&old.join("cmdlog.nvim.json"), "{}");
+        let find = || locate(Some(&chosen), Some(&state), None).unwrap().dir;
+
+        // A folder for snapshots without one in it holds nothing.
+        let snaps = dir(&state).join("cmdlog.nvim").join("snapshots");
+        fs::create_dir_all(&snaps).unwrap();
+        assert_eq!(find(), old);
+
+        write(&snaps.join("before.json"), r#"{"data":{"sessions":3}}"#);
+        assert_eq!(find(), dir(&state));
+        assert_eq!(info(&find(), "cmdlog.nvim").snapshots.len(), 1);
     }
 
     #[test]

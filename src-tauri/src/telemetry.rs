@@ -68,6 +68,15 @@ fn is_store(dir: &Path) -> bool {
     })
 }
 
+/// The folder [`locate`] answers with.
+#[derive(Debug, PartialEq)]
+pub struct Located {
+    pub dir: PathBuf,
+    /// It is below the folder chosen in Settings. Said here because the path
+    /// does not tell: the chosen folder can be a parent of the default one.
+    pub chosen: bool,
+}
+
 /// The store to read: the first of these that is one ([`is_store`]), else where
 /// the plugin would create it, so an answer of "nothing here" names the right
 /// place.
@@ -77,13 +86,22 @@ fn is_store(dir: &Path) -> bool {
 /// folder can outlive the move; it must not hide the store that is in use.
 /// `chosen` is the folder picked in Settings: a state folder, or the cache
 /// folder an earlier version of this window asked for.
-pub fn locate(chosen: Option<&str>, state: Option<&str>, cache: Option<&str>) -> Option<PathBuf> {
-    let current = chosen.into_iter().chain(state).map(dir);
-    let old = chosen.into_iter().chain(cache).flat_map(legacy_dirs);
-    current
+pub fn locate(chosen: Option<&str>, state: Option<&str>, cache: Option<&str>) -> Option<Located> {
+    let at = |dir, chosen| Located { dir, chosen };
+    let current = || {
+        let chosen = chosen.map(|root| at(dir(root), true));
+        chosen
+            .into_iter()
+            .chain(state.map(|root| at(dir(root), false)))
+    };
+    let roots = chosen.map(|root| (root, true)).into_iter();
+    let old = roots
+        .chain(cache.map(|root| (root, false)))
+        .flat_map(|(root, chosen)| legacy_dirs(root).map(|dir| at(dir, chosen)));
+    current()
         .chain(old)
-        .find(|d| is_store(d))
-        .or_else(|| chosen.or(state).map(dir))
+        .find(|l| is_store(&l.dir))
+        .or_else(|| current().next())
 }
 
 #[derive(Serialize, Default)]
@@ -305,6 +323,7 @@ mod tests {
             crate::nvim::nvim_cache_dir_from(env, true).as_deref(),
         )
         .unwrap()
+        .dir
     }
 
     #[test]
@@ -348,11 +367,15 @@ mod tests {
         let root = tmp("chosen");
         let at = |name: &str| root.join(name).to_str().unwrap().to_string();
         let (chosen, state, cache) = (at("chosen"), at("state"), at("cache"));
-        let find = || locate(Some(&chosen), Some(&state), Some(&cache)).unwrap();
+        let find = || {
+            locate(Some(&chosen), Some(&state), Some(&cache))
+                .unwrap()
+                .dir
+        };
 
         // Nothing anywhere: the answer names where the store would be.
         assert_eq!(find(), dir(&chosen));
-        assert_eq!(locate(None, Some(&state), None).unwrap(), dir(&state));
+        assert_eq!(locate(None, Some(&state), None).unwrap().dir, dir(&state));
         assert_eq!(locate(None, None, None), None);
 
         // A cache folder chosen for an earlier version of this window.
@@ -379,7 +402,11 @@ mod tests {
     #[test]
     fn rendered_reports_do_not_hide_the_store_below_the_state_folder() {
         let (chosen, state) = chosen_with_reports(&tmp("reports-state"));
-        let find = || locate(Some(&chosen), Some(&state), Some(&chosen)).unwrap();
+        let find = || {
+            locate(Some(&chosen), Some(&state), Some(&chosen))
+                .unwrap()
+                .dir
+        };
         // No store anywhere: still the folder that was chosen.
         assert_eq!(find(), dir(&chosen));
 
@@ -396,7 +423,7 @@ mod tests {
         let (chosen, state) = chosen_with_reports(&tmp("reports-legacy"));
         let [old, _] = legacy_dirs(&chosen);
         write(&old.join("cmdlog.nvim.json"), r#"{"data":{"sessions":3}}"#);
-        let found = locate(Some(&chosen), Some(&state), None).unwrap();
+        let found = locate(Some(&chosen), Some(&state), None).unwrap().dir;
         assert_eq!(found, old);
         assert_eq!(info(&found, "cmdlog.nvim").sessions, 3);
     }

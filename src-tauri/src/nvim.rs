@@ -50,7 +50,7 @@ pub(crate) struct NvimInfo {
     pub(crate) config_dir_from_default: bool,
     /// The telemetry store that is read ([`telemetry::locate`]): below the
     /// folder chosen in Settings, or below the one Neovim uses by its
-    /// environment ([`default_nvim_state_dir`]).
+    /// environment ([`nvim_state_dir_from`]).
     pub(crate) telemetry_dir: Option<String>,
     pub(crate) telemetry_dir_from_default: bool,
 }
@@ -71,15 +71,10 @@ pub(crate) fn nvim_info(app: tauri::AppHandle) -> Result<NvimInfo, AppError> {
         _ => (default_nvim_config_dir(), true),
     };
 
-    let chosen = ws.nvim_cache_dir.filter(|p| Path::new(p).is_dir());
-    let telemetry_dir = telemetry::locate(
-        chosen.as_deref(),
-        default_nvim_state_dir().as_deref(),
-        default_nvim_cache_dir().as_deref(),
-    );
-    let telemetry_dir_from_default = !matches!(
-        (&telemetry_dir, &chosen),
-        (Some(dir), Some(root)) if dir.starts_with(root)
+    let (telemetry_dir, telemetry_dir_from_default) = telemetry_store(
+        ws.nvim_cache_dir,
+        |name| std::env::var_os(name),
+        cfg!(windows),
     );
 
     Ok(NvimInfo {
@@ -87,9 +82,26 @@ pub(crate) fn nvim_info(app: tauri::AppHandle) -> Result<NvimInfo, AppError> {
         from_path,
         config_dir,
         config_dir_from_default,
-        telemetry_dir: telemetry_dir.map(|d| portable(&d)),
+        telemetry_dir,
         telemetry_dir_from_default,
     })
+}
+
+/// The telemetry store and whether it is the default one, for the folder
+/// chosen in Settings (one that is gone counts as none) and an environment.
+fn telemetry_store(
+    chosen: Option<String>,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    windows: bool,
+) -> (Option<String>, bool) {
+    let chosen = chosen.filter(|p| Path::new(p).is_dir());
+    let store = telemetry::locate(
+        chosen.as_deref(),
+        nvim_state_dir_from(&var, windows).as_deref(),
+        nvim_cache_dir_from(&var, windows).as_deref(),
+    );
+    let from_default = !store.as_ref().is_some_and(|s| s.chosen);
+    (store.map(|s| portable(&s.dir)), from_default)
 }
 
 #[tauri::command]
@@ -318,11 +330,6 @@ pub(crate) async fn import_from_nvim_config(
 /// and on Windows always with `-data` behind it.
 /// A machine where that is not the answer (a wrapper that sets another
 /// environment) names the folder in Settings ([`set_nvim_cache_dir`]).
-pub(crate) fn default_nvim_state_dir() -> Option<String> {
-    nvim_state_dir_from(|name| std::env::var_os(name), cfg!(windows))
-}
-
-/// [`default_nvim_state_dir`] over any environment, for the tests.
 pub(crate) fn nvim_state_dir_from(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     windows: bool,
@@ -342,11 +349,6 @@ pub(crate) fn nvim_state_dir_from(
 /// `$XDG_CACHE_HOME/<name>`, else `%LOCALAPPDATA%\Temp\<name>` on Windows and
 /// `~/.cache/<name>` elsewhere. Only older versions of the telemetry plugin
 /// wrote there.
-pub(crate) fn default_nvim_cache_dir() -> Option<String> {
-    nvim_cache_dir_from(|name| std::env::var_os(name), cfg!(windows))
-}
-
-/// [`default_nvim_cache_dir`] over any environment, for the tests.
 pub(crate) fn nvim_cache_dir_from(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     windows: bool,
@@ -445,4 +447,57 @@ pub(crate) fn editor_command(
         });
     }
     Ok(read_workspace(&app)?.editor)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A store below the root `below`, in the folder `sub`; the path as shown.
+    fn store(below: &Path, sub: &str) -> String {
+        let dir = below.join(sub);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cmdlog.nvim.json"), "{}").unwrap();
+        portable(&dir)
+    }
+
+    const NOW: &str = "runtime-analysis.nvim/telemetry";
+    const OLD: &str = "runtime-analysis.nvim/cache/telemetry";
+
+    #[test]
+    fn the_telemetry_store_and_where_it_came_from() {
+        let root = crate::testutil::temp_root().join("docmap-tel-wiring");
+        let _ = std::fs::remove_dir_all(&root);
+        let (state, cache) = (root.join("state"), root.join("cache"));
+        let picked = root.join("picked");
+        std::fs::create_dir_all(&picked).unwrap();
+        let env = |name: &str| match name {
+            "XDG_STATE_HOME" => Some(state.as_os_str().to_owned()),
+            "XDG_CACHE_HOME" => Some(cache.as_os_str().to_owned()),
+            _ => None,
+        };
+        let find = |chosen: &Path| telemetry_store(Some(portable(chosen)), env, false);
+
+        // No store anywhere: where the plugin would create it.
+        let default = portable(&state.join("nvim").join(NOW));
+        assert_eq!(
+            telemetry_store(None, env, false),
+            (Some(default.clone()), true)
+        );
+        assert_eq!(telemetry_store(None, |_| None, false), (None, true));
+        assert_eq!(find(&picked), (Some(portable(&picked.join(NOW))), false));
+        // A chosen folder that is gone counts as none.
+        assert_eq!(find(&root.join("gone")), (Some(default.clone()), true));
+
+        // Old data below the cache root, then the store below the state root.
+        let old = store(&cache.join("nvim"), OLD);
+        assert_eq!(find(&picked), (Some(old), true));
+        assert_eq!(store(&state.join("nvim"), NOW), default);
+        assert_eq!(find(&picked), (Some(default.clone()), true));
+        // A parent of the default folder does not make that the chosen one.
+        assert_eq!(find(&root), (Some(default), true));
+
+        let own = store(&picked, NOW);
+        assert_eq!(find(&picked), (Some(own), false));
+    }
 }

@@ -79,6 +79,17 @@ class ReadEngineSource(unittest.TestCase):
         self.assertEqual(lock_mod.lua_schema(SCAN), 6)
         self.assertEqual(lock_mod.lua_routes(API), ROUTES)
 
+    def test_a_field_inside_a_route_body_is_no_route(self):
+        api = (
+            'M.routes = {\n'
+            '  ["testing/state"] = function(opts)\n'
+            '    return run({\n      root = opts.root,\n    })\n'
+            '  end,\n'
+            '  traffic = M.traffic,\n'
+            '}\n'
+        )
+        self.assertEqual(lock_mod.lua_routes(api), ["testing/state", "traffic"])
+
     def test_absent_is_none_not_empty(self):
         self.assertIsNone(lock_mod.lua_schema("M.OTHER = 6\n"))
         self.assertIsNone(lock_mod.lua_routes("local routes = {}\n"))

@@ -43,7 +43,8 @@ COMMIT = re.compile(r"^[0-9a-f]{40}$")
 ROUTE = re.compile(r"^[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)*$")
 LUA_SCHEMA = re.compile(r"^M\.SCHEMA\s*=\s*(\d+)\s*$", re.M)
 LUA_ROUTES_BLOCK = re.compile(r"^M\.routes\s*=\s*\{\n(?P<body>.*?)^\}", re.M | re.S)
-LUA_ROUTE_KEY = re.compile(r"""^\s*(?:\[\s*"(?P<quoted>[^"]+)"\s*\]|(?P<bare>[A-Za-z_][A-Za-z0-9_]*))\s*=""", re.M)
+# Exactly the two spaces stylua gives an entry of the table: a deeper `key =` is a field inside a route's body.
+LUA_ROUTE_KEY = re.compile(r"""^  (?:\[\s*"(?P<quoted>[^"]+)"\s*\]|(?P<bare>[A-Za-z_][A-Za-z0-9_]*))\s*=""", re.M)
 
 
 class Unreachable(Exception):

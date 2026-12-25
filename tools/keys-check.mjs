@@ -490,6 +490,54 @@ try {
     expectThat('sends: a project without sends says that', ((await stateText()) ?? '').startsWith('No sends were recorded'), String(await stateText()));
   }
 
+  // ---- The project's context menu: the keys of a menu ----------------------------------------------------------
+  {
+    await page.evaluate(() => {
+      document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+      const s = document.querySelector('#projects');
+      s.value = 'p3';
+      s.dispatchEvent(new Event('change'));
+    });
+    await page.waitForSelector('#proj-detail:not([hidden])');
+    const at = () => page.evaluate(() => {
+      const items = [...document.querySelectorAll('#projmenu button[role="menuitem"]')];
+      return { index: items.indexOf(document.activeElement), stops: items.filter((b) => b.tabIndex === 0).length, count: items.length };
+    });
+    const hidden = () => page.evaluate(() => document.getElementById('projmenu').hidden);
+    const opener = page.locator('#proj-traffic-detail');
+    const open = async () => {
+      await opener.focus();
+      await opener.dispatchEvent('contextmenu', { clientX: 60, clientY: 300, bubbles: true, cancelable: true });
+    };
+
+    await open();
+    const first = await at();
+    expectThat('menu: it opens with the focus on its first command, and has one tab stop',
+      !(await hidden()) && first.index === 0 && first.stops === 1 && first.count === 6, JSON.stringify(first));
+    await key('ArrowDown');
+    expectThat('menu: Down moves to the next command', (await at()).index === 1, JSON.stringify(await at()));
+    await key('ArrowUp');
+    await key('ArrowUp');
+    expectThat('menu: Up from the first command wraps to the last', (await at()).index === 5, JSON.stringify(await at()));
+    await key('Home');
+    expectThat('menu: Home goes to the first command', (await at()).index === 0 && (await at()).stops === 1, JSON.stringify(await at()));
+    await key('End');
+    expectThat('menu: End goes to the last command', (await at()).index === 5, JSON.stringify(await at()));
+    await key('c');
+    expectThat('menu: a letter goes to the command that starts with it',
+      (await page.evaluate(() => document.activeElement?.textContent ?? '')).toLowerCase().startsWith('c'),
+      await page.evaluate(() => document.activeElement?.textContent ?? ''));
+    await key('Escape');
+    expectThat('menu: Escape closes it and gives the focus back to where it was opened',
+      (await hidden()) && (await page.evaluate(() => document.activeElement?.id)) === 'proj-traffic-detail',
+      String(await page.evaluate(() => document.activeElement?.id)));
+    await open();
+    await key('Tab');
+    expectThat('menu: Tab closes it and the focus is not left in it',
+      (await hidden()) && !(await page.evaluate(() => document.getElementById('projmenu').contains(document.activeElement))),
+      String(await page.evaluate(() => document.activeElement?.id)));
+  }
+
   if (problems.length > 0) {
     console.log(`FAILED errors of the page: ${problems.join('; ')}`);
     failed.push(...problems);

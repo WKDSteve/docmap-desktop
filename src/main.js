@@ -70,6 +70,7 @@ import {
 import { testsLine, testState } from "./lib/test-state.js";
 import { casesOf, fileIndex, firstRedFolder, rowMark, unlisted } from "./lib/test-files.js";
 import { bytesText, durationText, sendsModel, shownSends, SORTABLE, sortSends } from "./lib/api-sends.js";
+import { menuKey } from "./lib/menu-keys.js";
 import {
   scanLanguages,
   invalidateLanguages,
@@ -8505,12 +8506,27 @@ const PROJECT_CONTEXT = [
   "menu.file.remove",
 ];
 
+/** What had the focus when the menu opened: closing by key gives it back. */
+let projMenuOpener = null;
+
 function closeProjMenu() {
   projmenu.hidden = true;
 }
 
+/** The commands of the open menu that can take the focus. */
+const projMenuItems = () => [...projmenu.querySelectorAll('button[role="menuitem"]:not(:disabled)')];
+
+/** One tab stop in the menu: the command that has the focus. */
+function focusProjMenuItem(items, index) {
+  items.forEach((b, i) => {
+    b.tabIndex = i === index ? 0 : -1;
+  });
+  items[index]?.focus();
+}
+
 function openProjMenu(x, y) {
   if (!view.selectedId) return;
+  projMenuOpener = document.activeElement;
   projmenu.replaceChildren();
   PROJECT_CONTEXT.forEach((id) => {
     if (id === "sep") {
@@ -8545,9 +8561,33 @@ function openProjMenu(x, y) {
   const top = Math.min(y, window.innerHeight - r.height - 6);
   projmenu.style.left = Math.max(6, left) + "px";
   projmenu.style.top = Math.max(6, top) + "px";
-  const first = projmenu.querySelector("button");
-  if (first) first.focus();
+  focusProjMenuItem(projMenuItems(), 0);
 }
+
+// The keys of a menu (lib/menu-keys.js): the arrows, Home and End and a first letter move between the commands,
+// Escape closes and gives the focus back, Tab closes and goes on from where the menu was opened.
+projmenu.addEventListener("keydown", (ev) => {
+  if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  const items = projMenuItems();
+  const what = menuKey(ev.key, items.indexOf(document.activeElement), items.map((b) => b.textContent));
+  if (!what) return;
+  if ("move" in what) {
+    ev.preventDefault();
+    focusProjMenuItem(items, what.move);
+    return;
+  }
+  // Not for the handler of the document below: this one knows where the focus came from.
+  ev.stopPropagation();
+  closeProjMenu();
+  const back = projMenuOpener?.isConnected ? projMenuOpener : els.detail;
+  if (what.close === "escape") {
+    ev.preventDefault();
+    back.focus?.();
+  } else {
+    // Tab: the browser moves on from the opener, as if the menu had not been there.
+    back.focus?.();
+  }
+});
 
 els.detail.addEventListener("contextmenu", (ev) => {
   if (!view.selectedId) return;

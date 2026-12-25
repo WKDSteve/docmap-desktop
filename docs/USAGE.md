@@ -1272,6 +1272,12 @@ commands as a context menu, including **Reveal in file manager** and **Copy
 project path** — the latter because the path is on screen and
 unselectable, which is the whole reason it exists.
 
+In the open menu **Up** and **Down** move between the commands and wrap, **Home**
+and **End** go to the ends, and a letter goes to the next command that starts
+with it. **Escape** closes the menu and gives the focus back to where it was
+opened, **Tab** closes it and moves on. The menu key or **Shift+F10** opens it
+from the keyboard.
+
 ## Where things live
 
 Nothing is stored inside a project you add.

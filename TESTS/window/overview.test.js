@@ -49,6 +49,14 @@ test("an engine that reports no schema cannot make anything behind", () => {
   assert.equal(r.rank, RANK.OK);
 });
 
+test("two schemas this window reads are not behind one another; older and newer ones are as before", () => {
+  const lag = (map, engine) => row(P("a", "alpha"), mapped(map), fresh(), engine).schemaLag;
+  assert.deepEqual([lag(7, 7), lag(7, 8), lag(8, 7), lag(8, 8)], [0, 0, 0, 0]);
+  assert.equal(row(P("a", "alpha"), mapped(7), fresh(), 8).rank, RANK.OK);
+  assert.deepEqual([lag(6, 7), lag(6, 8), lag(7, 9), lag(8, 9), lag(9, 8)], [1, 2, 2, 1, 0]);
+  assert.equal(row(P("a", "alpha"), mapped(6), fresh(), 8).rank, RANK.BEHIND_SCHEMA);
+});
+
 test("stale ranks below behind-schema, which is the ordering the corpus argued for", () => {
   // Measured over 30 generated maps: 27 behind on schema, 28 stale. The
   // near-universal signal is the *less* useful one — for 17 of those the

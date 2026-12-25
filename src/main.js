@@ -53,6 +53,7 @@ import { errorText } from "./lib/errors.js";
 import { telemetryNote } from "./lib/telemetry-note.js";
 import { contextNote } from "./lib/context-note.js";
 import { contractVerdict } from "./lib/contract.js";
+import { schemaLag } from "./lib/engine-schemas.js";
 import {
   trend as trendOf,
   windows as trafficWindows,
@@ -1282,7 +1283,8 @@ async function renderIcon(id) {
  * Both halves are now readable: the engine reports the schema it writes,
  * and the artifact carries the schema it was written with. An engine that
  * reports nothing is simply older than the field, and then this says
- * nothing rather than guessing — the comparison needs both sides.
+ * nothing rather than guessing — the comparison needs both sides. Two
+ * schemas this window reads are not behind one another (engine-schemas.js).
  */
 function schemaNote(status) {
   const engineSchema = view.engineLangs && view.engineLangs.schema;
@@ -1290,7 +1292,7 @@ function schemaNote(status) {
   // A map with no schema at all predates the field, which is strictly
   // older than any engine that reports one.
   const mapSchema = status.schema ?? 0;
-  if (mapSchema >= engineSchema) return null;
+  if (schemaLag(mapSchema, engineSchema) === 0) return null;
   return t("detail.oldSchema", { map: mapSchema || "?", engine: engineSchema });
 }
 

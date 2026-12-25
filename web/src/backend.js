@@ -35,6 +35,8 @@ export const UNAVAILABLE = [
   'telemetry_info',
   'telemetry_engine',
   'project_stats',
+  // The recorded sends below the statistics: the engine as a program, and a plugin outside the picked folder.
+  'api_traffic',
   'open_docs',
   'search_docs',
   'open_feedback',

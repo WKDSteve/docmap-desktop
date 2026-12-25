@@ -7122,6 +7122,13 @@ async function renderStats(force = false) {
       return seg;
     })
   );
+  // The bar is a picture; its name says what the legend below it says.
+  statsUi.bar.setAttribute(
+    "aria-label",
+    t("stats.bar.label", {
+      parts: parts.map((part) => `${t("stats.tile." + legendKey(part.key))} ${nf.format(part.percent)} %`).join(", "),
+    })
+  );
   statsUi.legend.replaceChildren(
     ...parts.map((part) => {
       const li = node("li");
@@ -7156,15 +7163,19 @@ async function renderStats(force = false) {
 
   statsUi.largest.replaceChildren(
     ...s.largest.map((f) => {
-      const li = node("li", "traffic-path-open");
-      li.title = t("traffic.detail.openFile");
-      li.append(
+      // A button in the entry, not an entry with the role of one: the list keeps its entries.
+      const li = node("li");
+      const open = node("button", "stats-open traffic-path-open");
+      open.type = "button";
+      open.title = t("traffic.detail.openFile");
+      open.append(
         node("span", "ov-deps-name", f.path),
         node("span", "ov-deps-who", t("stats.lines", { n: nf.format(f.lines) }))
       );
-      makeOpenable(li, () => {
+      open.addEventListener("click", () => {
         invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
       });
+      li.append(open);
       return li;
     })
   );

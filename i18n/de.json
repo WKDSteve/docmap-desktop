@@ -767,6 +767,7 @@
     "sort.name": "Name",
     "sort.stale": "Neu zu erzeugen",
     "sort.traffic": "Meiste Zugriffe",
+    "stats.bar.label": "Zeilen nach Art: {parts}",
     "stats.col.blank": "Leer",
     "stats.col.code": "Code",
     "stats.col.comments": "Kommentare",

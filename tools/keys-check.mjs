@@ -459,13 +459,28 @@ try {
       const over = await page.evaluate(() => {
         const pane = document.getElementById('stats');
         const wrap = document.getElementById('sends-wrap');
-        // Measured on the region itself: the pane has another table of its own.
-        return { past: Math.round(wrap.getBoundingClientRect().right - pane.getBoundingClientRect().right), focusable: wrap.tabIndex === 0 };
+        const languages = document.querySelector('.stats-table-wrap');
+        return {
+          pane: pane.scrollWidth - pane.clientWidth,
+          focusable: wrap.tabIndex === 0,
+          languages: languages?.tabIndex === 0 && languages.getAttribute('role') === 'region',
+        };
       });
-      expectThat(`sends: at ${width} px the table scrolls in its own region and does not reach past the pane`,
-        over.past <= 0 && over.focusable, JSON.stringify(over));
+      expectThat(`statistics: at ${width} px both tables scroll in regions of their own and nothing reaches past the pane`,
+        over.pane <= 0 && over.focusable && over.languages, JSON.stringify(over));
     }
     await page.setViewportSize({ width: 1280, height: 800 });
+
+    const stats = await page.evaluate(() => ({
+      entries: document.querySelectorAll('#stats-largest > li').length,
+      buttons: document.querySelectorAll('#stats-largest > li > button[type="button"]').length,
+      roles: document.querySelectorAll('#stats-largest [role]').length,
+      bar: document.getElementById('stats-bar').getAttribute('aria-label') ?? '',
+    }));
+    expectThat('statistics: every longest file is an entry with a button in it',
+      stats.entries > 0 && stats.buttons === stats.entries && stats.roles === 0, JSON.stringify(stats));
+    expectThat('statistics: the bar of the lines by kind has a name that says its parts',
+      /^Lines by kind: .+ %/.test(stats.bar), stats.bar);
 
     await open('p2');
     expectThat('sends: without the recording plugin the pane says so and shows no table',

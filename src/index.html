@@ -262,6 +262,9 @@
           <div id="stats-bar" class="stats-bar" role="img"></div>
           <ul id="stats-legend" class="stats-legend"></ul>
           <h3 id="stats-languages" data-i18n="stats.languages">Languages</h3>
+          <!-- Seven columns do not fit a narrow window: the table scrolls in a region of its own, reachable by
+               keyboard, and the pane keeps its width. -->
+          <div class="stats-table-wrap" role="region" aria-labelledby="stats-languages" tabindex="0">
           <table class="stats-table" aria-labelledby="stats-languages">
             <thead>
               <tr>
@@ -276,6 +279,7 @@
             </thead>
             <tbody id="stats-rows"></tbody>
           </table>
+          </div>
           <h3 data-i18n="stats.largest">Longest source files</h3>
           <ul id="stats-largest" class="ov-deps-list"></ul>
           <p id="stats-foot" class="stats-note"></p>

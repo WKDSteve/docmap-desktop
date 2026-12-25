@@ -138,11 +138,9 @@ try {
     // The recorded sends per endpoint below the statistics, with the head of a column under the focus.
     await page.locator('.viewtabs [data-pane="stats"]').click();
     await page.waitForSelector('#sends-table tbody tr');
-    // Only the sends: the statistics above them were never part of this check and have findings of their own.
-    const sends = ['#sends-title', '#sends-wrap', '#sends-more', '#sends-note'];
-    await check(`${theme}: the recorded sends below the statistics`, sends);
+    await check(`${theme}: the statistics with the recorded sends`);
     await page.locator('#sends-table thead button').first().focus();
-    await check(`${theme}: a column head of the sends with the focus`, sends);
+    await check(`${theme}: a column head of the sends with the focus`);
     await page.locator('.viewtabs [data-pane="map"]').click();
   }
   // The run view of an agent run, with the decision of one proposal open: its fields, its buttons, the waiver form,

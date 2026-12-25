@@ -48,11 +48,11 @@ pub(crate) struct NvimInfo {
     /// that default actually exists on disk, or none.
     pub(crate) config_dir: Option<String>,
     pub(crate) config_dir_from_default: bool,
-    /// Neovim's cache folder (`stdpath('cache')`, where telemetry lives): the
-    /// chosen one when it exists, else what Neovim would use by its
-    /// environment ([`default_nvim_cache_dir`]).
-    pub(crate) cache_dir: Option<String>,
-    pub(crate) cache_dir_from_default: bool,
+    /// The telemetry store that is read ([`telemetry::locate`]): below the
+    /// folder chosen in Settings, or below the one Neovim uses by its
+    /// environment ([`default_nvim_state_dir`]).
+    pub(crate) telemetry_dir: Option<String>,
+    pub(crate) telemetry_dir_from_default: bool,
 }
 
 #[tauri::command]
@@ -71,18 +71,24 @@ pub(crate) fn nvim_info(app: tauri::AppHandle) -> Result<NvimInfo, AppError> {
         _ => (default_nvim_config_dir(), true),
     };
 
-    let (cache_dir, cache_dir_from_default) = match ws.nvim_cache_dir.clone() {
-        Some(p) if Path::new(&p).is_dir() => (Some(p), false),
-        _ => (default_nvim_cache_dir(), true),
-    };
+    let chosen = ws.nvim_cache_dir.filter(|p| Path::new(p).is_dir());
+    let telemetry_dir = telemetry::locate(
+        chosen.as_deref(),
+        default_nvim_state_dir().as_deref(),
+        default_nvim_cache_dir().as_deref(),
+    );
+    let telemetry_dir_from_default = !matches!(
+        (&telemetry_dir, &chosen),
+        (Some(dir), Some(root)) if dir.starts_with(root)
+    );
 
     Ok(NvimInfo {
         path,
         from_path,
         config_dir,
         config_dir_from_default,
-        cache_dir,
-        cache_dir_from_default,
+        telemetry_dir: telemetry_dir.map(|d| portable(&d)),
+        telemetry_dir_from_default,
     })
 }
 
@@ -300,17 +306,42 @@ pub(crate) async fn import_from_nvim_config(
     with_workspace(&app, |ws| Ok(import_entries(ws, Some(&config_dir), &found)))
 }
 
-/// Neovim's own cache root (`stdpath('cache')`), worked out the way Neovim
-/// does it, without starting Neovim.
+/// Neovim's state root (`stdpath('state')`), worked out the way Neovim does
+/// it, without starting Neovim.
 ///
 /// It used to be asked of a headless Neovim, without a time limit: a
 /// configuration that stops to ask something hung the Telemetry panel for
 /// good, for a path that follows from three variables. Neovim's rule
-/// (`:help base-directories`, `stdpath()`): `$XDG_CACHE_HOME/<name>` when the
-/// variable is set, else `%LOCALAPPDATA%\Temp\<name>` on Windows and
-/// `~/.cache/<name>` elsewhere; `<name>` is `$NVIM_APPNAME`, or `nvim`.
+/// (`:help base-directories`, `stdpath()`): `$XDG_STATE_HOME/<name>` when the
+/// variable is set, else `%LOCALAPPDATA%\<name>` on Windows and
+/// `~/.local/state/<name>` elsewhere; `<name>` is `$NVIM_APPNAME`, or `nvim`,
+/// and on Windows always with `-data` behind it.
 /// A machine where that is not the answer (a wrapper that sets another
 /// environment) names the folder in Settings ([`set_nvim_cache_dir`]).
+pub(crate) fn default_nvim_state_dir() -> Option<String> {
+    nvim_state_dir_from(|name| std::env::var_os(name), cfg!(windows))
+}
+
+/// [`default_nvim_state_dir`] over any environment, for the tests.
+pub(crate) fn nvim_state_dir_from(
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    windows: bool,
+) -> Option<String> {
+    let base = match non_empty(&var, "XDG_STATE_HOME") {
+        Some(dir) => PathBuf::from(dir),
+        None if windows => PathBuf::from(non_empty(&var, "LOCALAPPDATA")?),
+        None => PathBuf::from(non_empty(&var, "HOME")?).join(".local/state"),
+    };
+    let suffix = if windows { "-data" } else { "" };
+    Some(portable(
+        &base.join(format!("{}{suffix}", nvim_app_name(&var))),
+    ))
+}
+
+/// Neovim's cache root (`stdpath('cache')`), by the same rule:
+/// `$XDG_CACHE_HOME/<name>`, else `%LOCALAPPDATA%\Temp\<name>` on Windows and
+/// `~/.cache/<name>` elsewhere. Only older versions of the telemetry plugin
+/// wrote there.
 pub(crate) fn default_nvim_cache_dir() -> Option<String> {
     nvim_cache_dir_from(|name| std::env::var_os(name), cfg!(windows))
 }
@@ -320,20 +351,26 @@ pub(crate) fn nvim_cache_dir_from(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     windows: bool,
 ) -> Option<String> {
-    let set = |name: &str| var(name).filter(|v| !v.is_empty());
-    let app_name = set("NVIM_APPNAME")
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "nvim".to_string());
-    let base = match set("XDG_CACHE_HOME") {
+    let base = match non_empty(&var, "XDG_CACHE_HOME") {
         Some(dir) => PathBuf::from(dir),
-        None if windows => PathBuf::from(set("LOCALAPPDATA")?).join("Temp"),
-        None => PathBuf::from(set("HOME")?).join(".cache"),
+        None if windows => PathBuf::from(non_empty(&var, "LOCALAPPDATA")?).join("Temp"),
+        None => PathBuf::from(non_empty(&var, "HOME")?).join(".cache"),
     };
-    Some(portable(&base.join(app_name)))
+    Some(portable(&base.join(nvim_app_name(&var))))
 }
 
-pub(crate) fn nvim_cache_root(app: &tauri::AppHandle) -> Option<String> {
-    nvim_info(app.clone()).ok()?.cache_dir
+/// An empty variable is an unset one, as for Neovim.
+fn non_empty(
+    var: &impl Fn(&str) -> Option<std::ffi::OsString>,
+    name: &str,
+) -> Option<std::ffi::OsString> {
+    var(name).filter(|v| !v.is_empty())
+}
+
+fn nvim_app_name(var: &impl Fn(&str) -> Option<std::ffi::OsString>) -> String {
+    non_empty(var, "NVIM_APPNAME")
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "nvim".to_string())
 }
 
 /// What is known about a project's telemetry.
@@ -346,8 +383,10 @@ pub(crate) fn telemetry_info(
     app: tauri::AppHandle,
     namespace: String,
 ) -> Result<telemetry::Info, AppError> {
-    let root = nvim_cache_root(&app).ok_or_else(|| AppError::new("err.nvim.noCache"))?;
-    Ok(telemetry::info(&root, &namespace))
+    let store = nvim_info(app)?
+        .telemetry_dir
+        .ok_or_else(|| AppError::new("err.nvim.noCache"))?;
+    Ok(telemetry::info(Path::new(&store), &namespace))
 }
 
 /// Switch collection on or off for a namespace, persistently.

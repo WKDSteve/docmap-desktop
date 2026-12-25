@@ -218,7 +218,7 @@ produce that data no matter how it is configured.
 ## Telemetry and Loaded panels
 
 The live half, whenever a Neovim session collected it: call-count telemetry
-read out of `runtime-analysis.nvim`'s cache, with its snapshots switchable.
+read out of `runtime-analysis.nvim`'s store, with its snapshots switchable.
 Static map always; live panels when the data exists.
 
 - **Module:** `src-tauri/src/telemetry.rs`

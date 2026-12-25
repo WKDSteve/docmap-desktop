@@ -815,8 +815,8 @@ export function createBackend(deps) {
       from_path: false,
       config_dir: null,
       config_dir_from_default: false,
-      cache_dir: null,
-      cache_dir_from_default: false,
+      telemetry_dir: null,
+      telemetry_dir_from_default: false,
     }),
 
     about_info: async () => ({

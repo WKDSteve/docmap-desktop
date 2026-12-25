@@ -2230,6 +2230,34 @@ mod tests {
             Some("/h/.cache/nvim")
         );
         assert_eq!(nvim::nvim_cache_dir_from(env(&[]), true), None);
+
+        // The state folder, where the telemetry is: `-data` on Windows only.
+        assert_eq!(
+            nvim::nvim_state_dir_from(env(&[("LOCALAPPDATA", r"C:\Users\a\AppData\Local")]), true)
+                .as_deref(),
+            Some("C:/Users/a/AppData/Local/nvim-data")
+        );
+        assert_eq!(
+            nvim::nvim_state_dir_from(
+                env(&[("XDG_STATE_HOME", "/x/state"), ("NVIM_APPNAME", "lazyvim")]),
+                true
+            )
+            .as_deref(),
+            Some("/x/state/lazyvim-data")
+        );
+        assert_eq!(
+            nvim::nvim_state_dir_from(env(&[("HOME", "/home/a")]), false).as_deref(),
+            Some("/home/a/.local/state/nvim")
+        );
+        assert_eq!(
+            nvim::nvim_state_dir_from(
+                env(&[("XDG_STATE_HOME", "/x/state"), ("HOME", "/home/a")]),
+                false
+            )
+            .as_deref(),
+            Some("/x/state/nvim")
+        );
+        assert_eq!(nvim::nvim_state_dir_from(env(&[]), false), None);
         // And no `nvim` is started for it any more.
         let source = include_str!("nvim.rs");
         assert!(!source.contains("io.write(vim.fn.stdpath"));

@@ -1,7 +1,11 @@
 # The engine contract this app is built and checked against: one commit of docmap.nvim (on its
 # origin/main, never a local one) and what that commit publishes to a host.
 #
-#   schema    the artifact schema the engine writes (`M.SCHEMA` in core/scan.lua, `schema` of --capabilities)
+#   schema    the artifact schema this commit writes (`M.SCHEMA` in core/scan.lua, `schema` of --capabilities):
+#             one number, the readers of it below take nothing else
+#   schemas   the schemas this app reads, space-separated, ascending, `schema` among them. The rolling engine may
+#             write any of these. src/lib/engine-schemas.js repeats the line for the window (a test compares them).
+#             A lock without the line reads `schema` alone
 #   routes    the /api/* routes the window asks for (`M.routes` in core/api.lua, `routes` of --capabilities),
 #             space-separated, sorted
 #   lib_commit  the commit of lib.nvim whose modules go into the web variant next to the engine's
@@ -13,8 +17,9 @@
 #
 # The engine itself is a rolling release (`standalone-latest`) with no number to pin, so what is pinned is
 # the contract, not the binary: CI checks the source at this commit and the binary of the rolling release
-# against these lines (tools/check-engine-lock.py). A schema bump in the engine turns CI red here until
-# this file moves. To move it: take a commit from docmap.nvim's origin/main, then
+# against these lines (tools/check-engine-lock.py). A schema outside `schemas` turns CI red here until
+# somebody has looked at what the new one changes for this app and added it. To move the commit: take one
+# from docmap.nvim's origin/main, then
 #
 #     python tools/check-engine-lock.py --write --commit <sha>
 #
@@ -24,4 +29,5 @@ repo = https://github.com/WKDSteve/docmap.nvim
 commit = 863e438147a768b4edc29f1c9c07f02bca736f9f
 lib_commit = e3938841227aea6eceb74c9e1182fcfa86675906
 schema = 7
+schemas = 7 8
 routes = checklist checklist/items commits loaded loaded/snapshots rules/accept rules/attach rules/catalog rules/judged rules/plan rules/run rules/validate rules/waive telemetry telemetry/snapshots testing/state traffic

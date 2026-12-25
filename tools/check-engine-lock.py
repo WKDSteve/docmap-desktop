@@ -2,14 +2,16 @@
 """Fail when the engine contract of engine.lock is not what docmap.nvim publishes.
 
 engine.lock names one commit of docmap.nvim and what that commit offers a host: the artifact
-schema and the /api/* routes. contract/docmap.schema.json is the `.docmap.json` schema of that commit.
+schema and the /api/* routes. `schemas` are the artifact schemas this app reads, that one among them.
+contract/docmap.schema.json is the `.docmap.json` schema of that commit.
 This checks that
 
-  * the lock is well-formed (a full commit, a schema number, a sorted route list);
+  * the lock is well-formed (a full commit, a schema number, a sorted list of schemas that has it, a sorted
+    route list);
   * at that commit, `M.SCHEMA` (core/scan.lua) is the lock's schema, `M.routes` (core/api.lua) is the
     lock's route list, and docs/docmap.schema.json is the copy, byte for byte;
-  * with --binary, an engine binary answers --capabilities with the lock's schema and at least the
-    lock's routes (the rolling release has no number to pin, so this is how it is held to the lock).
+  * with --binary, an engine binary answers --capabilities with one of the lock's schemas and at least
+    the lock's routes (the rolling release has no number to pin, so this is how it is held to the lock).
 
 The engine's Lua namespace is read as `lua/docmap/` and, failing that, `lua/documentation/`: the plugin was
 renamed from documentation.nvim to docmap.nvim on 2026-10-24, and a lock that still names a commit before the
@@ -40,6 +42,7 @@ ENGINE_SCHEMA_FILE = "docs/docmap.schema.json"
 # Newest namespace first, so a tree that has both reads as the renamed one.
 NAMESPACES = ("docmap", "documentation")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
+NUMBER = re.compile(r"[0-9]+")
 ROUTE = re.compile(r"^[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)*$")
 LUA_SCHEMA = re.compile(r"^M\.SCHEMA\s*=\s*(\d+)\s*$", re.M)
 LUA_ROUTES_BLOCK = re.compile(r"^M\.routes\s*=\s*\{\n(?P<body>.*?)^\}", re.M | re.S)
@@ -52,7 +55,11 @@ class Unreachable(Exception):
 
 
 def read_lock(text):
-    """The lock as a dict (repo, commit, schema, routes), or raise ValueError saying what is wrong."""
+    """The lock as a dict (repo, commit, schema, schemas, routes), or raise ValueError saying what is wrong.
+
+    `schema` stays one number: src-tauri/src/contract.rs and web/engine-bundle.mjs read it as one. The set is a line of
+    its own, which both pass over; a lock without it (the older format) reads its one schema.
+    """
     values = {}
     for line in text.splitlines():
         line = line.strip()
@@ -68,8 +75,16 @@ def read_lock(text):
     if not COMMIT.match(commit):
         raise ValueError(f"commit must be a full commit id, got '{commit}'")
     schema = values.get("schema", "")
-    if not schema.isdigit():
+    if not NUMBER.fullmatch(schema):
         raise ValueError(f"schema must be a number, got '{schema}'")
+    schemas = values.get("schemas", schema).split()
+    if not schemas or not all(NUMBER.fullmatch(s) for s in schemas):
+        raise ValueError(f"schemas must be numbers separated by spaces, got '{values.get('schemas')}'")
+    schemas = [int(s) for s in schemas]
+    if schemas != sorted(set(schemas)):
+        raise ValueError("schemas must be ascending and without repeats")
+    if int(schema) not in schemas:
+        raise ValueError(f"schemas has no {schema}, the schema of the pinned commit")
     routes = values.get("routes", "").split()
     if not routes:
         raise ValueError("routes is empty: a contract with no route checks nothing")
@@ -78,7 +93,7 @@ def read_lock(text):
         raise ValueError(f"not a route name: {', '.join(bad)}")
     if routes != sorted(set(routes)):
         raise ValueError("routes must be sorted and without repeats")
-    return {"repo": repo, "commit": commit, "schema": int(schema), "routes": routes}
+    return {"repo": repo, "commit": commit, "schema": int(schema), "schemas": schemas, "routes": routes}
 
 
 def lua_schema(text):
@@ -120,15 +135,15 @@ def capability_problems(lock, caps):
     """What an engine's --capabilities answer says differently from the lock.
 
     Routes are a lower bound, not an equality: an engine that answers one route more serves this app
-    exactly as well, while one route less leaves a panel empty. The schema is an equality, because a
-    newer schema may remove a field the window reads (docs/hosting.md: "Remove a field. Allowed").
+    exactly as well, while one route less leaves a panel empty. The schema is one of a closed list,
+    because a newer one may remove a field the window reads (docs/hosting.md: "Remove a field. Allowed").
     """
     problems = []
     schema = caps.get("schema")
     if not isinstance(schema, int):
         problems.append("the engine reports no schema: it is older than the contract this app is checked against")
-    elif schema != lock["schema"]:
-        problems.append(f"the engine writes schema {schema}, {LOCK} says {lock['schema']}")
+    elif schema not in lock["schemas"]:
+        problems.append(f"the engine writes schema {schema}, {LOCK} allows {' '.join(map(str, lock['schemas']))}")
     routes = caps.get("routes")
     if not isinstance(routes, list):
         problems.append("the engine reports no routes")
@@ -260,8 +275,11 @@ def main(argv=None):
             if schema is None or routes is None:
                 print("the engine source no longer has M.SCHEMA or M.routes where this check reads them")
                 return 1
+            moved = render_lock(lock_text, commit, schema, routes)
+            # Refused before anything is written: whether the app reads a new schema is looked up, not assumed.
+            read_lock(moved)
             with open(args.lock, "w", encoding="utf-8", newline="\n") as f:
-                f.write(render_lock(lock_text, commit, schema, routes))
+                f.write(moved)
             os.makedirs(os.path.dirname(args.copy) or ".", exist_ok=True)
             with open(args.copy, "wb") as f:
                 f.write(engine_schema)

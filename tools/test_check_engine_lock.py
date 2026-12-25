@@ -74,6 +74,60 @@ class ReadLock(unittest.TestCase):
                 lock_mod.read_lock(text)
 
 
+class Schemas(unittest.TestCase):
+    """The line `schemas`: the closed list an engine is held to, next to the one schema of the pinned commit."""
+
+    def lock(self, line):
+        return lock_mod.read_lock(LOCK_TEXT.replace("schema = 6", f"schema = 7\n{line}"))
+
+    def test_the_lock_of_this_repository_reads_7_and_8(self):
+        with open(Path(__file__).parent.parent / "engine.lock", encoding="utf-8") as f:
+            self.assertEqual(lock_mod.read_lock(f.read())["schemas"], [7, 8])
+
+    def test_the_older_format_reads_its_one_schema(self):
+        lock = lock_mod.read_lock(LOCK_TEXT)
+        self.assertEqual((lock["schema"], lock["schemas"]), (6, [6]))
+
+    def test_a_list_that_is_none_is_refused(self):
+        for line in (
+            "schemas =",
+            "schemas = seven",
+            "schemas = 7 eight",
+            "schemas = 7,8",
+            "schemas = 7 -8",
+            "schemas = 8 7",
+            "schemas = 7 7",
+            "schemas = 8 9",
+        ):
+            with self.subTest(line), self.assertRaises(ValueError):
+                self.lock(line)
+
+    def test_a_schema_that_is_no_single_number_is_refused(self):
+        for value in ("", "7 8", "seven", "7.0", "\u00b2"):
+            with self.subTest(value), self.assertRaises(ValueError):
+                lock_mod.read_lock(LOCK_TEXT.replace("schema = 6", f"schema = {value}"))
+        with self.assertRaises(ValueError):
+            lock_mod.read_lock(LOCK_TEXT.replace("schema = 6\n", "schemas = 7 8\n"))
+
+    def test_an_engine_of_the_list_passes_and_everything_else_does_not(self):
+        lock = self.lock("schemas = 7 8")
+        for schema in (7, 8):
+            with self.subTest(schema):
+                self.assertEqual(lock_mod.capability_problems(lock, {"schema": schema, "routes": ROUTES}), [])
+        for schema in (6, 9, "7", "8", "", None, 7.5, [7]):
+            with self.subTest(schema):
+                self.assertEqual(len(lock_mod.capability_problems(lock, {"schema": schema, "routes": ROUTES})), 1)
+        self.assertEqual(len(lock_mod.capability_problems(lock, {"routes": ROUTES})), 1)
+
+    def test_the_source_at_the_pinned_commit_is_still_held_to_the_one_schema(self):
+        lock = self.lock("schemas = 7 8")
+        for schema, problems in ((6, 1), (7, 0), (8, 1), (9, 1)):
+            with self.subTest(schema):
+                scan = SCAN.replace("= 6", f"= {schema}")
+                found = lock_mod.source_problems(lock, scan, API, SCHEMA_JSON, SCHEMA_JSON)
+                self.assertEqual(len(found), problems, found)
+
+
 class ReadEngineSource(unittest.TestCase):
     def test_schema_and_routes_are_read(self):
         self.assertEqual(lock_mod.lua_schema(SCAN), 6)
@@ -157,8 +211,8 @@ def git(cwd, *args):
 class EndToEnd(unittest.TestCase):
     """A local engine repository at one commit, the lock and the copy in a temporary working folder."""
 
-    def make_engine(self, namespace, scan=SCAN):
-        repo = os.path.join(self.tmp.name, f"engine-{namespace}")
+    def make_engine(self, namespace, scan=SCAN, folder=None):
+        repo = os.path.join(self.tmp.name, folder or f"engine-{namespace}")
         for rel, data in (
             (f"lua/{namespace}/core/scan.lua", scan.encode()),
             (f"lua/{namespace}/core/api.lua", API.encode()),
@@ -250,6 +304,28 @@ class EndToEnd(unittest.TestCase):
                 os.chmod(launcher, 0o755)
                 code, out = self.run_check("--engine", repo, "--binary", launcher)
                 self.assertEqual(code, expected, out)
+
+    def test_write_moves_inside_the_list_and_refuses_a_schema_outside_it(self):
+        listed = LOCK_TEXT.replace("schema = 6\n", "schema = 7\nschemas = 7 8\n")
+        for schema, expected in ((8, 0), (9, 2)):
+            with self.subTest(schema):
+                repo, sha = self.make_engine("docmap", SCAN.replace("= 6", f"= {schema}"), f"write-{schema}")
+                with open(self.lock, "w", encoding="utf-8") as f:
+                    f.write(listed)
+                with open(self.copy, "wb") as f:
+                    f.write(b"old\n")
+                code, out = self.run_check("--engine", repo, "--write", "--commit", sha)
+                self.assertEqual(code, expected, out)
+                with open(self.lock, encoding="utf-8") as f:
+                    text = f.read()
+                with open(self.copy, "rb") as f:
+                    copy = f.read()
+                if expected:
+                    self.assertIn("schemas has no 9", out)
+                    self.assertEqual((text, copy), (listed, b"old\n"), "nothing is written")
+                else:
+                    lock = lock_mod.read_lock(text)
+                    self.assertEqual((lock["schema"], lock["schemas"], copy), (8, [7, 8], SCHEMA_JSON))
 
     def test_a_binary_that_cannot_answer_is_no_pass(self):
         repo, sha = self.make_engine("documentation")

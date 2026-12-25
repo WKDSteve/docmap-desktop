@@ -308,7 +308,11 @@ fn engine_supports_api(engine: &str, grammars: Option<&str>) -> bool {
 /// commit count (commits) — the same one-flag-many-meanings shape
 /// `core/api.lua`'s own `M.answer(name, opts, param)` already uses, kept
 /// consistent on this side rather than inventing a second flag per route.
-fn engine_api(cfg: &ServeConfig, route: &str, param: Option<&str>) -> Result<String, AppError> {
+pub(crate) fn engine_api(
+    cfg: &ServeConfig,
+    route: &str,
+    param: Option<&str>,
+) -> Result<String, AppError> {
     let engine = cfg
         .engine
         .as_ref()

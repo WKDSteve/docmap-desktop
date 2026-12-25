@@ -240,6 +240,25 @@ function testEntry(id) {
 const R = {
   traffic_info: (a) => TRAFFIC[a.id] || { status: "no_remote", repo: null, message: null, summary: null, dir: null, via: null },
   test_states: (a) => (a.ids || []).map(testEntry),
+  // Recorded sends per endpoint: one project with rows (among them many, and addresses a real engine side would
+  // have cut already), one whose engine found no plugin, the rest without sends.
+  api_traffic: (a) => {
+    if (a.id === "p2") return { available: false, reason: "no-data", rows: [], more: 0 };
+    if (a.id !== "p3") return { available: false, reason: "no-sends", rows: [], more: 0 };
+    const rows = [
+      { method: "GET", endpoint: "https://api.example.test/v1/users?token=QUERYSECRET", sends: 42, ok: 40, errors: 2, failed: 0,
+        median_ms: 118.4, max_ms: 2310, last_status: 200, last_bytes: 18400, shape: "{ users: [{ id: number, name: string }], next: string }" },
+      { method: "POST", endpoint: "https://user:PASSWORD@api.example.test/v1/users", sends: 7, ok: 4, errors: 1, failed: 2,
+        median_ms: 301, max_ms: 988, last_status: 422, last_bytes: 212, shape: "{ error: string }" },
+      { method: "DELETE", endpoint: "/v1/users/{id}", sends: 1, ok: null, errors: null, failed: null,
+        median_ms: null, max_ms: null, last_status: null, last_bytes: null, shape: null },
+    ];
+    for (let i = 0; i < 110; i += 1) {
+      rows.push({ method: "GET", endpoint: `/v1/items/${i}`, sends: 1, ok: 1, errors: 0, failed: 0, median_ms: 5 + i, max_ms: 9 + i,
+        last_status: 200, last_bytes: 100 + i, shape: "{ id: number }" });
+    }
+    return { available: true, reason: null, rows, more: 4 };
+  },
   traffic_list: (a) => (a.ids || []).map(trafficEntry),
   traffic_portfolio: (a) => (a.ids || []).map((id) => trafficPortfolioEntry(id, a.ranges)),
   traffic_notify: () => null,

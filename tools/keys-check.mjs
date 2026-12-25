@@ -410,6 +410,71 @@ try {
       Object.keys(await marks()).length === 0 && (await line()) === null);
   }
 
+  // ---- Recorded sends per endpoint, below the statistics: the table, its order, and what it never shows -----------
+  {
+    const open = async (id) => {
+      await page.evaluate((value) => {
+        document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+        const s = document.querySelector('#projects');
+        s.value = value;
+        s.dispatchEvent(new Event('change'));
+      }, id);
+      await page.waitForSelector('#projbar:not([hidden])');
+      await page.locator('.viewtabs [data-pane="stats"]').click();
+      await page.waitForTimeout(500);
+    };
+    const first = () => page.evaluate(() => document.querySelector('#sends-table tbody tr th')?.textContent);
+    const sortOf = (key) => page.evaluate((k) => document.querySelector(`#sends-table thead th[data-key="${k}"]`)?.getAttribute('aria-sort'), key);
+    const stateText = () => page.evaluate(() => { const s = document.getElementById('sends-state'); return s.hidden ? null : s.textContent; });
+
+    await open('p3');
+    await page.waitForSelector('#sends-table tbody tr');
+    const seen = await page.evaluate(() => ({
+      rows: document.querySelectorAll('#sends-table tbody tr').length,
+      more: document.getElementById('sends-more').textContent,
+      all: document.getElementById('stats').outerHTML,
+      scopes: [...document.querySelectorAll('#sends-table thead th')].every((th) => th.scope === 'col'),
+      buttons: document.querySelectorAll('#sends-table thead th button').length,
+    }));
+    expectThat('sends: a limited number of endpoints is listed and the rest is counted',
+      seen.rows === 100 && seen.more === '17 more endpoints are not listed.', `${seen.rows} rows, "${seen.more}"`);
+    expectThat('sends: no query and no login of an address is anywhere in the pane, shown or not',
+      !/QUERYSECRET|PASSWORD|token=|user:/.test(seen.all));
+    expectThat('sends: every column head is one, and the sortable ones hold a button', seen.scopes && seen.buttons === 8,
+      `${seen.scopes} ${seen.buttons}`);
+    expectThat('sends: the table starts with the most sends first',
+      (await first()) === 'https://api.example.test/v1/users' && (await sortOf('sends')) === 'descending' && (await sortOf('endpoint')) === 'none',
+      `${await first()} ${await sortOf('sends')}`);
+    await page.locator('#sends-table thead th[data-key="endpoint"] button').focus();
+    await key('Enter');
+    expectThat('sends: Enter on a column head sorts by it, and the focus stays on the head',
+      (await sortOf('endpoint')) === 'ascending' && (await sortOf('sends')) === 'none' && (await first()) === '/v1/items/0' &&
+        (await page.evaluate(() => document.activeElement?.closest('th')?.dataset.key)) === 'endpoint',
+      `${await sortOf('endpoint')} ${await first()}`);
+    await key('Enter');
+    expectThat('sends: a second Enter turns the order',
+      (await sortOf('endpoint')) === 'descending' && (await first()) === 'https://api.example.test/v1/users', String(await first()));
+    for (const width of [1280, 640]) {
+      await page.setViewportSize({ width, height: 800 });
+      const over = await page.evaluate(() => {
+        const pane = document.getElementById('stats');
+        const wrap = document.getElementById('sends-wrap');
+        // Measured on the region itself: the pane has another table of its own.
+        return { past: Math.round(wrap.getBoundingClientRect().right - pane.getBoundingClientRect().right), focusable: wrap.tabIndex === 0 };
+      });
+      expectThat(`sends: at ${width} px the table scrolls in its own region and does not reach past the pane`,
+        over.past <= 0 && over.focusable, JSON.stringify(over));
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await open('p2');
+    expectThat('sends: without the recording plugin the pane says so and shows no table',
+      ((await stateText()) ?? '').startsWith('No recorded sends: the engine found no runtime-analysis.nvim') &&
+        (await page.evaluate(() => document.getElementById('sends-wrap').hidden)), String(await stateText()));
+    await open('p4');
+    expectThat('sends: a project without sends says that', ((await stateText()) ?? '').startsWith('No sends were recorded'), String(await stateText()));
+  }
+
   if (problems.length > 0) {
     console.log(`FAILED errors of the page: ${problems.join('; ')}`);
     failed.push(...problems);

@@ -280,6 +280,15 @@
           <ul id="stats-largest" class="ov-deps-list"></ul>
           <p id="stats-foot" class="stats-note"></p>
         </div>
+        <!-- What runtime-analysis.nvim recorded about the sends of this project, per endpoint: the engine's route
+             `traffic`. Metadata only. Not the GitHub traffic of the repository. -->
+        <h3 id="sends-title" data-i18n="sends.title">Recorded sends per endpoint</h3>
+        <p id="sends-state" class="stats-note" role="status"></p>
+        <div id="sends-wrap" class="traffic-all-wrap sends-wrap" role="region" aria-labelledby="sends-title" tabindex="0" hidden>
+          <table id="sends-table" class="traffic-all-table sends-table" aria-labelledby="sends-title"></table>
+        </div>
+        <p id="sends-more" class="stats-note" hidden></p>
+        <p id="sends-note" class="stats-note" data-i18n="sends.note" hidden></p>
       </section>
 
       <!-- The project's rules: every rule of the rulesets its `.rules.json`

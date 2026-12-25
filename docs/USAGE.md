@@ -392,6 +392,27 @@ map are left out; very large and binary files are counted as files and not
 read. **Count again** refreshes it. A count ends by itself after twenty seconds or
 a gigabyte of reading and says that its numbers are a lower bound.
 
+Below the count, **Recorded sends per endpoint** lists what
+[runtime-analysis.nvim](https://github.com/WKDSteve/runtime-analysis.nvim) recorded
+with `:RA send` for this project: the same data the map's Endpoints panel shows.
+It is what was *recorded*, not all traffic of your program, and it is not the
+GitHub traffic of the repository (see [GitHub traffic](#github-traffic)).
+
+| Column | What it means |
+|---|---|
+| **Method**, **Endpoint** | What was sent to. Of an address only the path is shown: never the query, the fragment or a login before an `@`, also not in a tooltip. An address whose login cannot be cut out safely reads *[address withheld]*. |
+| **Sends** | How often it was sent. |
+| **Not ok** | Answers with an error status, plus sends that got no answer. |
+| **Median**, **Slowest** | The duration of an answer. |
+| **Last status**, **Last size** | Of the last answer. |
+| **Shape of the last answer** | Its fields and their types in one line, without a value. |
+
+No content, no header and no value of an answer is read or shown. A column head
+sorts by its column, a second press turns the order; an unknown value (*–*) is
+always last. 100 endpoints are listed, the rest is a number below the table.
+**Count again** asks again. Without runtime-analysis.nvim, or without a recorded
+send, a sentence says so in place of the table.
+
 ## Rules
 
 The **Rules** tab of the project bar (or **View → Rules**) lists every rule of the project's rulesets.

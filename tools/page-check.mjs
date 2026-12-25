@@ -72,9 +72,12 @@ try {
   await page.waitForSelector('#sidebar');
   await page.waitForTimeout(800);
 
-  const check = async (what) => {
+  // `only`: the parts of the page that are looked at, for a state whose surroundings are not this check's subject.
+  const check = async (what, only = []) => {
     // The map is a page of its own, with its own checks in docmap.nvim.
-    const result = await new AxeBuilder({ page }).exclude('iframe').analyze();
+    let builder = new AxeBuilder({ page }).exclude('iframe');
+    for (const part of only) builder = builder.include(part);
+    const result = await builder.analyze();
     const found = result.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`));
     console.log(`${found.length === 0 ? 'ok    ' : 'FAILED'} ${what}`);
     for (const line of found) console.log(`       ${line}`);
@@ -132,6 +135,14 @@ try {
     await mark.hover();
     await check(`${theme}: the mark of a file under the pointer`);
     await page.mouse.move(0, 0);
+    // The recorded sends per endpoint below the statistics, with the head of a column under the focus.
+    await page.locator('.viewtabs [data-pane="stats"]').click();
+    await page.waitForSelector('#sends-table tbody tr');
+    // Only the sends: the statistics above them were never part of this check and have findings of their own.
+    const sends = ['#sends-title', '#sends-wrap', '#sends-more', '#sends-note'];
+    await check(`${theme}: the recorded sends below the statistics`, sends);
+    await page.locator('#sends-table thead button').first().focus();
+    await check(`${theme}: a column head of the sends with the focus`, sends);
     await page.locator('.viewtabs [data-pane="map"]').click();
   }
   // The run view of an agent run, with the decision of one proposal open: its fields, its buttons, the waiver form,

@@ -1741,6 +1741,38 @@ button:focus-visible {
   content: " ↓";
   content: " ↓" / "";
 }
+/* The recorded sends per endpoint: the same table, with text columns on the left and an endpoint that may be long. */
+.sends-wrap {
+  max-height: 60vh;
+  overflow: auto;
+  margin-top: 6px;
+}
+
+.sends-table .text {
+  text-align: left;
+}
+
+.sends-table thead th.plain {
+  padding: 6px 9px;
+  font-weight: 600;
+}
+
+.sends-table tbody th {
+  font-weight: normal;
+  font-family: var(--mono);
+  max-width: 44ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sends-table .shape {
+  font-family: var(--mono);
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
 .traffic-partial {
   font-weight: 400;
   color: var(--muted);

@@ -10,6 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent;
+mod api_traffic;
 mod apperr;
 mod check_start;
 mod cli;
@@ -260,6 +261,7 @@ fn main() {
             nvim::telemetry_info,
             nvim::set_telemetry,
             test_state::test_states,
+            api_traffic::api_traffic,
             traffic_cmds::traffic_info,
             traffic_cmds::traffic_detail,
             traffic_cmds::traffic_list,

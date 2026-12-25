@@ -69,6 +69,7 @@ import {
 } from "./lib/traffic.js";
 import { testsLine, testState } from "./lib/test-state.js";
 import { casesOf, fileIndex, firstRedFolder, rowMark, unlisted } from "./lib/test-files.js";
+import { bytesText, durationText, sendsModel, shownSends, SORTABLE, sortSends } from "./lib/api-sends.js";
 import {
   scanLanguages,
   invalidateLanguages,
@@ -6904,9 +6905,160 @@ function syncStatsRefresh() {
   statsUi.refresh.disabled = !!view.selectedId && statsPending.has(view.selectedId);
 }
 
+// ---------------------------------------------------------------------
+// Recorded sends per endpoint, below the statistics
+//
+// What runtime-analysis.nvim recorded with `:RA send` for the selected project: the engine's route `traffic`, the
+// same data the generated page shows. Asked when the pane of a selected project is open (it starts the engine), kept
+// until "Count again". Metadata only; logic and the cutting of an address: lib/api-sends.js.
+// ---------------------------------------------------------------------
+
+const sendsUi = {
+  state: document.getElementById("sends-state"),
+  wrap: document.getElementById("sends-wrap"),
+  table: document.getElementById("sends-table"),
+  more: document.getElementById("sends-more"),
+  note: document.getElementById("sends-note"),
+};
+const sendsCache = new Map();
+const sendsPending = new Map();
+let sendsSort = { key: "sends", direction: "descending" };
+let sendsModelNow = null;
+
+const SENDS_NONE = {
+  "no-data": "sends.none.noData",
+  "no-sends": "sends.none.noSends",
+  unreadable: "sends.none.unreadable",
+  other: "sends.none.other",
+};
+
+/** The columns of the table: key, text, whether it is a number. The shape is not sorted by. */
+const SENDS_COLUMNS = [
+  ["method", "sends.col.method", false],
+  ["endpoint", "sends.col.endpoint", false],
+  ["sends", "sends.col.sends", true],
+  ["notOk", "sends.col.notOk", true],
+  ["medianMs", "sends.col.medianMs", true],
+  ["maxMs", "sends.col.maxMs", true],
+  ["lastStatus", "sends.col.lastStatus", true],
+  ["lastBytes", "sends.col.lastBytes", true],
+  ["shape", "sends.col.shape", false],
+];
+
+async function renderSends(force = false) {
+  const id = view.selectedId;
+  if (!statsOpen || !id) return;
+  let answer = force ? null : sendsCache.get(id);
+  if (answer === undefined || answer === null) {
+    sendsUi.wrap.hidden = true;
+    sendsUi.more.hidden = true;
+    sendsUi.note.hidden = true;
+    sendsUi.state.hidden = false;
+    sendsUi.state.textContent = t("sends.loading");
+    let call = sendsPending.get(id);
+    if (!call) {
+      call = invoke("api_traffic", { id }).finally(() => sendsPending.delete(id));
+      sendsPending.set(id, call);
+    }
+    try {
+      answer = await call;
+    } catch (e) {
+      if (id === view.selectedId && statsOpen) sendsUi.state.textContent = errorText(e);
+      return;
+    }
+    sendsCache.set(id, answer);
+  }
+  if (id !== view.selectedId || !statsOpen) return;
+  sendsModelNow = sendsModel(answer);
+  drawSends();
+}
+
+function drawSends() {
+  const model = sendsModelNow;
+  if (!model) return;
+  const empty = model.reason !== null;
+  sendsUi.wrap.hidden = empty;
+  sendsUi.note.hidden = empty;
+  sendsUi.state.hidden = !empty;
+  if (empty) {
+    sendsUi.state.textContent = t(SENDS_NONE[model.reason]);
+    sendsUi.more.hidden = true;
+    return;
+  }
+  sendsUi.state.textContent = "";
+
+  // The head once: a redraw after a sort keeps the button that was pressed, and the focus on it.
+  if (!sendsUi.table.tHead) {
+    const tr = sendsUi.table.createTHead().insertRow();
+    for (const [key, text, isNumber] of SENDS_COLUMNS) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.dataset.key = key;
+      if (!isNumber) th.className = "text";
+      if (key in SORTABLE) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = t(text);
+        button.setAttribute("aria-description", t("sends.sortable"));
+        button.addEventListener("click", () => {
+          const again = sendsSort.key === key;
+          const turned = sendsSort.direction === "ascending" ? "descending" : "ascending";
+          sendsSort = { key, direction: again ? turned : SORTABLE[key] };
+          drawSends();
+        });
+        th.append(button);
+      } else {
+        th.textContent = t(text);
+        th.classList.add("plain");
+      }
+      tr.append(th);
+    }
+    sendsUi.table.createTBody();
+  }
+  for (const th of sendsUi.table.tHead.rows[0].cells) {
+    if (th.dataset.key in SORTABLE) {
+      th.setAttribute("aria-sort", th.dataset.key === sendsSort.key ? sendsSort.direction : "none");
+    }
+  }
+
+  const { rows, hidden } = shownSends(sortSends(model.rows, sendsSort.key, sendsSort.direction, locale), model.more);
+  const nf = new Intl.NumberFormat(locale);
+  const unknown = t("sends.unknown");
+  const body = sendsUi.table.tBodies[0];
+  body.replaceChildren(
+    ...rows.map((row) => {
+      const tr = document.createElement("tr");
+      const cells = [
+        row.method || unknown,
+        row.endpoint,
+        row.sends === null ? unknown : nf.format(row.sends),
+        row.notOk === null ? unknown : nf.format(row.notOk),
+        durationText(row.medianMs, locale) ?? unknown,
+        durationText(row.maxMs, locale) ?? unknown,
+        row.lastStatus === null ? unknown : String(row.lastStatus),
+        bytesText(row.lastBytes, locale) ?? unknown,
+        row.shape ?? unknown,
+      ];
+      cells.forEach((text, i) => {
+        // The endpoint names the row. Text of another program only ever as text; no tooltip repeats it.
+        const cell = document.createElement(i === 1 ? "th" : "td");
+        if (i === 1) cell.scope = "row";
+        if (!SENDS_COLUMNS[i][2]) cell.className = i === 8 ? "text shape" : "text";
+        cell.textContent = text;
+        tr.append(cell);
+      });
+      return tr;
+    })
+  );
+  sendsUi.more.hidden = hidden === 0;
+  if (hidden > 0) sendsUi.more.textContent = t("sends.more", { count: hidden });
+}
+
 async function renderStats(force = false) {
   const id = view.selectedId;
   if (!statsOpen || !id) return;
+  // Beside the count, not after it: the two ask different programs.
+  renderSends(force);
   const p = view.projects.find((x) => x.id === id);
   statsUi.title.textContent = p ? t("stats.titleFor", { name: p.name }) : t("stats.title");
 

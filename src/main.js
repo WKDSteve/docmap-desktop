@@ -358,20 +358,18 @@ function sayLive(make) {
 }
 
 /**
- * Make a list row act like a button: focusable, announced as one, and
- * answering Enter and Space as well as a click. The rows that open a file were
- * click-only `<li>`s, unreachable from the keyboard.
+ * The button of a list entry that opens a file: the parts of the entry go into it, so the whole entry is the target.
+ * A button in the entry, not an entry with the role of one: the list keeps its entries, and Enter, Space and the
+ * focus come with the element.
  */
-function makeOpenable(li, handler) {
-  li.tabIndex = 0;
-  li.setAttribute("role", "button");
-  li.addEventListener("click", handler);
-  li.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" || ev.key === " ") {
-      ev.preventDefault();
-      handler();
-    }
-  });
+function openButton(parts, handler) {
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "entry-open traffic-path-open";
+  open.title = t("traffic.detail.openFile");
+  open.append(...parts);
+  open.addEventListener("click", handler);
+  return open;
 }
 
 /** Show a message in the view area instead of a map. */
@@ -3633,15 +3631,16 @@ function renderTrafficPaths(list, id) {
       count: nf.format(p.count ?? 0),
       uniques: nf.format(p.uniques ?? 0),
     });
-    li.append(name, who);
     if (p.project_path) {
-      li.classList.add("traffic-path-open");
-      li.title = t("traffic.detail.openFile");
-      makeOpenable(li, () => {
-        invoke("open_in_editor", { id, path: p.project_path, line: null }).catch((err) =>
-          say(errorText(err))
-        );
-      });
+      li.append(
+        openButton([name, who], () => {
+          invoke("open_in_editor", { id, path: p.project_path, line: null }).catch((err) =>
+            say(errorText(err))
+          );
+        })
+      );
+    } else {
+      li.append(name, who);
     }
     trafficBox.paths.append(li);
   }
@@ -3950,8 +3949,6 @@ els.stale.addEventListener("click", async () => {
     changesBox.list.replaceChildren();
     for (const f of c.files) {
       const li = document.createElement("li");
-      li.classList.add("traffic-path-open");
-      li.title = t("traffic.detail.openFile");
       const name = document.createElement("span");
       name.className = "ov-deps-name";
       name.textContent = f.path;
@@ -3959,10 +3956,11 @@ els.stale.addEventListener("click", async () => {
       when.className = "ov-deps-who";
       const ago = agoText(f.afterSecs);
       when.textContent = ago ? t("changes.after", { ago }) : "";
-      li.append(name, when);
-      makeOpenable(li, () => {
-        invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
-      });
+      li.append(
+        openButton([name, when], () => {
+          invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
+        })
+      );
       changesBox.list.append(li);
     }
     const rest = c.total - c.files.length;
@@ -7163,19 +7161,15 @@ async function renderStats(force = false) {
 
   statsUi.largest.replaceChildren(
     ...s.largest.map((f) => {
-      // A button in the entry, not an entry with the role of one: the list keeps its entries.
       const li = node("li");
-      const open = node("button", "stats-open traffic-path-open");
-      open.type = "button";
-      open.title = t("traffic.detail.openFile");
-      open.append(
-        node("span", "ov-deps-name", f.path),
-        node("span", "ov-deps-who", t("stats.lines", { n: nf.format(f.lines) }))
+      li.append(
+        openButton(
+          [node("span", "ov-deps-name", f.path), node("span", "ov-deps-who", t("stats.lines", { n: nf.format(f.lines) }))],
+          () => {
+            invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
+          }
+        )
       );
-      open.addEventListener("click", () => {
-        invoke("open_in_editor", { id, path: f.path, line: null }).catch((err) => say(errorText(err)));
-      });
-      li.append(open);
       return li;
     })
   );

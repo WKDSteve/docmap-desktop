@@ -70,8 +70,8 @@ test("every Enter-submit handler in main.js is IME-safe", () => {
   const bad = [];
   lines.forEach((line, i) => {
     if (!/key === "Enter"/.test(line)) return;
-    // Ctrl/Cmd+Enter does not collide with the IME; makeOpenable's keys act on
-    // a role=button list item, not on a text field.
+    // Ctrl/Cmd+Enter does not collide with the IME; a handler that also takes
+    // Space acts on something pressed, not on a text field.
     if (/ctrlKey|metaKey|key === " "/.test(line)) return;
     if (!/imeComposing/.test(lines.slice(i, i + 4).join("\n"))) bad.push(i + 1);
   });

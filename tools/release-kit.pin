@@ -10,5 +10,5 @@
 # lines, the `uses:` lines of the workflows and those two pins, refresh the locks, then
 #
 #     python tools/check-release-kit-pin.py
-tag = v0.113.4
-commit = 31534a19e20178e03b3fa295f74bf7b37a39ffd9
+tag = v0.122.0
+commit = ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1

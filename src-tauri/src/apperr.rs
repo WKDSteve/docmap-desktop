@@ -111,7 +111,7 @@ pub const ENGLISH: &[(&str, &str)] = &[
     // Neovim.
     ("err.nvim.none", "No nvim binary configured. Put it on PATH, or point at it in Settings"),
     ("err.nvim.noConfig", "No Neovim config folder configured, and none found at the default location"),
-    ("err.nvim.noCache", "Neovim could not be asked for its cache folder"),
+    ("err.nvim.noCache", "Neovim's state folder could not be worked out from the environment"),
     ("err.nvim.timeout", "{program} gave no answer within {secs} s — does the Neovim configuration wait for input?"),
     ("err.nvim.noExport", "The Neovim config in {dir} has no plugins.personal.core.export module, so there is no plugin list to read. Add the config itself with the Folder tab"),
     ("err.nvim.exit", "nvim exited with code {code}"),

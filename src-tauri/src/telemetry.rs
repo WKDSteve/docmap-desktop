@@ -1,4 +1,4 @@
-//! Reading `runtime-analysis.nvim`'s telemetry cache, and switching
+//! Reading `runtime-analysis.nvim`'s telemetry store, and switching
 //! collection on or off.
 //!
 //! **This app cannot produce telemetry and never will.** The counts come from
@@ -34,18 +34,49 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-/// Where `runtime-analysis.nvim` keeps it, under Neovim's own cache root.
-pub fn dir(cache_root: &str) -> PathBuf {
-    Path::new(cache_root)
+/// Where `runtime-analysis.nvim` keeps it, under Neovim's state root
+/// (`stdpath("state")`, its `telemetry/paths.lua`).
+pub fn dir(state_root: &str) -> PathBuf {
+    Path::new(state_root)
         .join("runtime-analysis.nvim")
-        .join("cache")
         .join("telemetry")
+}
+
+/// Where older versions kept it, under Neovim's cache root, newest first: the
+/// plugin's own folder until its commit f15930a, and the one of `lib.nvim`
+/// before that. The plugin moves this data on its first use in a session, so
+/// it is only here until a newer version has run once.
+fn legacy_dirs(cache_root: &str) -> [PathBuf; 2] {
+    let root = Path::new(cache_root);
+    [
+        root.join("runtime-analysis.nvim")
+            .join("cache")
+            .join("telemetry"),
+        root.join("lib.nvim").join("cache").join("telemetry"),
+    ]
+}
+
+/// The store to read: the first of these that exists, else where the plugin
+/// would create it, so an answer of "nothing here" names the right place.
+///
+/// Every current location comes before every old one. The plugin never
+/// overwrites while moving, it leaves a file it already has behind, so an old
+/// folder can outlive the move; it must not hide the store that is in use.
+/// `chosen` is the folder picked in Settings: a state folder, or the cache
+/// folder an earlier version of this window asked for.
+pub fn locate(chosen: Option<&str>, state: Option<&str>, cache: Option<&str>) -> Option<PathBuf> {
+    let current = chosen.into_iter().chain(state).map(dir);
+    let old = chosen.into_iter().chain(cache).flat_map(legacy_dirs);
+    current
+        .chain(old)
+        .find(|d| d.is_dir())
+        .or_else(|| chosen.or(state).map(dir))
 }
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
-    /// Whether the telemetry cache directory exists at all. `false` means
+    /// Whether the telemetry directory exists at all. `false` means
     /// the plugin has never run here — a different thing from "this project
     /// has no data", and the UI says so differently.
     pub installed: bool,
@@ -88,11 +119,10 @@ fn sessions_of(v: &serde_json::Value) -> u64 {
     v.get("sessions").and_then(|n| n.as_u64()).unwrap_or(0)
 }
 
-/// Read everything known about one namespace.
-pub fn info(cache_root: &str, namespace: &str) -> Info {
-    let root = dir(cache_root);
+/// Read everything known about one namespace from the store `root` ([`locate`]).
+pub fn info(root: &Path, namespace: &str) -> Info {
     let mut out = Info {
-        path: crate::portable(&root),
+        path: crate::portable(root),
         installed: root.is_dir(),
         ..Default::default()
     };
@@ -178,7 +208,7 @@ mod tests {
         // on this machine, and telling someone their project is untracked
         // when the tracker is absent sends them looking in the wrong place.
         let root = tmp("absent");
-        let i = info(root.to_str().unwrap(), "cmdlog.nvim");
+        let i = info(&dir(root.to_str().unwrap()), "cmdlog.nvim");
         assert!(!i.installed);
         assert!(!i.known);
     }
@@ -194,7 +224,7 @@ mod tests {
             &tel.join("cmdlog.nvim.json"),
             r#"{"data":{"sessions":42,"days":{"2026-08-19":{},"2026-08-16":{}}},"saved_at":1}"#,
         );
-        let i = info(root.to_str().unwrap(), "cmdlog.nvim");
+        let i = info(&dir(root.to_str().unwrap()), "cmdlog.nvim");
         assert!(i.known);
         assert_eq!(i.sessions, 42);
         assert_eq!(i.days, vec!["2026-08-16", "2026-08-19"]);
@@ -210,8 +240,8 @@ mod tests {
             &tel.join("_control.json"),
             r#"{"data":{"disabled":{"cmdlog.nvim":true}},"saved_at":1}"#,
         );
-        assert!(info(root.to_str().unwrap(), "cmdlog.nvim").disabled);
-        assert!(!info(root.to_str().unwrap(), "dap.nvim").disabled);
+        assert!(info(&dir(root.to_str().unwrap()), "cmdlog.nvim").disabled);
+        assert!(!info(&dir(root.to_str().unwrap()), "dap.nvim").disabled);
     }
 
     #[test]
@@ -231,7 +261,7 @@ mod tests {
             .set_modified(older)
             .unwrap();
 
-        let i = info(root.to_str().unwrap(), "cmdlog.nvim");
+        let i = info(&dir(root.to_str().unwrap()), "cmdlog.nvim");
         assert_eq!(i.snapshots.len(), 2);
         assert_eq!(i.snapshots[0].name, "after");
         assert_eq!(i.snapshots[1].name, "before");
@@ -248,8 +278,77 @@ mod tests {
         let tel = dir(root.to_str().unwrap());
         write(&tel.join("cmdlog.nvim.json"), r#"{"data":{"sessions":9}}"#);
         fs::create_dir_all(tel.join("cmdlog.nvim").join("snapshots")).unwrap();
-        let i = info(root.to_str().unwrap(), "cmdlog.nvim");
+        let i = info(&dir(root.to_str().unwrap()), "cmdlog.nvim");
         assert!(i.known);
         assert!(i.snapshots.is_empty());
+    }
+
+    /// The store as the environment of a Windows user puts it, below `local`.
+    fn located(local: &Path) -> PathBuf {
+        let env = |name: &str| (name == "LOCALAPPDATA").then(|| local.as_os_str().to_owned());
+        locate(
+            None,
+            crate::nvim::nvim_state_dir_from(env, true).as_deref(),
+            crate::nvim::nvim_cache_dir_from(env, true).as_deref(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_store_is_found_below_the_state_folder() {
+        // It was looked for below the cache folder only, which the plugin left
+        // with f15930a: every project read as "never written on this machine".
+        let local = tmp("state");
+        let store = local.join("nvim-data/runtime-analysis.nvim/telemetry");
+        write(
+            &store.join("cmdlog.nvim.json"),
+            r#"{"data":{"sessions":5}}"#,
+        );
+        let i = info(&located(&local), "cmdlog.nvim");
+        assert!(i.known, "looked in {}", i.path);
+        assert_eq!(i.sessions, 5);
+    }
+
+    #[test]
+    fn data_an_older_version_left_is_read_until_the_new_store_exists() {
+        for old in ["runtime-analysis.nvim", "lib.nvim"] {
+            let local = tmp(&format!("legacy-{old}"));
+            let legacy = local.join("Temp/nvim").join(old).join("cache/telemetry");
+            write(
+                &legacy.join("cmdlog.nvim.json"),
+                r#"{"data":{"sessions":3}}"#,
+            );
+            assert_eq!(info(&located(&local), "cmdlog.nvim").sessions, 3, "{old}");
+
+            // What the move left behind never hides the store in use.
+            let store = local.join("nvim-data/runtime-analysis.nvim/telemetry");
+            write(
+                &store.join("cmdlog.nvim.json"),
+                r#"{"data":{"sessions":8}}"#,
+            );
+            assert_eq!(info(&located(&local), "cmdlog.nvim").sessions, 8, "{old}");
+        }
+    }
+
+    #[test]
+    fn a_chosen_folder_comes_first_unless_it_only_has_old_data() {
+        let root = tmp("chosen");
+        let at = |name: &str| root.join(name).to_str().unwrap().to_string();
+        let (chosen, state, cache) = (at("chosen"), at("state"), at("cache"));
+        let find = || locate(Some(&chosen), Some(&state), Some(&cache)).unwrap();
+
+        // Nothing anywhere: the answer names where the store would be.
+        assert_eq!(find(), dir(&chosen));
+        assert_eq!(locate(None, Some(&state), None).unwrap(), dir(&state));
+        assert_eq!(locate(None, None, None), None);
+
+        // A cache folder chosen for an earlier version of this window.
+        let [old, _] = legacy_dirs(&chosen);
+        fs::create_dir_all(&old).unwrap();
+        assert_eq!(find(), old);
+        fs::create_dir_all(dir(&state)).unwrap();
+        assert_eq!(find(), dir(&state));
+        fs::create_dir_all(dir(&chosen)).unwrap();
+        assert_eq!(find(), dir(&chosen));
     }
 }

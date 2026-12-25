@@ -327,8 +327,8 @@ const viewStore = createStore({
     from_path: true,
     config_dir: null,
     config_dir_from_default: true,
-    cache_dir: null,
-    cache_dir_from_default: true,
+    telemetry_dir: null,
+    telemetry_dir_from_default: true,
   },
   projects: [],
   selectedId: null,
@@ -1857,12 +1857,12 @@ function nvimFacts() {
   );
   // Where the telemetry is read from: worked out from the environment, the
   // way Neovim does, unless a folder was chosen. No Neovim is started for it.
-  if (view.nvim.cache_dir) {
+  if (view.nvim.telemetry_dir) {
     rows.push({
       label: t("facts.cache"),
-      path: view.nvim.cache_dir,
-      tag: view.nvim.cache_dir_from_default ? { text: t("facts.tag.default") } : { text: t("facts.tag.chosen") },
-      title: view.nvim.cache_dir,
+      path: view.nvim.telemetry_dir,
+      tag: view.nvim.telemetry_dir_from_default ? { text: t("facts.tag.default") } : { text: t("facts.tag.chosen") },
+      title: view.nvim.telemetry_dir,
     });
   }
   return rows;
@@ -1911,10 +1911,10 @@ els.pickNvimConfig.addEventListener("click", async () => {
 
 els.pickNvimCache.addEventListener("click", async () => {
   try {
-    const dir = await open({ directory: true, multiple: false, title: "Locate Neovim's cache folder" });
+    const dir = await open({ directory: true, multiple: false, title: "Locate Neovim's state folder" });
     if (!dir) return;
     view.nvim = await invoke("set_nvim_cache_dir", { path: dir });
-    say("Neovim cache folder set");
+    say("Neovim state folder set");
   } catch (e) {
     say(errorText(e));
   }

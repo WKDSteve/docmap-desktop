@@ -877,12 +877,15 @@ with `:RATelemetry snapshot <name>`, never automatically; to compare two,
 the map's own **Analysis → Telemetry** panel is the place, since it can
 hold two at once.
 
-The telemetry is read from Neovim's cache folder, which this window works
-out the way Neovim does, without starting it: `$XDG_CACHE_HOME/nvim` when
-that variable is set, else `%LOCALAPPDATA%\Temp\nvim` on Windows and
-`~/.cache/nvim` elsewhere (`$NVIM_APPNAME` in place of `nvim` when it is
-set). If your Neovim keeps it somewhere else, **Settings → Neovim →
-Locate cache…** names the folder.
+The telemetry is read from `runtime-analysis.nvim/telemetry` in Neovim's
+state folder, which this window works out the way Neovim does, without
+starting it: `nvim-data` in `$XDG_STATE_HOME` or else in `%LOCALAPPDATA%` on
+Windows, `nvim` in `$XDG_STATE_HOME` or else in `~/.local/state` elsewhere
+(`$NVIM_APPNAME` in place of `nvim` when it is set). If your Neovim keeps it
+somewhere else, **Settings → Neovim → Locate state folder…** names the
+folder. Versions of runtime-analysis.nvim before 16 November 2026 wrote to
+Neovim's cache folder; data still lying there is shown as long as the state
+folder has none.
 
 ## Test state
 

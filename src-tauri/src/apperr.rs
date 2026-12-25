@@ -425,6 +425,7 @@ mod tests {
         ("agent/fake.rs", include_str!("agent/fake.rs")),
         ("agent/runner.rs", include_str!("agent/runner.rs")),
         ("agent/store.rs", include_str!("agent/store.rs")),
+        ("api_traffic.rs", include_str!("api_traffic.rs")),
         ("apperr.rs", include_str!("apperr.rs")),
         ("check_start.rs", include_str!("check_start.rs")),
         ("cli.rs", include_str!("cli.rs")),

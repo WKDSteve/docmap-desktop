@@ -346,16 +346,19 @@ pub(crate) fn nvim_state_dir_from(
 }
 
 /// Neovim's cache root (`stdpath('cache')`), by the same rule:
-/// `$XDG_CACHE_HOME/<name>`, else `%LOCALAPPDATA%\Temp\<name>` on Windows and
-/// `~/.cache/<name>` elsewhere. Only older versions of the telemetry plugin
-/// wrote there.
+/// `$XDG_CACHE_HOME/<name>`, else `%TEMP%\<name>` on Windows (without that
+/// variable `%LOCALAPPDATA%\Temp\<name>`) and `~/.cache/<name>` elsewhere.
+/// Only older versions of the telemetry plugin wrote there.
 pub(crate) fn nvim_cache_dir_from(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     windows: bool,
 ) -> Option<String> {
     let base = match non_empty(&var, "XDG_CACHE_HOME") {
         Some(dir) => PathBuf::from(dir),
-        None if windows => PathBuf::from(non_empty(&var, "LOCALAPPDATA")?).join("Temp"),
+        None if windows => match non_empty(&var, "TEMP") {
+            Some(dir) => PathBuf::from(dir),
+            None => PathBuf::from(non_empty(&var, "LOCALAPPDATA")?).join("Temp"),
+        },
         None => PathBuf::from(non_empty(&var, "HOME")?).join(".cache"),
     };
     Some(portable(&base.join(nvim_app_name(&var))))

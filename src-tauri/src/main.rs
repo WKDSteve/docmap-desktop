@@ -2203,6 +2203,20 @@ mod tests {
                 .as_deref(),
             Some("C:/Users/a/AppData/Local/Temp/nvim")
         );
+        // On Windows %TEMP% says where that is, and it can be anywhere.
+        const MOVED: [(&str, &str); 3] = [
+            ("TEMP", r"D:\tmp"),
+            ("LOCALAPPDATA", r"C:\Users\a\AppData\Local"),
+            ("HOME", "/home/a"),
+        ];
+        assert_eq!(
+            nvim::nvim_cache_dir_from(env(&MOVED), true).as_deref(),
+            Some("D:/tmp/nvim")
+        );
+        assert_eq!(
+            nvim::nvim_cache_dir_from(env(&MOVED), false).as_deref(),
+            Some("/home/a/.cache/nvim")
+        );
         assert_eq!(
             nvim::nvim_cache_dir_from(env(&[("HOME", "/home/a")]), false).as_deref(),
             Some("/home/a/.cache/nvim")

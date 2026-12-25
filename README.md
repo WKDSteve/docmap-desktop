@@ -119,8 +119,9 @@ runs silently for the current user. A file built on the machine carries no mark 
 `uninstall.ps1` runs the uninstaller of the installation silently, whichever way it came (this script or the
 downloaded setup: both are the same per-user setup); your settings and projects stay.
 
-You will also need `docmap.nvim`'s standalone engine binary — this
-app runs it, it does not replace it. See [The engine](#the-engine).
+The installers carry `docmap.nvim`'s standalone engine binary, so there is
+nothing else to fetch; a build of your own needs it staged, as `build-install.ps1`
+does. See [The engine](#the-engine).
 
 ## In the browser, without installing
 
@@ -160,7 +161,7 @@ whole, not reimplemented:
 
 | Piece | Where it comes from |
 |---|---|
-| The analysis | `docmap.nvim`'s standalone build — a single binary that maps an annotated tree with no Neovim and no Lua install, in nine language backends: Lua, JavaScript, TypeScript, TSX, Zig, Java, C, C++ and assembly |
+| The analysis | `docmap.nvim`'s standalone build — a single binary that maps an annotated tree with no Neovim and no Lua install, in twenty-three languages ([its list](https://github.com/WKDSteve/docmap.nvim/blob/main/docs/languages.md)) |
 | The view | The generated page itself: self-contained HTML, every tab, no CDN, no build step |
 | Cross-project links | `opts.tag_files`, already resolving one project's map against another's |
 | Live telemetry (optional) | [`runtime-analysis.nvim`](https://github.com/WKDSteve/runtime-analysis.nvim) — the sibling Neovim plugin whose call-count data feeds the Telemetry and Loaded panels, when a Neovim session collected any for that project |
@@ -237,8 +238,9 @@ a user or a contributor needs.
 ### The engine
 
 Generation runs `docmap.nvim`'s standalone binary — no Neovim and no
-Lua install needed on your machine. The app looks for `docmap` on `PATH`
-and otherwise lets you point at it; the sidebar says which of the two it
+Lua install needed on your machine. The app takes the engine from, in this
+order: a path you set in Settings, the engine installed beside the app (every
+installer carries one), or a `docmap` on `PATH`; the sidebar says which it
 found. Build one with that repository's `scripts/package.lua`.
 
 Pointing the app at a directory of compiled tree-sitter grammars is

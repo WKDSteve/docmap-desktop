@@ -120,19 +120,19 @@ public.
 
 ## What the workflow does
 
-Three steps, in order: the job `check`, then the job `build` (Windows only), then the job `publish`, all on
-the self-hosted runner. One run per tag at a time (`concurrency`): a tag deleted and set again waits for the
-run it replaces.
+In order: the job `check`; then `build` (Windows, on the self-hosted runner) and `build-unix` (Linux and macOS, on
+GitHub-hosted runners); then `publish`. `check` and `publish` run on the self-hosted runner too. One run per tag at
+a time (`concurrency`): a tag deleted and set again waits for the run it replaces.
 
 `check` stops the run, before anything is built, when the tag is not `vX.Y.Z`, when the tag, `tauri.conf.json`
 and `Cargo.toml` do not name one version, when the commit is not on `main` or has no green `ci` run, or when a
 *published* release of the tag exists already (a published release is never cut again). A draft of the tag
 that is there is reused: its files and notes are replaced by this cut.
 
-`build` runs the Tauri CLI itself (`npx @tauri-apps/cli@2.12.4 build`, the version is pinned in both
-workflows) and uploads the installers as an artifact. It does not use `tauri-apps/tauri-action`: on the
+The build jobs run the Tauri CLI themselves (`npx @tauri-apps/cli@2.12.4 build`, the version is pinned in both
+workflows) and upload the installers as artifacts. It does not use `tauri-apps/tauri-action`: on the
 self-hosted runner the action's CLI does not find `cargo` ("cargo metadata … os error 2"), while the same CLI
-started from the job's own shell does. The Rust toolchain is the one of the runner machine (`rustup` with
+started from the job's own shell does. On the Windows runner the Rust toolchain is that of the machine (`rustup` with
 clippy and rustfmt), not an action. Shell steps use Git Bash by its full path, because `shell: bash` is the
 WSL launcher on that machine. `publish` is the action of the same name in appkit's release-kit: it makes the
 draft (titled `docmap-desktop vX.Y.Z`, with `.github/release-notes.md`, where `{tag}` becomes the tag), puts the
@@ -141,6 +141,8 @@ installers on it, and adds the install script, stamped for this tag, and `SHA256
 | Platform | Produces | Engine bundled |
 |---|---|---|
 | Windows | `_x64-setup.exe` | yes |
+| Linux x86-64 | `_amd64.AppImage` | yes |
+| macOS, Apple silicon | `_aarch64.app.tar.gz` | yes |
 
 The workflow names the bundle it wants (`--bundles nsis|appimage|app`), so Tauri makes exactly that one file per
 system (no MSI, installed per user on Windows; no `.deb`/`.rpm` on Linux: the AppImage is the one file `install.sh`

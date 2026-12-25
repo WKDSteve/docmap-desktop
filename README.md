@@ -338,7 +338,7 @@ python -m unittest discover -s tools -p "test_*.py"
 ```
 
 `check-engine-lock.py` holds docmap.nvim to the contract of
-`engine.lock` (the commit, the artifact schema, the routes, and the copy in
+`engine.lock` (the commit, the artifact schemas, the routes, and the copy in
 `contract/`); `--engine <clone>` reads a local clone instead of fetching, and
 `--binary <docmap>` holds an engine binary to it too.
 

@@ -454,6 +454,55 @@ fn report_joins_the_repositories_of_the_workspace_and_leaves_private_ones_out() 
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// A Rust and a C file that begin with a block of `//` lines, as most files with a licence head do: the engine maps
+/// the project, with the grammars and without them. An engine in between ended here with "module not found" and
+/// exit code 1, so the app showed no map for such a project.
+#[test]
+fn the_engine_maps_rust_and_c_files_that_begin_with_a_comment_block() {
+    let _one = serial();
+    let Some((engine, grammars)) = fleet_engine() else {
+        return;
+    };
+    for with_grammars in [true, false] {
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "comment-head-{}-{with_grammars}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        write(
+            &root.join("src/lib.rs"),
+            "// Copyright of somebody.\n// A second line of the head.\n\npub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n",
+        );
+        write(
+            &root.join("src/twice.c"),
+            "// A C file\n// with a head of two lines.\n\nint twice(int n) {\n    return n * 2;\n}\n",
+        );
+        let mut command = Command::new(&engine);
+        command.arg(&root).stdin(std::process::Stdio::null());
+        if with_grammars {
+            command.env("DOCMAP_TS_DIR", &grammars);
+        } else {
+            command.env_remove("DOCMAP_TS_DIR");
+        }
+        let o = command.output().expect("the engine starts");
+        let said = format!("{}{}", out(&o), err(&o));
+        assert_eq!(o.status.code(), Some(0), "grammars {with_grammars}: {said}");
+        assert!(
+            !said.contains("not found"),
+            "grammars {with_grammars}: {said}"
+        );
+        let map = std::fs::read_to_string(root.join("docs/map/module_map.json"))
+            .expect("the engine wrote a map");
+        for file in ["src/lib.rs", "src/twice.c"] {
+            assert!(
+                map.contains(file),
+                "grammars {with_grammars}: no {file} in the map"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 /// The line appkit writes for the first child of a kind goes to the process log, as in the window, not onto stderr
 /// between the progress lines; with `DOCMAP_DESKTOP_CONFIG_DIR` that log lies below it, not in the user's log folder.
 /// The engine here is this test program: it answers `--capabilities` with an error of its own, which is enough to

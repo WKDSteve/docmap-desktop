@@ -1276,7 +1276,8 @@ In the open menu **Up** and **Down** move between the commands and wrap, **Home*
 and **End** go to the ends, and a letter goes to the next command that starts
 with it. **Escape** closes the menu and gives the focus back to where it was
 opened, **Tab** closes it and moves on. The menu key or **Shift+F10** opens it
-from the keyboard.
+from the keyboard. A command that cannot run right now is shown greyed and the
+keys skip it.
 
 ## Where things live
 

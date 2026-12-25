@@ -65,8 +65,8 @@
            kept correct. `Delete` is the one thing it does not do, and that
            lives in File → Remove from workspace. -->
       <div class="picker">
-        <select id="projects" aria-label="Projects"></select>
-        <select id="proj-sort" class="proj-sort" aria-label="Sort projects" data-i18n-help="help.sort">
+        <select id="projects" data-i18n-aria="projects.label" aria-label="Projects"></select>
+        <select id="proj-sort" class="proj-sort" data-i18n-aria="sort.label" aria-label="Sort projects" data-i18n-help="help.sort">
           <option value="name" data-i18n="sort.name">Name</option>
           <option value="stale" data-i18n="sort.stale">Needs regenerating</option>
           <option value="generated" data-i18n="sort.generated">Least recently generated</option>
@@ -202,7 +202,7 @@
                (text, file names, view) and `syncFinder` owns it. -->
           <input id="finder-input" type="search" autocomplete="off" spellcheck="false"
                  placeholder="Search text in files…"
-                 aria-label="Search" aria-controls="finder-panel" />
+                 data-i18n-aria="find.label" aria-label="Search" aria-controls="finder-panel" />
           <div id="finder-panel" class="finder-panel" hidden>
             <div class="finder-row">
               <label class="finder-label" for="finder-path" data-i18n="find.scope">Scope</label>
@@ -241,7 +241,7 @@
            — a monorepo is tens of thousands of files and a reader opens a
            dozen folders. -->
       <section id="files" class="files" role="tabpanel" aria-labelledby="tab-files" hidden>
-        <nav id="files-crumb" class="files-crumb" aria-label="Folder"></nav>
+        <nav id="files-crumb" class="files-crumb" data-i18n-aria="files.crumb" aria-label="Folder"></nav>
         <!-- What testing.nvim last exported about the files below, when this machine has such an export: the
              date of the result, and what the marks on the rows cannot say. Nothing without one. -->
         <p id="files-tests" class="files-tests" hidden></p>
@@ -509,7 +509,7 @@
          reimplementation would only be a worse copy of it. -->
     <dialog id="addbox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
        <h2 id="addbox-title" class="addbox-title" data-i18n="add.title">Add a project</h2>
@@ -600,7 +600,7 @@
          themselves. See `src-tauri/src/feedback.rs` for the two reasons. -->
     <dialog id="fbbox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="fb.title">Send feedback</h2>
@@ -680,7 +680,7 @@
          one. -->
     <dialog id="wsbox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="ws.title">Workspaces</h2>
@@ -711,7 +711,7 @@
          already fetched it, and this dialog reads what `renderDeps` cached. -->
     <dialog id="matrixbox" class="addbox matrixbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 id="matrix-title" class="addbox-title" data-i18n="deps.matrix.title">Dependency matrix</h2>
@@ -735,7 +735,7 @@
          reading. -->
     <dialog id="trafficbox" class="addbox trafficbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="traffic.detail.title">GitHub traffic</h2>
@@ -752,7 +752,7 @@
          A table, because the question is which project stands out. -->
     <dialog id="trafficallbox" class="addbox trafficallbox" aria-labelledby="traffic-all-title">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 id="traffic-all-title" class="addbox-title" data-i18n="traffic.all.title">GitHub traffic of all projects</h2>
@@ -791,7 +791,7 @@
          off until the box is ticked, and Enter closes the dialog. -->
     <dialog id="trustbox" class="addbox trustbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="rules.trust.title">Trust this ruleset?</h2>
@@ -822,7 +822,7 @@
          the button. -->
     <dialog id="runbox" class="addbox runbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="rules.run.title">Agent run</h2>
@@ -878,7 +878,7 @@
          file, and none of this is a verdict about the map's content. -->
     <dialog id="changesbox" class="addbox changesbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="changes.title">Changed since the map was made</h2>
@@ -890,7 +890,7 @@
 
     <dialog id="aboutbox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
       <!-- Name and motto on one line, separated by a dash: they are one
            phrase, and stacking them made the motto look like a caption
@@ -912,7 +912,7 @@
 
     <dialog id="docsearchbox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
       <h2 class="addbox-title" data-i18n="docsearch.title">Search the documentation</h2>
       <p class="addbox-note" data-i18n="docsearch.lead">Searches the README and the documents in docs/ of the repository on GitHub, in the browser.</p>
@@ -926,7 +926,7 @@
 
     <dialog id="prefsbox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="prefs.title">Settings</h2>
@@ -1094,7 +1094,7 @@
          one list of eight equal decisions. -->
     <dialog id="scopebox" class="addbox">
       <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" aria-label="Close">&times;</button>
+        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
       <h2 class="addbox-title" data-i18n="scope.title">Project settings</h2>

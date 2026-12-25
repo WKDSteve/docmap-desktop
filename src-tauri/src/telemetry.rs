@@ -56,8 +56,21 @@ fn legacy_dirs(cache_root: &str) -> [PathBuf; 2] {
     ]
 }
 
-/// The store to read: the first of these that exists, else where the plugin
-/// would create it, so an answer of "nothing here" names the right place.
+/// Whether `dir` is a store: it holds at least one JSON file. The folder alone
+/// says nothing, because the plugin renders its reports (`.md`, `.html`, `.svg`)
+/// into `runtime-analysis.nvim/telemetry` below Neovim's *cache* folder (its
+/// `telemetry/report_file.lua`), which is [`dir`] of a chosen cache folder.
+fn is_store(dir: &Path) -> bool {
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| e.path().extension().is_some_and(|x| x == "json"))
+    })
+}
+
+/// The store to read: the first of these that is one ([`is_store`]), else where
+/// the plugin would create it, so an answer of "nothing here" names the right
+/// place.
 ///
 /// Every current location comes before every old one. The plugin never
 /// overwrites while moving, it leaves a file it already has behind, so an old
@@ -69,7 +82,7 @@ pub fn locate(chosen: Option<&str>, state: Option<&str>, cache: Option<&str>) ->
     let old = chosen.into_iter().chain(cache).flat_map(legacy_dirs);
     current
         .chain(old)
-        .find(|d| d.is_dir())
+        .find(|d| is_store(d))
         .or_else(|| chosen.or(state).map(dir))
 }
 
@@ -344,11 +357,47 @@ mod tests {
 
         // A cache folder chosen for an earlier version of this window.
         let [old, _] = legacy_dirs(&chosen);
-        fs::create_dir_all(&old).unwrap();
+        write(&old.join("cmdlog.nvim.json"), "{}");
         assert_eq!(find(), old);
-        fs::create_dir_all(dir(&state)).unwrap();
+        write(&dir(&state).join("cmdlog.nvim.json"), "{}");
         assert_eq!(find(), dir(&state));
-        fs::create_dir_all(dir(&chosen)).unwrap();
+        write(&dir(&chosen).join("cmdlog.nvim.json"), "{}");
         assert_eq!(find(), dir(&chosen));
+    }
+
+    /// A cache folder chosen for an earlier version, with the reports the
+    /// plugin renders there: (chosen, state), both below `root`.
+    fn chosen_with_reports(root: &Path) -> (String, String) {
+        let at = |name: &str| root.join(name).to_str().unwrap().to_string();
+        let (chosen, state) = (at("cache"), at("state"));
+        for report in ["report.md", "cmdlog.nvim.html", "startup-flamegraph.svg"] {
+            write(&dir(&chosen).join(report), "rendered");
+        }
+        (chosen, state)
+    }
+
+    #[test]
+    fn rendered_reports_do_not_hide_the_store_below_the_state_folder() {
+        let (chosen, state) = chosen_with_reports(&tmp("reports-state"));
+        let find = || locate(Some(&chosen), Some(&state), Some(&chosen)).unwrap();
+        // No store anywhere: still the folder that was chosen.
+        assert_eq!(find(), dir(&chosen));
+
+        write(
+            &dir(&state).join("cmdlog.nvim.json"),
+            r#"{"data":{"sessions":5}}"#,
+        );
+        assert_eq!(find(), dir(&state));
+        assert_eq!(info(&find(), "cmdlog.nvim").sessions, 5);
+    }
+
+    #[test]
+    fn rendered_reports_do_not_hide_the_data_an_older_version_left() {
+        let (chosen, state) = chosen_with_reports(&tmp("reports-legacy"));
+        let [old, _] = legacy_dirs(&chosen);
+        write(&old.join("cmdlog.nvim.json"), r#"{"data":{"sessions":3}}"#);
+        let found = locate(Some(&chosen), Some(&state), None).unwrap();
+        assert_eq!(found, old);
+        assert_eq!(info(&found, "cmdlog.nvim").sessions, 3);
     }
 }

@@ -883,9 +883,10 @@ starting it: `nvim-data` in `$XDG_STATE_HOME` or else in `%LOCALAPPDATA%` on
 Windows, `nvim` in `$XDG_STATE_HOME` or else in `~/.local/state` elsewhere
 (`$NVIM_APPNAME` in place of `nvim` when it is set). If your Neovim keeps it
 somewhere else, **Settings → Neovim → Locate state folder…** names the
-folder. Versions of runtime-analysis.nvim before 16 November 2026 wrote to
-Neovim's cache folder; data still lying there is shown as long as the state
-folder has none.
+folder. If the chosen folder holds no telemetry, the default one is read instead.
+Versions of runtime-analysis.nvim before 16 November 2026 wrote to Neovim's
+cache folder; data still lying there is shown as long as the state folder has
+none.
 
 ## Test state
 

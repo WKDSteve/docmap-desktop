@@ -49,7 +49,7 @@ pub(crate) enum Parsed {
     Window,
 }
 
-const WORDS: [&str; 10] = [
+const WORDS: [&str; 11] = [
     "--version",
     "-V",
     "version",
@@ -60,6 +60,7 @@ const WORDS: [&str; 10] = [
     "stop",
     "report",
     "open-at",
+    "--check-start",
 ];
 
 fn usage_of(what: &str) -> Parsed {
@@ -99,6 +100,12 @@ pub(crate) fn parse(args: &[String]) -> Parsed {
         }
         _ => Parsed::Window,
     }
+}
+
+/// Whether the arguments ask what something does. `--check-start` stands alone and refuses other words, so `main` asks
+/// this first: `help --check-start` is a question, not a check.
+pub(crate) fn asks_help(args: &[String]) -> bool {
+    matches!(parse(args), Parsed::Run(Command::Help(_)))
 }
 
 /// The text of `--help`.
@@ -157,6 +164,9 @@ fn help_of(word: &str) -> Option<String> {
         "open-at" | "--open-at" => format!(
             "{COMMAND} --open-at <repo> <file>:<line>[-<last>]\n  Open the window at a place of the map of a project it knows. Asked from outside (tasks-desktop's\n  \"open in DocMap\"); the repository is only matched against the projects of the workspace.
   The same in one word: {COMMAND} --open-at=<repo>|<file>:<line>[-<last>] (the first | splits the two)."
+        ),
+        "check-start" | "--check-start" => format!(
+            "{COMMAND} --check-start\n  Would the app start? One line of JSON (appkit-check-start/1) about its configuration, page, engine\n  and WebView2, without a window; no proof that it renders. It stands alone. Exit code 0 yes, 1 a\n  check failed."
         ),
         _ => return None,
     };
@@ -484,11 +494,27 @@ mod tests {
     #[test]
     fn every_command_has_its_help_and_the_usage_lists_them() {
         let usage = help_text();
-        for word in ["status", "stop", "report", "version", "help", "open-at"] {
+        for word in [
+            "status",
+            "stop",
+            "report",
+            "version",
+            "help",
+            "open-at",
+            "--check-start",
+        ] {
             assert!(help_of(word).is_some(), "{word}");
         }
         assert!(help_of("serve").is_none());
-        for word in ["status", "stop", "report", "version", "--open-at", "help"] {
+        for word in [
+            "status",
+            "stop",
+            "report",
+            "version",
+            "--open-at",
+            "help",
+            "--check-start",
+        ] {
             assert!(
                 usage.contains(&format!("{COMMAND} {word}")),
                 "{word}: {usage}"

@@ -137,7 +137,8 @@ fn main() {
     // The context holds the page this binary embeds (no window yet): `--check-start` checks it, the window loads it.
     let mut context = tauri::generate_context!();
     // `--check-start`: would the app start? One line, no window, no work of the engine (`check_start`).
-    if let Some(asked) = appkit_core::check_start::requested(&args) {
+    let check = appkit_core::check_start::requested(&args).filter(|_| !cli::asks_help(&args));
+    if let Some(asked) = check {
         std::process::exit(match asked {
             Ok(()) => check_start::run(&context),
             Err(why) => appkit_core::check_start::usage(&format!("{}: {why}", cli::COMMAND)),

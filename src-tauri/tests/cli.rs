@@ -95,6 +95,15 @@ fn help_names_every_command_and_one_command_has_its_own_text() {
     assert!(out(&run(&["report", "--help"])).starts_with("docmap-desktop report"));
     // The flag of the request from outside has a help of its own, and asking for it opens no window.
     assert!(out(&run(&["--open-at", "--help"])).starts_with("docmap-desktop --open-at"));
+    // `--check-start` stands alone, but asking what it does is help, not a check.
+    for args in [&["help", "--check-start"][..], &["--check-start", "--help"]] {
+        let o = run(args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {o:?}");
+        assert!(
+            out(&o).starts_with("docmap-desktop --check-start\n"),
+            "{args:?}: {o:?}"
+        );
+    }
 }
 
 #[test]

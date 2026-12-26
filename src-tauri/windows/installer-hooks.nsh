@@ -2,8 +2,8 @@
 ;
 ; The setup makes the command `docmap-desktop` for every new terminal: a starter in the family folder
 ; (%LOCALAPPDATA%\appkit-family\bin) that is put on the PATH of the user once, as every app of the family does with its
-; own install (appkit docs/FAMILY.md, "The command in the terminal"). The work is the program's own
-; (`docmap-desktop.exe --install-command`, src/command_entry.rs, tested there): this script only calls it, so the starter
+; own install (appkit docs/FAMILY.md, "The command in the terminal"). The work is the program's own (`docmap-desktop.exe
+; --install-command`, src/cli.rs and appkit_core::cli_entry, tested in both): this script only calls it, so the starter
 ; has the same text whoever writes it and the PATH of the user is changed by one piece of code. The same call tells the
 ; family that the program is installed (%LOCALAPPDATA%\appkit-family\installed\docmap-desktop.json): tasks-desktop finds
 ; it there for its "Open in DocMap". The uninstall takes both away.

@@ -14,7 +14,6 @@ mod api_traffic;
 mod apperr;
 mod check_start;
 mod cli;
-mod command_entry;
 mod contract;
 mod deps;
 mod engine;

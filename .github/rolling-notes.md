@@ -28,4 +28,4 @@ Or take the files yourself:
 
 **Going back to an older version:** Runs of the rules agent are kept in a new form (`.rules-proposals/` of a project): runs from before stay readable, but an older docmap-desktop shows a run made or resumed with a newer one without its proposals.
 
-The installers are named by their platform, not by a version: `docmap-desktop --version` does not exist, the window's **Help → About** names the engine and the build.
+The installers are named by their platform, not by a version: `docmap-desktop --version` prints only the version number, the window's **Help → About** names the engine and the build.

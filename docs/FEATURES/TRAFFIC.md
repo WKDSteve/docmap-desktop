@@ -109,8 +109,9 @@ could read on its own.
 ## Project → repository, reported not assumed
 
 A project's GitHub repository is its `repo_url` when it has one (a URL-imported
-project already does — no process), otherwise its `origin` remote, read once with
-`git remote get-url origin` and remembered. Three URL forms are understood, and
+project already does — no process), otherwise its `origin` remote, read once from
+the repository's config file (no `git` is started) and remembered. Three URL
+forms are understood, and
 **only host `github.com`** — `https://github.com/o/n`, `git@github.com:o/n.git`,
 `ssh://git@github.com/o/n` — and the host is taken from after the last `@`, so
 `https://github.com@evil.example/o/n` is *evil.example*. Outcomes are shown as

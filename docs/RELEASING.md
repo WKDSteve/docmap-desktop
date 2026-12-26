@@ -276,9 +276,9 @@ cd "$TMP/x" && DOCMAP_TS_DIR="$PWD/grammars" ./docmap.exe --capabilities
 
 That prints the engine's `build.commit` (compare it with `docmap.nvim`'s
 `main`) and how many grammars loaded. **Do not run `docmap-desktop.exe` for a
-version check** - it has no `--version`, it opens the window. This proves which
-engine shipped; it proves nothing about the window, which is why it does not
-replace the walk-through below.
+version check of the engine** - its `--version` names the app's version only.
+The command above proves which engine shipped; it proves nothing about the
+window, which is why it does not replace the walk-through below.
 
 Install it, open it, and walk through the things a build cannot check:
 
@@ -367,9 +367,9 @@ could have it, a fix is a patch release.
 
 ## Two things worth knowing before you publish
 
-**There is no macOS or Linux installer now, and the macOS menu bar was never checked.**
-Releases carry Windows files only (see the top). If a macOS
-build comes back, mind what the menu bar's design record (kept with the author's notes) says: the tree needs a
+**The macOS menu bar was never checked.**
+Releases carry a macOS app as well (experimental, see the top). Mind what the
+menu bar's design record (kept with the author's notes) says: the tree needs a
 documented macOS variant before shipping there — on that platform the first submenu is the
 *application* menu and carries About, Preferences and Quit by convention, and
 File does not own Quit. The tests that would catch a wrong tree cannot run on
@@ -391,7 +391,7 @@ app's version implies it.
 
 - **No updater.** The hub (hub-desktop) updates the apps, with the checksums of the release; a second way to update would be a second key to look after.
 - **No code signing.** The installers are unsigned: this is private use, and a certificate costs money every year. Windows may warn on first start.
-- **Logging.** The app writes no log file. Messages go to the console of a debug run, and they name no file contents. Keep it that way: paths and contents of a project are private data.
-- **macOS and Linux** are not published (see the table above); the code keeps building for them, nothing promises they run.
+- **Logging.** The one log file is `processes.log` in the app's log folder: lines about the programs the app runs (see [PROCESSES.md](PROCESSES.md)). Other messages go to the console of a debug run. None of them names file contents. Keep it that way: paths and contents of a project are private data.
+- **macOS and Linux** files are built by the release too (see the top); the macOS leg is experimental (`continue-on-error`).
 
 Enforced in code and CI: the window's CSP allows no inline script, the asset protocol allows no file until the app names it (`tauri.conf.json`), the server of a map only answers its own page, and `cargo deny` and `cargo audit` run in CI.

@@ -77,9 +77,9 @@ generate anything right now — and says so in one word beside the header even
 while collapsed: `ready`, `no grammars`, or `not found`.
 
 Three places the engine can come from, in order: **a path you set** (an act
-of intent, so it wins), **the copy installed beside this app** (Windows and
-Linux; the exact build this version was tested against), then **an engine on
-`PATH`**.
+of intent, so it wins), **the copy installed beside this app** (every
+package carries it; the exact build this version was tested against), then
+**an engine on `PATH`**.
 
 **The bundled one beats `PATH`, and that order changed after it bit.** `PATH`
 used to win. Measured right after v0.2.0: the app was using a `docmap.exe`

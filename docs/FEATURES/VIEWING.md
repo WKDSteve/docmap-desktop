@@ -52,7 +52,7 @@ file of the map.
 ## The project bar
 
 A slim bar above the main pane, for a selected project: the **Map / Files /
-Statistics** switch on the left and the search box in the middle. It is the
+Statistics / Rules** switch on the left and the search box in the middle. It is the
 app's own because the page's header belongs to the generated document, which
 this window cannot touch. The workspace overview has no bar.
 
@@ -179,8 +179,9 @@ last two explain the reverse. *ignored by git* is the one nothing else in the
 window could tell you: the scan does not read `.gitignore`, because a
 repository can reasonably ignore a directory the map should still describe.
 
-The two git notes are read from `git status` once per directory listed, not
-once per file. **A project that is not a git repository shows neither** —
+The two git notes are read from the repository's index and ignore rules (no
+`git` is started), once per directory listed, not once per file. **A project
+that is not a git repository shows neither** —
 absence of git is not evidence about a file, and calling every file in a
 non-repository "not in git" would be confidently wrong about all of them.
 

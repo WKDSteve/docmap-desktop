@@ -429,12 +429,6 @@ mod tests {
         ("apperr.rs", include_str!("apperr.rs")),
         ("check_start.rs", include_str!("check_start.rs")),
         ("cli.rs", include_str!("cli.rs")),
-        ("command_entry.rs", include_str!("command_entry.rs")),
-        ("command_entry/env.rs", include_str!("command_entry/env.rs")),
-        (
-            "command_entry/winreg.rs",
-            include_str!("command_entry/winreg.rs"),
-        ),
         ("contract.rs", include_str!("contract.rs")),
         ("deps.rs", include_str!("deps.rs")),
         ("engine.rs", include_str!("engine.rs")),

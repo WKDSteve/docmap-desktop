@@ -6,15 +6,17 @@
 //! arguments. The release build is a window program, so it attaches to the console of the terminal that started it
 //! before it writes (`appkit_core::console`); started by the installer or a double click it has none and writes nowhere.
 //!
-//! The command `docmap-desktop` itself is a starter (`command_entry`) that the setup writes: PowerShell does not wait
-//! for a window program, the starter does, so the output and the exit code of these commands reach the caller.
+//! The command `docmap-desktop` itself is a starter that the setup writes (`appkit_core::cli_entry`, the code all apps
+//! of the family share): PowerShell does not wait for a window program, the starter does, so the output and the exit
+//! code of these commands reach the caller.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use appkit_core::cli_entry::{self, SystemPath, UserPath};
+use appkit_core::env::Env;
 use appkit_core::family;
 
-use crate::command_entry::{self, Env, UserPath};
 use crate::instances;
 use crate::report::{self, ReportArgs};
 
@@ -184,20 +186,43 @@ pub(crate) fn version_line() -> String {
 /// already). The same rule as `appkit_hub::background`.
 fn path_store(env: &Env) -> Option<Option<&'static dyn UserPath>> {
     let tests = env.get("DOCMAP_DESKTOP_NO_LOGIN_SYNC").is_some();
-    if tests && env.get(command_entry::FAMILY_DIR_VAR).is_none() {
+    if tests && env.get(family::FAMILY_DIR_VAR).is_none() {
         return None;
     }
     if tests || !cfg!(windows) {
         return Some(None);
     }
-    Some(Some(&command_entry::SystemPath))
+    Some(Some(&SystemPath))
+}
+
+/// The family folder as `env` names it: `APPKIT_FAMILY_DIR`, else `appkit-family` in the local application data.
+fn family_dir(env: &Env) -> Option<PathBuf> {
+    family::family_dir(&|name: &str| env.path(name))
+}
+
+/// The program as a starter can run it: without the verbatim prefix of a drive path (`\\?\C:\...`), which Windows hands
+/// out when the program was started by such a path. `cmd` cannot run a program by that name, and the starter could not
+/// name it by `%LOCALAPPDATA%`. A share (`\\?\UNC\...`) and any other path stay as they are. `cli_entry` takes the path
+/// as it gets it.
+fn starter_program(program: &Path) -> &Path {
+    match program.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(rest) if matches!(rest.as_bytes(), [d, b':', b'\\', ..] if d.is_ascii_alphabetic()) => {
+            Path::new(rest)
+        }
+        _ => program,
+    }
+}
+
+/// Make the command `docmap-desktop` for `program` (see `cli_entry::install`).
+fn make_command(program: &Path, env: &Env, path: Option<&dyn UserPath>) -> Result<String, String> {
+    cli_entry::install(COMMAND, starter_program(program), env, path)
 }
 
 /// Tell the family that this program is installed (`<family>/installed/docmap-desktop.json`, appkit docs/FAMILY.md):
 /// tasks-desktop finds it there and starts it with `--open-at`, no port to guess. The version is left out, as the hubs
 /// of the kit leave it out: an update that replaces the file would make it a lie. A failure is said, never fatal.
 fn register_in_family(env: &Env, program: &Path) -> String {
-    let Some(folder) = command_entry::family_dir(env) else {
+    let Some(folder) = family_dir(env) else {
         return String::new();
     };
     let manifest = family::Manifest {
@@ -227,7 +252,7 @@ fn install_command(no_path: bool) -> Result<String, String> {
     let program = std::env::current_exe().map_err(|e| format!("the program is not found: {e}"))?;
     // First, so that a command that cannot be made does not cost the family its entry.
     let family = register_in_family(&env, &program);
-    match command_entry::install(COMMAND, &program, &env, path) {
+    match make_command(&program, &env, path) {
         Ok(text) => Ok(text + &family),
         Err(e) if family.is_empty() => Err(e),
         Err(e) => Err(format!("{e}\n{}", family.trim_end())),
@@ -246,10 +271,10 @@ fn uninstall_command() -> Result<String, String> {
     let Some(path) = path_store(&env) else {
         return Ok(String::new());
     };
-    if let Some(folder) = command_entry::family_dir(&env) {
+    if let Some(folder) = family_dir(&env) {
         family::remove_manifest(&folder, COMMAND);
     }
-    command_entry::uninstall(COMMAND, &env, path)
+    cli_entry::uninstall(COMMAND, &env, path)
 }
 
 /// How long `stop` waits for the windows to go.
@@ -444,17 +469,47 @@ mod tests {
         }
         let root = crate::testutil::fresh_dir("cli-no-path");
         let env = Env::from_pairs(vec![(
-            command_entry::FAMILY_DIR_VAR.to_owned(),
+            family::FAMILY_DIR_VAR.to_owned(),
             root.join("family").into_os_string(),
         )]);
         let store = path_to_write(Some(&Untouched), true);
-        let said = command_entry::install(COMMAND, &root.join("x.exe"), &env, store).unwrap();
+        let said = cli_entry::install(COMMAND, &root.join("x.exe"), &env, store).unwrap();
         assert!(said.contains("is not on PATH"), "{said}");
-        let dir = command_entry::starter_dir(&env).unwrap();
-        for file in command_entry::starter_files(&dir, COMMAND) {
+        let dir = cli_entry::starter_dir(&env).unwrap();
+        for file in cli_entry::starter_files(&dir, COMMAND) {
             assert!(file.is_file(), "{}", file.display());
         }
         assert!(path_to_write(Some(&Untouched), false).is_some());
+    }
+
+    /// A resolved path names a drive `\\?\C:\...`; a starter with that text did not run, so the prefix of a drive path
+    /// never gets into one.
+    #[test]
+    fn a_verbatim_drive_path_never_gets_into_a_starter() {
+        let plain = |p: &str| starter_program(Path::new(p)).to_str().unwrap().to_owned();
+        assert_eq!(plain(r"\\?\C:\Apps\x.exe"), r"C:\Apps\x.exe");
+        assert_eq!(plain(r"\\?\d:\x"), r"d:\x");
+        for kept in [
+            r"\\?\UNC\server\share\x.exe",
+            r"\\?\C:",
+            r"C:\Apps\x.exe",
+            "/opt/x",
+        ] {
+            assert_eq!(plain(kept), kept);
+        }
+        // And so the command that is made of such a program.
+        let root = crate::testutil::fresh_dir("cli-verbatim");
+        let env = Env::from_pairs(vec![(
+            family::FAMILY_DIR_VAR.to_owned(),
+            root.join("family").into_os_string(),
+        )]);
+        make_command(Path::new(r"\\?\C:\Apps\docmap-desktop.exe"), &env, None).unwrap();
+        let dir = cli_entry::starter_dir(&env).unwrap();
+        for file in cli_entry::starter_files(&dir, COMMAND) {
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(!text.contains(r"\\?\") && !text.contains("//?/"), "{text}");
+            assert!(text.contains("docmap-desktop.exe"), "{text}");
+        }
     }
 
     /// What the window took before is the window's still: the request from outside, a path, a word of its own.
@@ -535,7 +590,7 @@ mod tests {
         // With a folder of its own: the starter goes there, the PATH of the user stays.
         let own = Env::from_pairs([
             ("DOCMAP_DESKTOP_NO_LOGIN_SYNC", "1"),
-            (command_entry::FAMILY_DIR_VAR, "/family"),
+            (family::FAMILY_DIR_VAR, "/family"),
         ]);
         assert!(matches!(path_store(&own), Some(None)));
         // A person's machine: Windows asks the PATH of the user, elsewhere nothing is changed.

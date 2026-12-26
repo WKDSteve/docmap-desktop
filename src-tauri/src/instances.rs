@@ -8,7 +8,7 @@
 //!
 //! Windows only: elsewhere the app is not built to be closed from outside, and the two commands say so.
 //!
-//! This is one of the modules of the app with `unsafe` (`shellopen.rs` and `command_entry/winreg.rs` are the others).
+//! This is one of the modules of the app with `unsafe` (`shellopen.rs` and `notify.rs` are the others).
 
 #[cfg(windows)]
 pub(crate) use imp::{close_windows, others};

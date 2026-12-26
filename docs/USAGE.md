@@ -345,7 +345,7 @@ app's, not the map's: the page's own header belongs to the generated document,
 which this window cannot touch, so what the window adds sits on top of it. The
 workspace overview has no project to search and shows no bar.
 
-**Left: the view.** **Map**, **Files** and **Statistics** — which of the three
+**Left: the view.** **Map**, **Files**, **Statistics** and **Rules** — which of the four
 fills the main pane. *Files* is the same pane **View → Files on disk** opens;
 the map keeps its page underneath, so coming back costs no reload.
 
@@ -1292,6 +1292,7 @@ Nothing is stored inside a project you add.
 | `workspace.json` | The settings, and which workspace is active. |
 | `workspaces/<name>.json` | One workspace's project list. |
 | `repos/` | Repositories cloned by the URL tab. |
+| `rules-trust.json` | The rulesets whose code this machine trusts. |
 
 All of it in the OS's own per-app config directory — not beside the
 executable, so an installed copy and a portable one find the same list on
@@ -1353,8 +1354,10 @@ decide whether the next action works.
 | **Project** | Generate map | `Ctrl+G` |
 | | Generate all | `Ctrl+Shift+G` |
 | | Generate the out-of-date ones | |
+| | Check exactly | |
 | | Regenerate and reload | `F5` |
 | | Generate map (full) | |
+| | Project settings… | |
 | **View** | Map | |
 | | Files on disk | `Ctrl+Shift+F` |
 | | Statistics | |

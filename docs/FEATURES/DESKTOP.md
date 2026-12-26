@@ -5,7 +5,7 @@ platform's own input behaviour, and the things only a native host can do.
 
 ## The menu bar
 
-Everything this window does, in one place — File, Project, View, Help. The
+Everything this window does, in one place — File, Project, View, Options, Help. The
 sidebar keeps the two things a menu is wrong for: the project you are looking
 at, and the verdicts that decide whether the next action works.
 

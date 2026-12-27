@@ -783,10 +783,14 @@ the freshness cache. The cache only holds projects that have been opened,
 so acting on it would skip exactly the ones this command exists for.
 
 **Generate map (full)** adds `lua-language-server`'s type detail — the
-`@class`/`@alias` information behind the Types panel. It needs
-`lua-language-server` on `PATH`; without it the run fails and says exactly
-that, and the ordinary Generate still produces a complete map apart from
-that detail.
+`@class`/`@alias` information behind the Types panel, for the types a project
+declares in its `@types/` folders. The bundled engine cannot produce it, so
+this one run is made by **your Neovim**, headless: it needs `nvim`,
+`docmap.nvim` in your configuration and `lua-language-server` on `PATH`. If one
+of them is missing, nothing is written and the message says which; the ordinary
+Generate still produces a map, without the type edges.
+Both runs have a button in the sidebar. A plain run over a map with type data
+asks first; **Generate all** makes such a project in full again.
 
 Either way, the engine's own report is shown: what was written, the counts and
 the coverage as they are; the findings (drift findings such as a dead README
@@ -1246,7 +1250,7 @@ data, no matter how it is configured:
 | Panel | Why this app can't | What it needs instead |
 |---|---|---|
 | Analysis → Telemetry | Telemetry exists only if real code ran inside a live Neovim session with `runtime-analysis.nvim` collecting it. This window can switch collection **on** (Settings → Telemetry) but cannot run your plugin code, so it cannot make the data exist. When the engine itself cannot read telemetry (it does not find `runtime-analysis.nvim`, or finds it but it does not load), the note says that instead, with the engine's one-line error: the panel's "no data" then does not mean nothing was collected. | Switch collection on here if it is off, then open the project in Neovim and use it — the panel reads whatever was collected there. If the note says the engine cannot read telemetry, use an engine that carries `runtime-analysis.nvim` (the bundled one does). |
-| Hierarchy → Types | Type data comes from `lua-language-server`. The engine this app runs is `docmap.nvim`'s Neovim-free build, which has no equivalent — not "not installed", structurally absent. | Run `:DocMap full` inside Neovim, then reopen the project here — the map it writes already carries the type data. |
+| Hierarchy → Types | Type data comes from `lua-language-server`. The engine this app runs is `docmap.nvim`'s Neovim-free build, which has no equivalent. | **Generate map (full)** (your Neovim with `docmap.nvim` makes it), or `:DocMap full` inside Neovim and reopen the project. |
 
 **The third is temporary, and says so.** Hierarchy → **Calls** and **Module
 Calls** draw nothing for a project whose languages have no call extraction

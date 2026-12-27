@@ -248,6 +248,7 @@ fn main() {
             views::about_info,
             views::map_freshness,
             views::map_changes,
+            engine::map_would_lose_types,
             views::project_stats,
             views::project_search,
             views::view_search,
@@ -2277,6 +2278,68 @@ mod tests {
         // And no `nvim` is started for it any more.
         let source = include_str!("nvim.rs");
         assert!(!source.contains("io.write(vim.fn.stdpath"));
+    }
+
+    #[test]
+    fn a_map_with_type_data_is_recognised() {
+        let has = |json: &str| map_has_types(json.as_bytes());
+        assert!(has(r#"{"edges":[{"kind":"type"}],"nodes":[]}"#));
+        assert!(has(
+            r#"{"edges":[],"nodes":[{"types_detail":[{"name":"a"}]}]}"#
+        ));
+        assert!(!has(
+            r#"{"edges":[{"kind":"call"}],"nodes":[{"types_detail":[]},{}]}"#
+        ));
+        assert!(!has("no json"));
+    }
+
+    /// A full map over headless Neovim has the type edge between two classes. Needs `nvim`,
+    /// `lua-language-server` and checkouts named by `DOCMAP_NVIM_DIR` and `LIB_NVIM_DIR`.
+    #[test]
+    fn a_full_map_over_neovim_has_the_type_edges() {
+        let (Ok(docmap), Ok(lib), Some(nvim)) = (
+            std::env::var("DOCMAP_NVIM_DIR"),
+            std::env::var("LIB_NVIM_DIR"),
+            nvim_on_path(),
+        ) else {
+            crate::testutil::not_applicable("no nvim, DOCMAP_NVIM_DIR or LIB_NVIM_DIR");
+            return;
+        };
+        let root = crate::testutil::fresh_dir("full-map");
+        let types = root.join("lua/demo/@types");
+        std::fs::create_dir_all(&types).unwrap();
+        std::fs::write(
+            types.join("init.lua"),
+            "---@meta\n\n---@class demo.Point\n---@field x number\n\n---@class demo.Line\n---@field from demo.Point\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("lua/demo/init.lua"), "return {}\n").unwrap();
+        let rtp = format!("set rtp^={docmap},{lib}").replace('\\', "/");
+        let cmd = nvim_full_command(
+            &nvim,
+            &["-u", "NONE", "--cmd", &rtp],
+            &root
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .replace('\\', "/"),
+            &ProjectFlags::default(),
+        );
+        let out = proc::run(&cmd, std::time::Duration::from_secs(300)).expect("nvim runs");
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        if out.code == Some(NVIM_FULL_NO_LUALS) {
+            crate::testutil::not_applicable("no lua-language-server");
+        } else {
+            assert_eq!(out.code, Some(0), "{stderr}");
+            let map = std::fs::read_to_string(root.join("docs/map/module_map.json")).unwrap();
+            let map: serde_json::Value = serde_json::from_str(&map).unwrap();
+            let typed = map["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["kind"] == "type" && e["to_class"] == "demo.Point");
+            assert!(typed, "no type edge in {}", map["edges"]);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

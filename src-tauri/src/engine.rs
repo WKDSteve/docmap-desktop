@@ -641,6 +641,9 @@ pub(crate) async fn generate(
     // on a project that asked for enrichment gets it without being asked
     // again. `||` rather than a branch, because there is no third answer.
     let full = full || flags.full;
+    if full {
+        return generate_full(app, root, flags, locale).await;
+    }
     let info = engine_info(app)?;
     let engine = info.path.ok_or_else(|| AppError::new("err.engine.none"))?;
 
@@ -660,6 +663,76 @@ pub(crate) async fn generate(
     })
     .await
     .map_err(AppError::task)?
+}
+
+/// A full map, by the user's Neovim ([`nvim_full_command`]). Never the standalone engine: what
+/// it writes for `--full` has no type edges.
+async fn generate_full(
+    app: tauri::AppHandle,
+    root: String,
+    flags: ProjectFlags,
+    locale: Option<String>,
+) -> Result<GenerateResult, AppError> {
+    let nvim = nvim_info(app)?
+        .path
+        .ok_or_else(|| AppError::new("err.full.nvim"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = nvim_full_command(&nvim, &[], &root, &flags);
+        report_in(&mut cmd, locale.as_deref());
+        let out = proc::run(&cmd, ENGINE_RUN_TIMEOUT).map_err(|e| e.into_nvim(&nvim))?;
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        let key = match out.code {
+            Some(NVIM_FULL_NO_DOCMAP) => Some("err.full.docmap"),
+            Some(NVIM_FULL_NO_LUALS) => Some("err.full.luals"),
+            Some(NVIM_FULL_PARTIAL) => Some("err.full.partial"),
+            _ => None,
+        };
+        if let Some(key) = key {
+            return Err(AppError::new(key).detail(stderr));
+        }
+        Ok(GenerateResult {
+            ok: out.success(),
+            code: out.code.unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+            stderr,
+        })
+    })
+    .await
+    .map_err(AppError::task)?
+}
+
+/// Whether the map in `map_dir` has type data that a plain run would drop. A project set to be
+/// generated in full never loses it.
+#[tauri::command]
+pub(crate) async fn map_would_lose_types(
+    app: tauri::AppHandle,
+    root: String,
+    map_dir: String,
+) -> Result<bool, AppError> {
+    if project_flags(&app, &root).full {
+        return Ok(false);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::map_file(Path::new(&root), Path::new(&map_dir), "module_map.json")
+            .and_then(|file| std::fs::read(file).ok())
+            .is_some_and(|bytes| map_has_types(&bytes))
+    })
+    .await
+    .map_err(AppError::task)
+}
+
+/// A `module_map.json` with an edge between two types, or a type described by the server.
+pub(crate) fn map_has_types(bytes: &[u8]) -> bool {
+    let Ok(map) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return false;
+    };
+    let some = |v: &serde_json::Value| v.as_array().is_some_and(|a| !a.is_empty());
+    map["edges"]
+        .as_array()
+        .is_some_and(|e| e.iter().any(|e| e["kind"] == "type"))
+        || map["nodes"]
+            .as_array()
+            .is_some_and(|n| n.iter().any(|n| some(&n["types_detail"])))
 }
 
 #[derive(Debug, Serialize)]

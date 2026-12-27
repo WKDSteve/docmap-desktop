@@ -10,6 +10,7 @@ export const HIDDEN = {
   /** Selectors of single controls. */
   elements: [
     '#nvim',
+    '#gen-full',
     '#pick-engine',
     '#pick-grammars',
     '[data-pane="pane-nvim"]',

@@ -223,6 +223,7 @@ const els = {
   ovDepsList: document.getElementById("ov-deps-list"),
   ovDepsOutside: document.getElementById("ov-deps-outside"),
   gen: document.getElementById("gen"),
+  genFull: document.getElementById("gen-full"),
   engine: document.getElementById("engine"),
   engineSummary: document.getElementById("engine-summary"),
   engineState: document.getElementById("engine-state"),
@@ -1760,6 +1761,8 @@ function renderEngine() {
     is usable. */
 function syncActions() {
   els.gen.disabled = !view.engine.path || !view.selectedId;
+  // The full map is made by Neovim, not by the engine.
+  els.genFull.disabled = !view.selectedId;
 }
 
 async function loadEngine() {
@@ -1930,9 +1933,15 @@ els.pickNvimCache.addEventListener("click", async () => {
 
 // ---------------------------------------------------------- generation
 
+/** Whether a plain run would replace a map that has type data with one that has none. A
+    failure to ask (the web variant has no such command) is a "no". */
+const wouldDropTypes = (p) =>
+  invoke("map_would_lose_types", { root: p.root, mapDir: p.map_dir }).catch(() => false);
+
 async function generateFor(id, full = false) {
   const p = view.projects.find((x) => x.id === id);
   if (!p) return;
+  if (!full && (await wouldDropTypes(p)) && !confirm(t("gen.confirm.dropTypes", { name: p.name }))) return;
 
   // Who the reader was looking at when this started. A generation takes
   // minutes and nothing stops them choosing another project meanwhile; its
@@ -1989,13 +1998,6 @@ async function generateFor(id, full = false) {
               t("ph.failed.body", { code: res.code })
             );
             appendLog(log || "(no output)", true);
-            // The one failure this app can explain better than the engine
-            // can. `--full` is offered unconditionally, so the missing tool
-            // is a normal outcome rather than a broken install, and saying
-            // so in the placeholder beats leaving it to be found in the log.
-            if (full && /lua-language-server/.test(log)) {
-              showTaskPlaceholder(t("ph.failed.title"), t("gen.full.needsLuals"));
-            }
           }
           say("Failed: " + p.name);
         }
@@ -2076,6 +2078,7 @@ function generatedMessageFor(name, log) {
 }
 
 els.gen.addEventListener("click", () => view.selectedId && generateFor(view.selectedId));
+els.genFull.addEventListener("click", () => view.selectedId && generateFor(view.selectedId, true));
 
 /// Regenerate every project, one after another.
 ///
@@ -2122,7 +2125,9 @@ async function generateAll(only) {
       t("gen.all.progress", { n: i + 1, total: list.length, name: p.name })
     );
     try {
-      const res = await invoke("generate", { root: p.root, full: false, locale });
+      // A map with type data is made in full again, never thinned in passing.
+      const full = (await wouldDropTypes(p)) === true;
+      const res = await invoke("generate", { root: p.root, full, locale });
       if (res.ok) {
         invalidate(p.map_dir);
         invalidateLanguages(p.root);

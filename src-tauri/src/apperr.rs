@@ -106,6 +106,22 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("err.open.failed", "Could not open {target}"),
     ("err.open.reveal", "Could not show {path}"),
     // The engine.
+    (
+        "err.full.nvim",
+        "A full map needs Neovim with docmap.nvim and lua-language-server; no Neovim was found. Nothing was written. Without them there are no type edges; Generate map still works (for a project set to always generate in full, turn that off first).",
+    ),
+    (
+        "err.full.docmap",
+        "A full map needs docmap.nvim in your Neovim configuration; it was not found there. Nothing was written. Without it there are no type edges; add the plugin, or use Generate map.",
+    ),
+    (
+        "err.full.luals",
+        "A full map needs lua-language-server on PATH. Nothing was written. Without it there are no type edges; Generate map still works (for a project set to always generate in full, turn that off first).",
+    ),
+    (
+        "err.full.partial",
+        "lua-language-server did not answer: the map was written, but without the type edges. It is not a full map.",
+    ),
     ("err.engine.none", "No docmap engine configured. It is docmap.nvim's standalone binary — put it on PATH, or point at it in the sidebar"),
     ("err.engine.notJson", "{program} answered --capabilities with something that is not JSON"),
     // Neovim.

@@ -697,6 +697,9 @@ export function createBackend(deps) {
       };
     },
 
+    // No full run here (see generate), so there is nothing to ask before a plain one.
+    map_would_lose_types: async () => false,
+
     map_freshness: async ({ id }) => {
       const p = await projectById(id);
       if (!(await loadedQuietly(p))) {

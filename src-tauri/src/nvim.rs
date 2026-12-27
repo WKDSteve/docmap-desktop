@@ -221,6 +221,66 @@ pub(crate) fn nvim_export_command(nvim: &str) -> proc::Cmd {
     cmd
 }
 
+/// The full map (`--full`) is made by the user's Neovim: the standalone engine has no
+/// `lua-language-server` run, so it would write a map without the type edges and call it full.
+/// Exit 13: no `docmap.nvim` in that Neovim, 14: no `lua-language-server`, 15: the server did
+/// not answer, and the map is on disk without the types. The project travels in an environment
+/// variable, so that no path has to survive the quoting of a `-c` argument. Single quotes only.
+pub(crate) const NVIM_FULL_LUA: &str = "lua \
+local ok, cli = pcall(require, 'docmap.core.cli') \
+if not ok then io.stderr:write(tostring(cli)) os.exit(13) end \
+if vim.fn.executable('lua-language-server') ~= 1 then os.exit(14) end \
+local luals = require('docmap.core.luals') \
+local real, failed = luals.run, nil \
+luals.run = function(...) local j, e = real(...) if not j then failed = e or 'no output' end return j, e end \
+local a = vim.json.decode(vim.env.DOCMAP_APP_FULL) \
+local done, code = pcall(function() return cli.run(require('docmap.config').build(a.root, a.opts), a.argv) end) \
+if not done then io.stderr:write(tostring(code)) os.exit(1) end \
+if failed then io.stderr:write(tostring(failed)) os.exit(15) end os.exit(code)";
+
+pub(crate) const NVIM_FULL_NO_DOCMAP: i32 = 13;
+pub(crate) const NVIM_FULL_NO_LUALS: i32 = 14;
+pub(crate) const NVIM_FULL_PARTIAL: i32 = 15;
+
+/// The `nvim` command line of a full map. `before` goes ahead of the chunk (a test's `-u NONE`
+/// and runtimepath; empty in the program, which needs the user's own plugins).
+pub(crate) fn nvim_full_command(
+    nvim: &str,
+    before: &[&str],
+    root: &str,
+    flags: &ProjectFlags,
+) -> proc::Cmd {
+    let mut argv = vec!["--full".to_string(), "--lenient".to_string()];
+    for path in flags.exclude.iter().map(|p| p.trim()) {
+        if !path.is_empty() {
+            argv.push(format!("--exclude={path}"));
+        }
+    }
+    if let Some(names) = flags.languages.as_ref().filter(|n| !n.is_empty()) {
+        argv.push(format!("--languages={}", names.join(",")));
+    }
+    let mut opts = serde_json::Map::new();
+    for (key, value) in [
+        ("out_dir", &flags.out_dir),
+        ("source", &flags.source),
+        ("repo_url", &flags.repo_url),
+        ("branch", &flags.branch),
+    ] {
+        if let Some(v) = value.as_ref().filter(|v| !v.is_empty()) {
+            opts.insert(key.to_string(), v.clone().into());
+        }
+    }
+    let request = serde_json::json!({ "root": root, "opts": opts, "argv": argv });
+    let mut cmd = proc::Cmd::new("docmap-desktop full map", nvim);
+    cmd.args(["--headless", "-n", "-i", "NONE"]);
+    cmd.args(before);
+    // The chunk always exits by itself; one that returns (an error before its own handling)
+    // must not end as success.
+    cmd.args(["-c", NVIM_FULL_LUA, "-c", "cquit 1"]);
+    cmd.env("DOCMAP_APP_FULL", request.to_string());
+    cmd
+}
+
 /// The export's stdout as entries. The chunk writes the JSON as one line and
 /// exits, so it is the last non-empty line; anything a plugin printed during
 /// startup comes before it and is skipped. Not "from the first `[`": a banner

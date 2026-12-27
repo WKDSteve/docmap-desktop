@@ -939,6 +939,26 @@ The list reads the export again every 30 seconds while it is open; what you
 unfolded stays unfolded. Messages are shown as plain text, without the colour
 codes of a terminal.
 
+### Which specs reach a module
+
+With a project that [testing.nvim](https://github.com/WKDSteve/testing.nvim) has
+exported and an engine that can answer (`testing/state` in its `--capabilities`),
+**Files** also says on the rows of Lua modules what the specs have to do with
+them. A folder carries the mark of its `init.lua`. Nothing is run.
+
+| On the row | What it means |
+|---|---|
+| *✕ red 1 of 3* | Three specs reach this module directly, one of them was red. |
+| *✓ green* | Every spec that reaches it directly passed, and that is known per spec file. |
+| *? unknown (2 specs)* | Specs reach it, but how they went for the current files is not known. |
+| *↳ indirect only* | No spec loads it itself; specs reach it through other modules. |
+| *○ no spec* | No spec reaches it at all. |
+
+The line above the list says how many modules a spec reaches, and the day of the
+result it was read from. Green needs a testing.nvim that exports results per spec
+file; without it the line says so and no module is green. An engine without the
+route shows nothing here. The web variant has no engine to ask and shows nothing.
+
 ## GitHub traffic
 
 **Optional, read-only, and this app never talks to GitHub or sees a token.**

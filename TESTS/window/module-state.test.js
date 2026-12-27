@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_ANSWER_CHARS, MAX_SPECS, moduleRow, moduleStates } from '../../src/lib/module-state.js';
+import { MAX_ANSWER_CHARS, MAX_SPECS, moduleLine, moduleMark, moduleRow, moduleStates } from '../../src/lib/module-state.js';
 
 // the example of docmap.nvim docs/hosting.md (`testing/state`), at the commit engine.lock pins
 const example = () => ({
@@ -89,4 +89,34 @@ test('totals that cannot be true and absent fields are unknown, not zero', () =>
 
 test('a note loses its control characters', () => {
   assert.deepEqual(read({ notes: ['a\u001b[31mred\u001b[0m', 7, ''] }).notes, ['ared']);
+});
+
+test('a row says its kind with a sign and the numbers that belong to it', () => {
+  const mark = (node) => moduleMark(one(node));
+  assert.deepEqual(mark({ state: 'red', spec_count: 3, specs: [spec('red', 1), spec('green', 2)] }), {
+    kind: 'red',
+    sign: '\u2715',
+    say: 'red',
+    count: 1,
+    total: 3,
+  });
+  assert.equal(mark({ state: 'unknown', indirect_count: 4 }).count, 4);
+  assert.deepEqual([mark({ state: 'unknown', spec_count: 2 }).say, mark({ state: 'unknown', spec_count: 2 }).count], ['unknown', 2]);
+  const cut = mark({ state: 'red', spec_count: 70, specs: Array.from({ length: MAX_SPECS }, (_, i) => spec('red', i)) });
+  assert.equal(cut.say, 'redAtLeast');
+  assert.equal(moduleMark(null), null);
+});
+
+test('the line above the tree', () => {
+  const says = (reply, states) => moduleLine(reply, states).map((p) => p.say ?? p.text);
+  const ok = { status: 'ok' };
+  assert.deepEqual(says(ok, read()), ['summary']);
+  assert.deepEqual(moduleLine(ok, read())[0], { say: 'summary', reached: 4, modules: 6, at: '2026-12-25T12:00:00Z' });
+  assert.deepEqual(says(ok, read({ result: undefined })), ['summary', 'noGreen']);
+  assert.deepEqual(says(ok, read({ available: false, reason: 'no map' })), ['unmeasured', 'no map']);
+  assert.deepEqual(says({ status: 'failed' }, null), ['unmeasured']);
+  assert.deepEqual(says({ status: 'not_available' }, null), []);
+  assert.deepEqual(says({ status: 'no_export' }, null), []);
+  assert.deepEqual(says(ok, moduleStates('{')), []);
+  assert.deepEqual(says(undefined, undefined), []);
 });

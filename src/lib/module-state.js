@@ -46,7 +46,7 @@ function rowOf(node, caseless) {
   else kind = node.state === 'green' ? 'green' : 'unknown';
   // the list is cut at 50 with the red ones first: a full list of red ones may stand for more
   const more = total - specs.length;
-  return { kind, red, total, indirect, specs, more, redCut: more > 0 && red === specs.length };
+  return { kind, red, total, indirect, specs, more, redCut: more > 0 && red > 0 && red === specs.length };
 }
 
 function summaryOf(answer) {
@@ -112,4 +112,35 @@ export function moduleRow(states, path, isDir) {
   const key = pathKey(path, states.caseless);
   if (key === null) return null;
   return states.rows.get(isDir ? `${key}/init.lua` : key) ?? null;
+}
+
+const SIGNS = { red: '\u2715', green: '\u2713', unknown: '?', indirect: '\u21b3', none: '\u25cb' };
+
+/**
+ * What a row of the tree says about its module: a sign (never colour alone), the kind of sentence (`redAtLeast`: the
+ * list of specs is cut and all shown are red, so there may be more) and its numbers.
+ */
+export function moduleMark(row) {
+  if (!row) return null;
+  const say = row.redCut ? 'redAtLeast' : row.kind;
+  const count = row.kind === 'red' ? row.red : row.kind === 'indirect' ? row.indirect : row.total;
+  return { kind: row.kind, sign: SIGNS[row.kind], say, count, total: row.total };
+}
+
+/**
+ * The sentences of the line above the tree, or `[]` when there is nothing to say: `summary` (with the time `at`, maybe
+ * null), `noGreen`, `unmeasured`, or a `text` of the engine. `reply` is the answer of the command `module_states`.
+ */
+export function moduleLine(reply, states) {
+  if (reply?.status === 'failed') return [{ say: 'unmeasured' }];
+  if (reply?.status !== 'ok') return [];
+  if (!states?.ok) {
+    if (states?.reason !== 'unavailable') return [];
+    return [{ say: 'unmeasured' }, ...(states.detail ? [{ text: states.detail }] : [])];
+  }
+  const { summary } = states;
+  if (summary.modules === null) return [];
+  const out = [{ say: 'summary', reached: summary.reached, modules: summary.modules, at: summary.at }];
+  if (!summary.perSpec) out.push({ say: 'noGreen' });
+  return out;
 }

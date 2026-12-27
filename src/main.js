@@ -70,6 +70,7 @@ import {
 } from "./lib/traffic.js";
 import { testsLine, testState } from "./lib/test-state.js";
 import { casesOf, fileIndex, firstRedFolder, rowMark, unlisted } from "./lib/test-files.js";
+import { moduleLine, moduleMark, moduleRow, moduleStates } from "./lib/module-state.js";
 import { bytesText, durationText, sendsModel, shownSends, SORTABLE, sortSends } from "./lib/api-sends.js";
 import { menuKey } from "./lib/menu-keys.js";
 import {
@@ -4275,6 +4276,7 @@ async function renderFiles() {
   });
   restoreFilesFocus(list);
   showFileTests(mine);
+  showFileModules(mine);
 }
 
 // ---------------------------------------------------------------------
@@ -4314,6 +4316,66 @@ async function showFileTests(mine) {
   clearTimeout(fileTestsTimer);
   // The same rows again later: the export changes with every test run, the list only when the reader moves.
   fileTestsTimer = setTimeout(() => showFileTests(mine), FILE_TESTS_EVERY_MS);
+}
+
+/** How long one answer of `module_states` serves: it starts the engine, so browsing folders must not. */
+const MODULES_KEEP_MS = 60_000;
+let fileModules = { id: null, at: 0, answer: Promise.resolve(null) };
+
+/** The engine's module states of one project; a failed call costs the line and nothing else. */
+function readModuleStates(id) {
+  if (fileModules.id !== id || Date.now() - fileModules.at > MODULES_KEEP_MS) {
+    const answer = invoke("module_states", { id }).then(
+      (reply) => ({ reply, states: reply?.status === "ok" ? moduleStates(reply.source, { caseless: CASELESS_PATHS }) : null }),
+      () => null
+    );
+    fileModules = { id, at: Date.now(), answer };
+  }
+  return fileModules.answer;
+}
+
+/** One part of `moduleLine` as a sentence. The catalog keys stand here literally, so a test finds each one. */
+function moduleSentence(part) {
+  if (part.text) return part.text;
+  if (part.say === "noGreen") return t("tests.modules.noGreen");
+  if (part.say === "unmeasured") return t("tests.modules.unmeasured");
+  const day = part.at ? trafficDay(part.at) : null;
+  if (!day) return t("tests.modules.summaryNoDate", { count: part.modules, reached: part.reached });
+  return t("tests.modules.summary", { count: part.modules, reached: part.reached, date: day });
+}
+
+/** The words of one row's `moduleMark`. */
+function moduleWords({ say, count, total }) {
+  if (say === "red") return t("tests.modules.red", { count, total });
+  if (say === "redAtLeast") return t("tests.modules.redAtLeast", { count, total });
+  if (say === "green") return t("tests.modules.green");
+  if (say === "unknown") return t("tests.modules.unknown", { count: count });
+  if (say === "indirect") return t("tests.modules.indirect");
+  return t("tests.modules.none");
+}
+
+/** Read the module states and put them on the rows; `mine` is the drawing they belong to. */
+async function showFileModules(mine) {
+  const id = view.selectedId;
+  const line = document.getElementById("files-modules");
+  line.hidden = true;
+  const got = await readModuleStates(id);
+  if (mine !== filesSeq || !filesOpen || view.selectedId !== id) return;
+
+  const say = moduleLine(got?.reply, got?.states).map(moduleSentence);
+  line.textContent = say.join(" ");
+  line.title = t("tests.modules.title");
+  line.hidden = say.length === 0;
+
+  for (const row of document.querySelectorAll("#files-list button.files-row[data-path]")) {
+    row.querySelector(".files-module")?.remove();
+    const mark = moduleMark(moduleRow(got?.states, row.dataset.path, row.classList.contains("dir")));
+    if (!mark) continue;
+    const tag = document.createElement("span");
+    tag.className = `files-module ${mark.kind}`;
+    tag.textContent = `${mark.sign} ${moduleWords(mark)}`;
+    row.insertBefore(tag, row.querySelector(".m"));
+  }
 }
 
 function drawFileTests(index, entry) {

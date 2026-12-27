@@ -2248,6 +2248,21 @@ button:focus-visible {
 }
 
 /* Words and a sign, in the ink of the text: the state is read, not seen as a colour. */
+/* What the engine says about the tests of a row's module. A sign and words carry it; the weight only helps. */
+.files-module {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.files-module.red {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .files-mark {
   flex: 0 0 auto;
   font-family: var(--mono);

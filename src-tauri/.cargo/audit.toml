@@ -1,0 +1,9 @@
+# cargo-audit reads the whole Cargo.lock, every platform.
+
+[advisories]
+ignore = [
+    # RUSTSEC-2026-0724: zbus 5, Linux only, local denial of service; until 2027-01-31, approved by the owner.
+    # In the lock only: tauri-plugin-single-instance is a Windows dependency here, so no target builds zbus.
+    # Task: tasks-desktop/zbus-6-in-den-tauri-plugins-ausnahmen-in-deny-toml-entfernen.
+    "RUSTSEC-2026-0724",
+]

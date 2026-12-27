@@ -155,6 +155,30 @@ fn find(
     }
 }
 
+/// The file of the export document of project `id` in `dir`: the same choice as
+/// [`collect`], so a name that means two repositories or two projects gives
+/// none, and one too large to read is none.
+fn document_in(dir: &Path, projects: &[(String, String)], id: &str) -> Option<PathBuf> {
+    let manifest = safe_read::read_text(&dir.join(MANIFEST), MAX_BYTES, false)?;
+    let listed = documents(&manifest)?;
+    let (_, root) = projects.iter().find(|(i, _)| i == id)?;
+    let name = folder_name(root)?;
+    let same = projects
+        .iter()
+        .filter(|(_, root)| folder_name(root).as_ref() == Some(&name))
+        .count();
+    let [path] = listed.get(&name)?.as_slice() else {
+        return None;
+    };
+    let file = dir.join(path);
+    (same == 1 && safe_read::read_text(&file, MAX_BYTES, false).is_some()).then_some(file)
+}
+
+/// [`document_in`] the export folder of this machine.
+pub(crate) fn document_of(projects: &[(String, String)], id: &str) -> Option<PathBuf> {
+    document_in(&export_dir(std::env::var_os(EXPORT_DIR))?, projects, id)
+}
+
 /// The test documents of the listed projects, or nothing at all when this
 /// machine has no export.
 #[tauri::command(async)]
@@ -271,6 +295,22 @@ mod tests {
             .set_len(MAX_BYTES + 1)
             .unwrap();
         assert_eq!(ask(&dir, &project), unreadable);
+    }
+
+    #[test]
+    fn the_engine_gets_only_an_unambiguous_document() {
+        let dir = export("docmap-tests-path", &[KEY]);
+        fs::write(dir.join(KEY), "one").unwrap();
+        let one = [("a".to_string(), "/x/lib.nvim".to_string())];
+        assert_eq!(document_in(&dir, &one, "a"), Some(dir.join(KEY)));
+        assert_eq!(document_in(&dir, &one, "b"), None);
+        let two = [one[0].clone(), ("b".to_string(), "/y/lib.nvim".to_string())];
+        assert_eq!(document_in(&dir, &two, "a"), None);
+        fs::File::create(dir.join(KEY))
+            .unwrap()
+            .set_len(MAX_BYTES + 1)
+            .unwrap();
+        assert_eq!(document_in(&dir, &one, "a"), None);
     }
 
     #[test]

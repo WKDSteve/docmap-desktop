@@ -27,6 +27,7 @@ mod import;
 mod instances;
 mod languages;
 mod menu;
+mod module_state;
 mod notify;
 mod nvim;
 mod offscreen;
@@ -261,6 +262,7 @@ fn main() {
             nvim::telemetry_info,
             nvim::set_telemetry,
             test_state::test_states,
+            module_state::module_states,
             api_traffic::api_traffic,
             traffic_cmds::traffic_info,
             traffic_cmds::traffic_detail,

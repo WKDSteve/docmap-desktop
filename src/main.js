@@ -4997,7 +4997,8 @@ function drawRulesTrust(id, catalog) {
         }
         renderRules(true);
       });
-      row.append(revoke);
+      // Right after the state: behind the path the button sat at the far edge of a wide window.
+      row.firstElementChild.after(revoke);
     } else if (state !== "unreadable") {
       const open = node(
         "button",
@@ -5006,7 +5007,7 @@ function drawRulesTrust(id, catalog) {
       );
       open.type = "button";
       open.addEventListener("click", () => openTrust(id, ruleset));
-      row.append(open);
+      row.firstElementChild.after(open);
     }
     rulesUi.trust.append(row);
   }

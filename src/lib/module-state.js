@@ -1,0 +1,115 @@
+// What the engine says about the tests of each module: the answer of `testing/state` (docmap.nvim docs/hosting.md, a
+// route a host finds in `--capabilities`; version 1). The app only reads it; nothing is run and nothing is written.
+//
+// The answer is untrusted: types and sizes are checked, an unknown state reads as unknown and never as green, and a
+// path out of the answer is only ever a key of a Map (no `..`, no drive) or a text.
+
+import { cleanMessage, pathKey } from './test-files.js';
+
+/** Largest answer read, in characters. */
+export const MAX_ANSWER_CHARS = 8 * 1024 * 1024;
+
+/** Specs of one module that are shown; the engine lists no more either. */
+export const MAX_SPECS = 50;
+
+/** Notes of the engine that are kept. */
+const MAX_NOTES = 20;
+
+const count = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+
+const text = (v) => (typeof v === 'string' ? v : null);
+
+const oneOf = (v) => (v === 'red' || v === 'green' ? v : 'unknown');
+
+const no = (reason, detail = '') => ({ ok: false, reason, detail });
+
+function specsOf(node, caseless) {
+  const out = [];
+  for (const spec of Array.isArray(node.specs) ? node.specs : []) {
+    if (out.length === MAX_SPECS) break;
+    if (pathKey(spec?.file, caseless) === null) continue;
+    out.push({ file: spec.file, state: oneOf(spec.state), outdated: spec.outdated === true });
+  }
+  return out;
+}
+
+// `red n of m`, green, unknown, reached only through other modules, or no spec at all. Green needs the engine to say
+// green and at least one direct spec: a module nobody tests is never green.
+function rowOf(node, caseless) {
+  const specs = specsOf(node, caseless);
+  const total = Math.max(count(node.spec_count) ?? 0, specs.length);
+  const red = specs.filter((s) => s.state === 'red').length;
+  const indirect = count(node.indirect_count) ?? 0;
+  let kind;
+  if (red > 0 || node.state === 'red') kind = 'red';
+  else if (total === 0) kind = indirect > 0 ? 'indirect' : 'none';
+  else kind = node.state === 'green' ? 'green' : 'unknown';
+  // the list is cut at 50 with the red ones first: a full list of red ones may stand for more
+  const more = total - specs.length;
+  return { kind, red, total, indirect, specs, more, redCut: more > 0 && red === specs.length };
+}
+
+function summaryOf(answer) {
+  const totals = answer.totals ?? {};
+  const modules = count(totals.modules);
+  const direct = count(totals.with_specs);
+  const indirect = count(totals.indirect_only);
+  const known = modules !== null && direct !== null && indirect !== null && direct + indirect <= modules;
+  const result = answer.result ?? {};
+  return {
+    modules: known ? modules : null,
+    reached: known ? direct + indirect : null,
+    at: text(result.ts),
+    // without the list per spec file (testing.nvim does not write it yet) no module can be green
+    perSpec: result.per_spec === true,
+    localRead: result.local_read !== false,
+  };
+}
+
+/**
+ * The module states from the text of the engine's answer.
+ *
+ * `{ ok: false, reason }`: nothing to show (`too-large`, `not-json`, `other-version`, or `unavailable` with the
+ * engine's own reason in `detail`). `{ ok: true, rows, summary, notes, astray }`: `rows` maps the key of a module's
+ * file (see `pathKey`) to its row; `astray` counts the modules without a usable file.
+ */
+export function moduleStates(source, { caseless = false } = {}) {
+  if (typeof source !== 'string' || source === '') return no('missing');
+  if (source.length > MAX_ANSWER_CHARS) return no('too-large');
+  let answer;
+  try {
+    answer = JSON.parse(source);
+  } catch {
+    return no('not-json');
+  }
+  if (answer?.version !== 1) return no('other-version');
+  if (answer.available !== true) return no('unavailable', cleanMessage(answer.reason).short);
+
+  const rows = new Map();
+  let astray = 0;
+  const nodes = answer.nodes && typeof answer.nodes === 'object' && !Array.isArray(answer.nodes) ? answer.nodes : {};
+  for (const node of Object.values(nodes)) {
+    const key = pathKey(node?.source, caseless);
+    if (key === null) {
+      astray += 1;
+      continue;
+    }
+    rows.set(key, rowOf(node, caseless));
+  }
+  const notes = (Array.isArray(answer.notes) ? answer.notes : [])
+    .slice(0, MAX_NOTES)
+    .map((n) => cleanMessage(n).short)
+    .filter((n) => n !== '');
+  return { ok: true, caseless, rows, summary: summaryOf(answer), notes, astray };
+}
+
+/**
+ * The row of one line of the file tree, or null. A folder is a module when it holds an `init.lua` of the answer; no
+ * other folder is summed up.
+ */
+export function moduleRow(states, path, isDir) {
+  if (!states?.ok) return null;
+  const key = pathKey(path, states.caseless);
+  if (key === null) return null;
+  return states.rows.get(isDir ? `${key}/init.lua` : key) ?? null;
+}

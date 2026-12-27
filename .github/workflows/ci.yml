@@ -123,9 +123,11 @@ jobs:
       # measured (two WOFF2 subsets of about 63 kB each) plus about a tenth. It was 1155 until the tests moved out of the
       # window (285 kB that no user needs; TESTS/window/shipped.test.js keeps them out). When it is used up, find what grew
       # (the output names the five largest files) before raising it, and write the reason here.
+      # 1010 since 2026-12: main.js (314 kB) and the message catalogs grew with the views and their languages, and
+      # lib/module-state.js (test state per module) took the window from 918 to 923 kB.
       - name: the window stays within its size budget
         if: ${{ !cancelled() }}
-        run: python3 tools/check-dist-size.py src --budget 920
+        run: python3 tools/check-dist-size.py src --budget 1010
       # Every process the app starts goes through src-tauri/src/proc.rs (appkit_core::child) or
       # appkit_core::launch; tools/process-starts.allow names the rest, with a reason and a count.
       - name: no process started by hand

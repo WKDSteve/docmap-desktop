@@ -443,6 +443,7 @@ mod tests {
         ("languages.rs", include_str!("languages.rs")),
         ("main.rs", include_str!("main.rs")),
         ("menu.rs", include_str!("menu.rs")),
+        ("module_state.rs", include_str!("module_state.rs")),
         ("notify.rs", include_str!("notify.rs")),
         ("nvim.rs", include_str!("nvim.rs")),
         ("offscreen.rs", include_str!("offscreen.rs")),

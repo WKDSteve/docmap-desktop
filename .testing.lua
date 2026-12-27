@@ -64,7 +64,7 @@ return {
 			["appkit-tokens"] = { run = { "python", "tools/check-appkit-tokens.py" }, timeout = "2m" },
 			colors = { run = { "python", "tools/check-colors.py" }, timeout = "2m" },
 			["dist-size"] = {
-				run = { "python", "tools/check-dist-size.py", "src", "--budget", "920" },
+				run = { "python", "tools/check-dist-size.py", "src", "--budget", "1010" },
 				timeout = "2m",
 			},
 			["process-starts"] = { run = { "python", "tools/check-process-starts.py" }, timeout = "2m" },

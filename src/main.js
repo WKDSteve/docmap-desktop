@@ -151,6 +151,7 @@ import {
   canPropose,
 } from "./lib/rules-chat.js";
 import { markTabs, wireTabs } from "./lib/tabs.js";
+import { windowTitle } from "./lib/window-title.js";
 
 function fatal(what, err) {
   const box = document.getElementById("placeholder");
@@ -8062,13 +8063,10 @@ const MENU_ACTIONS = {
  */
 function titleFor(project) {
   // The workspace is named only when there is more than one, which is the
-  // only time the answer is news. `<project> — <workspace> — docmap` is a
+  // only time the answer is news. `docmap - <project> - <workspace>` is a
   // long title to carry for somebody who will never have a second one.
-  const parts = [];
-  if (project) parts.push(project.name);
-  if (workspaceCount > 1 && activeWorkspace) parts.push(activeWorkspace);
-  parts.push("docmap");
-  invoke("set_window_title", { title: parts.join(" — ") }).catch((e) => void e);
+  const title = windowTitle(project?.name, workspaceCount > 1 ? activeWorkspace : null);
+  invoke("set_window_title", { title }).catch((e) => void e);
 }
 
 /** Must match `menu::LOCALE_ID`. */

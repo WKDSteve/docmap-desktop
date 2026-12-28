@@ -452,8 +452,8 @@ pub(crate) struct AboutInfo {
 /// The title bar and the sidebar heading both read `docmap`, one directly
 /// above the other, which says the same thing twice and answers nothing.
 /// The sidebar keeps the application's name — that is what a heading in an
-/// application is for — and the title bar takes the subject, which is what
-/// a title bar is for, and what the taskbar and the window switcher show.
+/// application is for — and the title bar takes both, `docmap - <project>`,
+/// which is what the taskbar and the window switcher tell two windows apart by.
 ///
 /// A command rather than the frontend calling `setTitle` itself: the
 /// `core:window:default` permission set grants `allow-title`, which reads,

@@ -200,7 +200,7 @@ land in the last one.
 
 **The window title names the workspace only when there is more than one**,
 which is the only time the answer is news. With one workspace the title
-stays `<project> — docmap`.
+stays `docmap - <project>`, the same order as in the other apps of the family.
 
 Your existing project list was migrated in place the first time this
 version read it, into a workspace called `Default`. You were not asked,

@@ -500,8 +500,8 @@ test('what the window asks of the engine itself is answered from the page', asyn
   assert.deepEqual(await p.backend.invoke('traffic_list', { ids: ['a'] }), [{ id: 'a', status: 'no_remote', views7: null, views30: null, clones30: null, trend: null, fetched: null }]);
   assert.equal(await p.backend.invoke('set_zoom', { factor: 9 }), 3);
   assert.equal(await p.backend.invoke('set_zoom', { factor: 0.1 }), 0.5);
-  await p.backend.invoke('set_window_title', { title: 'sample — docmap' });
-  assert.deepEqual(p.ui.titles, ['sample — docmap']);
+  await p.backend.invoke('set_window_title', { title: 'docmap - sample' });
+  assert.deepEqual(p.ui.titles, ['docmap - sample']);
   await p.backend.invoke('save_text', { path: await p.backend.dialog.save({ defaultPath: 'C:\\x\\diagram.svg' }), contents: '<svg/>' });
   assert.deepEqual(p.ui.downloads, [{ name: 'diagram.svg', contents: '<svg/>' }]);
 });

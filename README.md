@@ -119,9 +119,18 @@ runs silently for the current user. A file built on the machine carries no mark 
 `uninstall.ps1` runs the uninstaller of the installation silently, whichever way it came (this script or the
 downloaded setup: both are the same per-user setup); your settings and projects stay.
 
+On Linux x86-64 (Rust, the Tauri CLI and Tauri's system packages, `libwebkit2gtk-4.1-dev` among them) the same steps
+make the AppImage and put it at `~/.local/bin/docmap-desktop`, where `install.sh` puts it too; the first build also
+downloads Tauri's AppImage tools. `uninstall.sh` removes that file, whichever way it came:
+
+```sh
+scripts/build-install.sh [--build-only] [--refresh-engine]
+scripts/uninstall.sh
+```
+
 The installers carry `docmap.nvim`'s standalone engine binary, so there is
 nothing else to fetch; a build of your own needs it staged, as `build-install.ps1`
-does. See [The engine](#the-engine).
+and `build-install.sh` do. See [The engine](#the-engine).
 
 ## In the browser, without installing
 

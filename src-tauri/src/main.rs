@@ -248,6 +248,7 @@ fn main() {
             views::about_info,
             views::map_freshness,
             views::map_changes,
+            views::map_stamp,
             engine::map_would_lose_types,
             views::project_stats,
             views::project_search,

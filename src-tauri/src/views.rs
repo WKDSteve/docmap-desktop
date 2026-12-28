@@ -84,6 +84,22 @@ pub(crate) fn map_freshness(
     freshness::check(Path::new(&project.root), Path::new(&project.map_dir))
 }
 
+/// Which writing of the project's map is on disk, `None` without one: what the
+/// window compares to see that something else wrote the map again.
+#[tauri::command(async)]
+pub(crate) fn map_stamp(app: tauri::AppHandle, id: String) -> Result<Option<String>, AppError> {
+    let ws = read_workspace(&app)?;
+    let project = ws
+        .projects
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| AppError::no_project(&id))?;
+    Ok(freshness::stamp(
+        Path::new(&project.root),
+        Path::new(&project.map_dir),
+    ))
+}
+
 /// The files modified after the project's map was written — what the
 /// "map outdated" mark is made of. At most `limit` of them, newest first,
 /// plus the true total. See `freshness::changed_since_map`.

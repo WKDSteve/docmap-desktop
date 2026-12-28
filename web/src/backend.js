@@ -708,6 +708,9 @@ export function createBackend(deps) {
       return deps.client.ask('freshness', { root: p.root, mapDir: mapDirOf(p), now: deps.now() });
     },
 
+    // The browser tells of changed folders itself (`web:folders-changed`).
+    map_stamp: async () => null,
+
     map_changes: async ({ id, limit }) => {
       const p = await projectById(id);
       if (!(await loadedQuietly(p))) return { files: [], total: 0, truncated: false };

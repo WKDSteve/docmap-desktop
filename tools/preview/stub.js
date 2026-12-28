@@ -375,6 +375,7 @@ const R = {
       { kind: "doc", label: "Using it", detail: "docs/USAGE.md", node: null, file: "docs/USAGE.md", line: null },
     ],
   }),
+  map_stamp: () => null,
   map_changes: (a) => ({
     files: [
       { path: "lua/lib/nvim/cross/fs/init.lua", afterSecs: 600 },

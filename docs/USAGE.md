@@ -805,6 +805,13 @@ that did not write a map (no such directory, a refused output directory, a
 crashed backend) — the window asks the engine for `--lenient`, so error-severity
 findings in the tree do not turn into a non-zero exit.
 
+## A map made elsewhere
+
+When something else writes the map of the selected project again — `:DocMap` or `:DocMap full` in Neovim, a hook — the
+window notices within a few seconds and shows a **New map: show it** chip under the project. A click loads that map and
+stays in the panel you were in. It is not loaded by itself, so a hook that writes the map with every save does not take
+your place in the page away.
+
 ## The staleness mark
 
 The selected project carries a **Map outdated** chip when its sources have

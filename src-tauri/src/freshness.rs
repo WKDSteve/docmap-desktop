@@ -71,6 +71,19 @@ fn mtime(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
 }
 
+/// Which writing of the map is on disk: another value after every run that wrote it, `None` without a map. Of
+/// `index.html`, the file the window shows. Time and length, because a file system may count in whole seconds.
+pub fn stamp(root: &Path, map_dir: &Path) -> Option<String> {
+    let meta = fs::metadata(crate::map_file(root, map_dir, "index.html")?).ok()?;
+    let nanos = meta
+        .modified()
+        .ok()?
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some(format!("{nanos}-{}", meta.len()))
+}
+
 /// Visit every source file under `root` the way [`check`] means "source":
 /// not the map directory, not [`SKIP_DIRS`], not a nested checkout, never a
 /// symlink. `visit` gets the path and its modification time; a file with no
@@ -311,6 +324,18 @@ mod tests {
 
     fn ago(secs: u64) -> SystemTime {
         SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 - secs)
+    }
+
+    #[test]
+    fn the_stamp_changes_when_the_map_is_written_again() {
+        let root = tmp("stamp");
+        let map = root.join("docs/map");
+        assert_eq!(stamp(&root, &map), None);
+        touch(&map.join("index.html"), ago(HOUR));
+        let first = stamp(&root, &map).unwrap();
+        assert_eq!(stamp(&root, &map).unwrap(), first);
+        touch(&map.join("index.html"), ago(0));
+        assert_ne!(stamp(&root, &map).unwrap(), first);
     }
 
     #[test]

@@ -44,6 +44,7 @@ import {
   languageRows as statsLanguageRows,
   formatBytes,
 } from "./lib/stats.js";
+import { createMapWatch } from "./lib/map-watch.js";
 import { mapHash, reportedNode, resolveAt } from "./lib/open-at.js";
 import { t, has, setLocale, initialLocale, LOCALES, keys } from "./lib/i18n.js";
 import { summarizeEngineLog, generatedMessage, PER_CHECK } from "./lib/engine-log.js";
@@ -202,6 +203,7 @@ const els = {
   langs: document.getElementById("proj-langs"),
   schema: document.getElementById("proj-schema"),
   stale: document.getElementById("proj-stale"),
+  newMap: document.getElementById("proj-newmap"),
   tests: document.getElementById("proj-tests"),
   traffic: document.getElementById("proj-traffic"),
   trafficAge: document.getElementById("proj-traffic-age"),
@@ -316,6 +318,7 @@ function lastSelection() {
 //   mapTab         the panel the page last reported through its one-way channel
 //   mapNode        the node (and function) the map shows: opened from outside, then the reader's choice; kept across reloads
 //   openNode       the node an outside request resolved to, until `select` shows the map of its project
+//   mapStamp       which writing of the map that is (`map_stamp`), or null when that is not known
 //   mapWatch       the blank-pane watchdog's timer
 //   mapLoaded      whether the page has proved it ran
 const viewStore = createStore({
@@ -337,6 +340,7 @@ const viewStore = createStore({
   projects: [],
   selectedId: null,
   mapBase: null,
+  mapStamp: null,
   mapTab: null,
   mapNode: null,
   mapContext: null,
@@ -1367,7 +1371,47 @@ async function restoreLast() {
   if (last && view.projects.some((p) => p.id === last)) await select(last);
 }
 
-async function select(id) {
+/** Which writing of a project's map is on disk, null without one. What was remembered of another one is forgotten. */
+async function stampOf(p) {
+  // The web variant hears of changed folders itself (`web:folders-changed`).
+  if (web) return null;
+  const stamp = await invoke("map_stamp", { id: p.id }).catch(() => null);
+  if (stampSeen.has(p.id) && stampSeen.get(p.id) !== stamp) {
+    invalidate(p.map_dir);
+    freshness.delete(p.id);
+  }
+  stampSeen.set(p.id, stamp);
+  return stamp;
+}
+
+const stampSeen = new Map();
+
+const mapWatcher = createMapWatch(
+  (id) => invoke("map_stamp", { id }),
+  (id) => {
+    const news = id !== null && els.newMap.hidden;
+    els.newMap.hidden = id === null;
+    if (id === null) return;
+    els.newMap.textContent = t("detail.newMap");
+    els.newMap.dataset.help = t("detail.newMapWhy");
+    if (news) sayLive(() => t("detail.newMapWhy"));
+  }
+);
+
+els.newMap.addEventListener("click", () => {
+  if (view.selectedId) void select(view.selectedId, view.mapTab);
+});
+
+// The window is often beside the editor that writes the map, so it does not wait to be focused; one look is one stat.
+const NEW_MAP_LOOK_EVERY = 5_000;
+
+function lookForNewMap() {
+  if (!web && document.visibilityState === "visible") void mapWatcher.look();
+}
+setInterval(lookForNewMap, NEW_MAP_LOOK_EVERY);
+window.addEventListener("focus", lookForNewMap);
+
+async function select(id, tab = null) {
   // The picker's overview row carries an empty value, and `""` is not a
   // project id. Normalised here rather than at the call site so every
   // `!selectedId` test in this file keeps meaning one thing.
@@ -1394,6 +1438,9 @@ async function select(id) {
   els.contextNote.hidden = true;
 
   const p = view.projects.find((x) => x.id === view.selectedId);
+  view.mapStamp = p ? await stampOf(p) : null;
+  if (view.selectedId !== (id || null)) return;
+  mapWatcher.showing(id, view.mapStamp);
   await render();
   if (switched) resetFinder();
   refreshPanes(!switched);
@@ -1455,7 +1502,7 @@ async function select(id) {
   }
   if (view.selectedId !== id) return;
   view.mapBase = served ?? convertFileSrc(status.index_path);
-  view.mapTab = null;
+  view.mapTab = tab;
   view.mapContext = null;
   // An outside request ("open at file:line") is shown once, and then belongs to this map until another is chosen.
   // Selecting the same project again (after a generation) keeps the node it was showing.
@@ -1961,6 +2008,7 @@ async function generateFor(id, full = false) {
     t("ph.generating.body"),
     { root: p.root }
   );
+  mapWatcher.pause();
   say("Generating " + p.name);
 
   // `restoreDisabled: false`: whether this button ends up enabled depends on
@@ -2009,6 +2057,7 @@ async function generateFor(id, full = false) {
     if (here()) showTaskPlaceholder(t("ph.enginefail.title"), "{error}", { error: errorText(e) });
     say(errorText(e));
   } finally {
+    mapWatcher.resume();
     renderEngine();
   }
 }
@@ -2945,6 +2994,8 @@ function mapUrl(base) {
   if (theme === "light" || theme === "dark") {
     url += "&theme=" + theme;
   }
+  // A map that was written again is another page: with the same address and a fragment the frame would stay in the old one.
+  if (view.mapStamp) url += "&v=" + encodeURIComponent(view.mapStamp);
   // `tab` only, from the page: it deliberately posts a coarse context and not its whole state, so this restores
   // the panel and nothing finer. The node is the one thing this window chose itself (a request from outside:
   // `openRequested`), so it can carry it: `id=` and `fn=` next to the tab.

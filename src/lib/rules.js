@@ -112,6 +112,38 @@ export function fileLabel(file, rulesets) {
   return `${name}: ${rel}`;
 }
 
+/** The ruleset a rule file lies in (the deepest one), or null. */
+export function rulesetOf(file, rulesets) {
+  const norm = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const path = norm(file);
+  let best = null;
+  for (const ruleset of rulesets) {
+    const root = norm(ruleset.path);
+    if (root && (path === root || path.startsWith(root + "/")) && (!best || root.length > norm(best.path).length)) best = ruleset;
+  }
+  return best;
+}
+
+/** The short name of a ruleset: the last part of its name (`@vault/lua` is `lua`) or of its folder. */
+export function rulesetName(ruleset) {
+  const last = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop();
+  return last(ruleset.name) || last(ruleset.path);
+}
+
+/**
+ * The engine's line about a rule id that two rulesets have, taken apart: `wins` is the file of the rule that counts
+ * (the ruleset named first), `loses` the other. Null for any other line, and for one about a retired rule.
+ */
+export function duplicateRule(line) {
+  const m = /^duplicate rule id (\S+): (.+):\d+ and (.+):\d+$/.exec(String(line));
+  return m ? { id: m[1], wins: m[2], loses: m[3] } : null;
+}
+
+/** The line for `setup()` of rules.nvim that names these rulesets, in this order. */
+export function setupLine(paths) {
+  return `require("rules").setup({ rulesets = { ${paths.map((p) => JSON.stringify(p)).join(", ")} } })`;
+}
+
 /**
  * The list as a tree of groups, sub-groups and rules.
  *

@@ -109,6 +109,10 @@ import {
   notSendable,
   rulesTrusted,
   untrustedRulesets,
+  duplicateRule,
+  rulesetName,
+  rulesetOf,
+  setupLine,
 } from "./lib/rules.js";
 import { readAhead } from "./lib/read-ahead.js";
 import {
@@ -4766,6 +4770,13 @@ const rulesUi = {
   title: document.getElementById("rules-title"),
   state: document.getElementById("rules-state"),
   trust: document.getElementById("rules-trust"),
+  sets: document.getElementById("rules-sets"),
+  setsTitle: document.getElementById("rules-sets-title"),
+  setsNote: document.getElementById("rules-sets-note"),
+  setsList: document.getElementById("rules-sets-list"),
+  setsAdd: document.getElementById("rules-sets-add"),
+  setsReset: document.getElementById("rules-sets-reset"),
+  setsCopy: document.getElementById("rules-sets-copy"),
   problems: document.getElementById("rules-problems"),
   body: document.getElementById("rules-body"),
   byFile: document.getElementById("rules-by-file"),
@@ -4903,6 +4914,7 @@ function drawRules(id) {
 function drawRulesNow(id) {
   const st = rulesOf(id);
   const catalog = st.catalog;
+  drawRulesSets(id, catalog);
   if (!catalog || catalog.available !== true) {
     rulesUi.body.hidden = true;
     rulesUi.trust.hidden = true;
@@ -4993,7 +5005,10 @@ function drawRulesNow(id) {
  * verdicts or waivers file of the project that could not be read.
  */
 function drawRulesProblems(catalog, judged) {
-  const lines = [...rulesList(catalog.warnings), ...rulesList(catalog.errors)].map(String);
+  const lines = [...rulesList(catalog.warnings), ...rulesList(catalog.errors)].map((line) => {
+    const twice = duplicateRule(line);
+    return twice ? t("rules.sets.duplicate", twice) : String(line);
+  });
   if (catalog.trustStoreError) lines.unshift(errorText(catalog.trustStoreError));
   for (const file of rulesList(judged?.unreadable)) lines.unshift(t("rules.judged.unreadable", { file }));
   rulesUi.problems.replaceChildren();
@@ -5006,6 +5021,103 @@ function drawRulesProblems(catalog, judged) {
     );
   }
 }
+
+/** The paths the list of rulesets shows: the choice where there is one, else what the engine resolved. */
+function rulesetPaths(catalog) {
+  const chosen = rulesList(catalog?.choice);
+  return chosen.length ? chosen : rulesList(catalog?.rulesets).map((r) => r.path);
+}
+
+/** Where the rules come from: the rulesets in the order they count, and the buttons that choose others for this app. */
+function drawRulesSets(id, catalog) {
+  rulesUi.sets.hidden = !catalog;
+  if (!catalog) return;
+  const chosen = rulesList(catalog.choice).length > 0;
+  const paths = rulesetPaths(catalog);
+  const known = rulesList(catalog.rulesets);
+  rulesUi.setsTitle.textContent = t("rules.sets.title", { n: paths.length });
+  // An engine from before `--ruleset=` answers with the project's own list and says nothing about it.
+  const old = chosen && catalog.available === true && catalog.rulesets_named !== true;
+  const note = old ? t("rules.sets.old") : chosen ? t("rules.sets.chosen") : t("rules.sets.own");
+  rulesUi.setsNote.textContent = paths.length > 1 ? `${note} ${t("rules.sets.order")}` : note;
+  rulesUi.setsList.replaceChildren();
+  paths.forEach((path, i) => {
+    const ruleset = known.find((r) => r.path === path || r.trust?.real === path) ?? { path };
+    const name = rulesetName(ruleset);
+    const row = node("div", "rules-sets-row");
+    row.append(node("strong", null, name), node("span", "rules-sets-path", path));
+    if (i > 0) {
+      const up = node("button", "addbox-secondary", "↑");
+      up.type = "button";
+      up.setAttribute("aria-label", t("rules.sets.up", { name }));
+      up.title = t("rules.sets.up", { name });
+      // named by the path and not by the place: after the move the focus is on the row that moved
+      up.dataset.fk = "set-up:" + path;
+      up.addEventListener("click", () => {
+        const next = [...paths];
+        [next[i - 1], next[i]] = [next[i], next[i - 1]];
+        void chooseRulesets(id, next);
+      });
+      row.append(up);
+    }
+    // The last one stays: an empty choice is the way back to the project's own list, which has its own button.
+    if (paths.length > 1) {
+      const drop = node("button", "addbox-secondary", t("rules.sets.drop.short"));
+      drop.type = "button";
+      drop.setAttribute("aria-label", t("rules.sets.drop", { name }));
+      drop.dataset.fk = "set-drop:" + path;
+      drop.addEventListener("click", () => void chooseRulesets(id, paths.filter((p) => p !== path)));
+      row.append(drop);
+    }
+    const li = node("li");
+    li.append(row);
+    rulesUi.setsList.append(li);
+  });
+  rulesUi.setsReset.hidden = !chosen;
+  rulesUi.setsCopy.hidden = !chosen;
+}
+
+/** Choose the rulesets of project `id` for this app (an empty list: the project's own) and read the rules again. */
+async function chooseRulesets(id, paths) {
+  try {
+    await invoke("rules_choose", { id, paths });
+  } catch (e) {
+    say(errorText(e));
+    return;
+  }
+  rulesOf(id).catalog = null;
+  if (id !== view.selectedId) return;
+  await renderRules(true);
+  // The button that was pressed can be gone now (the row was taken out, or is the first one): the keyboard goes on
+  // beside the list instead of at the top of the window.
+  if (document.activeElement === document.body && !rulesUi.sets.hidden) rulesUi.setsAdd.focus();
+}
+
+rulesUi.setsAdd.addEventListener("click", async () => {
+  const id = view.selectedId;
+  if (!id) return;
+  try {
+    const dir = await open({ directory: true, multiple: false, title: t("rules.sets.pick") });
+    if (dir) await chooseRulesets(id, [...rulesetPaths(rulesOf(id).catalog), dir]);
+  } catch (e) {
+    say(errorText(e));
+  }
+});
+
+rulesUi.setsReset.addEventListener("click", () => {
+  if (view.selectedId) void chooseRulesets(view.selectedId, []);
+});
+
+rulesUi.setsCopy.addEventListener("click", async () => {
+  const id = view.selectedId;
+  if (!id) return;
+  try {
+    await navigator.clipboard.writeText(setupLine(rulesetPaths(rulesOf(id).catalog)));
+    say(t("rules.sets.copied"));
+  } catch (e) {
+    say(errorText(e));
+  }
+});
 
 /** The rulesets that bring code, and what this machine thinks of each. */
 function drawRulesTrust(id, catalog) {
@@ -5174,6 +5286,10 @@ function ruleRow(id, st, rule, order) {
   const title = node("button", "rules-title", "");
   title.type = "button";
   title.append(node("span", "rules-id", rule.id), node("span", "rules-text", titleOf(rule)));
+  // By file the head of the group names the ruleset; by family the row has to say where its rule comes from.
+  const sets = rulesList(st.catalog?.rulesets);
+  const from = st.grouping === "family" && sets.length > 1 ? rulesetOf(rule.source_file, sets) : null;
+  if (from) title.append(node("span", "rules-trust-by", rulesetName(from)));
   title.setAttribute("aria-expanded", String(st.open.has(rule.id)));
   title.dataset.fk = "title:" + rule.id;
   title.addEventListener("click", () => {

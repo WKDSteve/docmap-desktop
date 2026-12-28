@@ -423,6 +423,16 @@ says so in place of the list. The list comes from the engine, the same code
 `:Rules check` runs in Neovim; the first look at a project starts the engine,
 which takes a few seconds on Windows. **Read again** asks it anew.
 
+**Rulesets** under the summary opens the list of the rulesets with their folders, in the order they count: if two of them
+have a rule with the same id, the rule of the upper one applies, and a line below says which file counts and which
+does not. **Add a ruleset or vault…** takes the folder of a ruleset, or of a vault (a folder with `rulesets/`), whose
+rulesets are added one by one; the arrow moves one up, **Take out** drops it. That choice is kept in this app on this
+machine (`rules-choice.json` in its settings folder), replaces the project's own list for the list, the runs and the
+agent runs, and writes nothing into the project; gates and waivers stay the project's. Neovim and the CI do not know
+it: **Copy for Neovim** copies the `setup()` line of `rules.nvim` with the same rulesets, for the same result there.
+**Back to the project's own list** forgets the choice. A chosen ruleset is not a trusted one, see below. It needs a
+docmap engine that takes `--ruleset=`; with an older one the tab says so and shows the project's own list.
+
 A rule is either **automated** (it has a check the engine can run: a grep, a
 file that must exist, a key that must be absent, a Lua predicate) or **manual**
 (somebody has to read the code). In a real ruleset most rules are manual, so the

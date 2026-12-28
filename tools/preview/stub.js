@@ -504,9 +504,15 @@ const R = {
         reason: "no ruleset is configured: name one in the project's .rules.json (rulesets), or set a vault"
       };
     }
+    const others = RULES_CHOICE.filter((path) => path !== RULESET).map((path) => ({
+      name: path, origin: "call", path, trusted: false,
+      trust: { state: "untrusted", real: path, predicates: 0, by: null, at: null, problem: null }
+    }));
     return {
       available: true,
-      rulesets: [{
+      choice: [...RULES_CHOICE],
+      rulesets_named: RULES_CHOICE.length > 0,
+      rulesets: [...others, {
         name: "../ruleset", origin: "project", path: RULESET, trusted: RULES_TRUSTED,
         trust: {
           state: RULES_TRUSTED ? "trusted" : "untrusted", real: RULESET, predicates: 2,
@@ -520,6 +526,7 @@ const R = {
       warnings: ["project .rules.json: a rulesets entry leaves the project folder; it is used, but its lua_predicate checks do not run, see trust"]
     };
   },
+  rules_choose: (a) => { RULES_CHOICE = [...a.paths]; return null; },
   rules_run: (a) => {
     const asked = String(a.selection || "").split(",");
     const verdict = {
@@ -676,6 +683,8 @@ const R = {
 // The seeded ruleset of the Rules tab (see `R.rules_catalog`).
 const RULESET = "E:/repos/shared-rules/lua";
 let RULES_TRUSTED = false;
+/** The rulesets chosen in the app (`rules_choose`), empty: the project's own list. */
+let RULES_CHOICE = [];
 const SEEDED_RULES = [
   ["D-01", "deps.md", "Loading", "grep", "`D-01` — no require() inside a loop"],
   ["D-02", "deps.md", "Loading", null, "`D-02` — a module names every dependency it loads at its top"],

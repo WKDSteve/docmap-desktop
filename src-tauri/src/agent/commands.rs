@@ -49,7 +49,10 @@ fn root_of_run(
 fn engine(app: &tauri::AppHandle) -> Result<Arc<dyn Engine>, AppError> {
     let info = crate::engine_info(app.clone())?;
     let path = info.path.ok_or_else(|| AppError::new("err.engine.none"))?;
-    Ok(Arc::new(CliEngine::new(path, info.grammars)?))
+    let choice = crate::rules::commands::choice_file(app)?;
+    Ok(Arc::new(
+        CliEngine::new(path, info.grammars)?.with_choice(choice),
+    ))
 }
 
 fn client(app: &tauri::AppHandle) -> Result<Client, AppError> {
@@ -206,7 +209,7 @@ pub fn agent_freshness(
 fn judge(app: &tauri::AppHandle) -> Result<CliJudge, AppError> {
     let info = crate::engine_info(app.clone())?;
     let path = info.path.ok_or_else(|| AppError::new("err.engine.none"))?;
-    CliJudge::new(path, info.grammars)
+    Ok(CliJudge::new(path, info.grammars)?.with_choice(crate::rules::commands::choice_file(app)?))
 }
 
 /// Accept the proposal about `rule` of run `run_id` as the rule's verdict:

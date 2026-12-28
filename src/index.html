@@ -313,6 +313,18 @@
           <button id="rules-refresh" type="button" class="addbox-secondary" data-i18n="rules.refresh">Read again</button>
         </header>
         <p id="rules-state" class="rules-note" role="status"></p>
+        <!-- Which rulesets the rules come from, in the order they count, and another choice of them for this app
+             (`rules_choose`). There without a catalog too: a choice that leads to none can be taken back. -->
+        <details id="rules-sets" class="rules-sets" hidden>
+          <summary id="rules-sets-title"></summary>
+          <p id="rules-sets-note" class="rules-note"></p>
+          <ol id="rules-sets-list" class="rules-sets-list" aria-labelledby="rules-sets-title"></ol>
+          <div class="rules-sets-bar">
+            <button id="rules-sets-add" type="button" class="addbox-secondary" data-i18n="rules.sets.add">Add a ruleset or vault…</button>
+            <button id="rules-sets-reset" type="button" class="addbox-secondary" data-i18n="rules.sets.reset" hidden>Back to the project's own list</button>
+            <button id="rules-sets-copy" type="button" class="addbox-secondary" data-i18n="rules.sets.copy" hidden>Copy for Neovim</button>
+          </div>
+        </details>
         <!-- The rulesets whose predicate checks are code, and whether this
              machine trusts them. Only there when a ruleset has such rules. -->
         <div id="rules-trust" class="rules-trust" hidden></div>

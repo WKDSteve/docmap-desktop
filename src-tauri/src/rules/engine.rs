@@ -13,7 +13,7 @@
 //! [`Routes`] is the seam: the real one starts the binary, the tests bring a
 //! canned one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -53,6 +53,8 @@ pub struct CliRoutes {
     /// vault a user names in `RULES_VAULT` is theirs to name. A test empties that variable, so
     /// its fixture is the only ruleset there is.
     env: Vec<(String, String)>,
+    /// Where the chosen rulesets are kept (`choice.rs`); `None`: the engine resolves them.
+    choice: Option<PathBuf>,
     /// `rules/judged` is among its routes (an engine from before it has the
     /// rules without it).
     judged: bool,
@@ -77,9 +79,16 @@ impl CliRoutes {
             program,
             grammars,
             env: Vec::new(),
+            choice: None,
             judged,
             checklist,
         })
+    }
+
+    /// The same engine, told the rulesets that are chosen in `file` for the project it is asked about.
+    pub fn with_choice(mut self, file: PathBuf) -> CliRoutes {
+        self.choice = Some(file);
+        self
     }
 
     /// The same engine with `name` set to `value` for every call.
@@ -97,6 +106,10 @@ impl CliRoutes {
         limit: Duration,
         memory: Option<u64>,
     ) -> Result<Value, AppError> {
+        let chosen = match &self.choice {
+            Some(file) => super::choice::flags(file, root)?,
+            None => Vec::new(),
+        };
         let mut cmd = crate::agent::engine::command(
             "docmap-desktop rules tab",
             &self.program,
@@ -105,6 +118,7 @@ impl CliRoutes {
         cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd.arg(root)
             .arg(format!("--api={route}"))
+            .args(chosen)
             .args(flags)
             .memory(memory);
         let out = proc::run(&cmd, limit).map_err(|e| match e {

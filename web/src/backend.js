@@ -49,6 +49,7 @@ export const UNAVAILABLE = [
   // The Rules tab: the catalog, the run and the trust store need the engine as a program and files outside the
   // picked folder (the rulesets). The tab is hidden here (hidden.js).
   'rules_catalog',
+  'rules_choose',
   'rules_run',
   'rules_trust_preview',
   'rules_trust_grant',

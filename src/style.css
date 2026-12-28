@@ -3018,6 +3018,41 @@ body.has-bar {
   display: none;
 }
 
+.rules-sets {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.rules-sets > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.rules-sets-list {
+  margin: 0 0 6px;
+  padding-inline-start: 2em;
+}
+
+.rules-sets-list li {
+  padding: 3px 0;
+}
+
+.rules-sets-row,
+.rules-sets-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.rules-sets-path {
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .rules-trust {
   margin: 0 0 8px;
   padding: 8px 10px;

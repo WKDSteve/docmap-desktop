@@ -16,7 +16,7 @@
 //! The engine's answers are read leniently where its JSON encoder is: an empty
 //! Lua table may arrive as `{}` instead of `[]`, so every list accepts both.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -308,6 +308,8 @@ pub struct CliEngine {
     /// `rules-attach` is among its capabilities (an engine from before the
     /// chat has the agent functions without it).
     attach: bool,
+    /// Where the chosen rulesets are kept, as in `rules/engine.rs`.
+    choice: Option<PathBuf>,
 }
 
 impl CliEngine {
@@ -327,7 +329,14 @@ impl CliEngine {
             grammars,
             env: Vec::new(),
             attach,
+            choice: None,
         })
+    }
+
+    /// The same engine, told the rulesets that are chosen in `file` for the project it is asked about.
+    pub fn with_choice(mut self, file: PathBuf) -> CliEngine {
+        self.choice = Some(file);
+        self
     }
 
     /// The same engine with `name` set to `value` for every call.
@@ -349,6 +358,9 @@ impl CliEngine {
 
     fn call(&self, root: &Path, route: &str, flags: &[String]) -> Result<Value, AppError> {
         let mut cmd = self.command();
+        if let Some(file) = &self.choice {
+            cmd.args(crate::rules::choice::flags(file, root)?);
+        }
         cmd.arg(root).arg(format!("--api={route}")).args(flags);
         let out = proc::run(&cmd, CALL_TIMEOUT).map_err(|e| e.into_app(&self.program))?;
         if !out.success() {
@@ -457,9 +469,16 @@ impl CliJudge {
                 grammars,
                 env: Vec::new(),
                 attach: has("rules-attach"),
+                choice: None,
             },
             model: routes.iter().any(|r| r == CHECKLIST_ROUTE),
         })
+    }
+
+    /// As [`CliEngine::with_choice`].
+    pub fn with_choice(mut self, file: PathBuf) -> CliJudge {
+        self.engine = self.engine.with_choice(file);
+        self
     }
 
     /// As [`CliEngine::with_env`].
@@ -568,7 +587,7 @@ fn written(v: Value) -> Result<Value, AppError> {
 /// the engine's "cannot be read" stops the run ([`answer_unreadable`]). A relative name beside a working directory
 /// does not help: the engine changes its directory while it walks the project and finds its way back through the
 /// same code page.
-pub(crate) fn answer_arg(path: &Path) -> std::path::PathBuf {
+pub(crate) fn answer_arg(path: &Path) -> PathBuf {
     if path.to_str().is_some_and(str::is_ascii) {
         return path.to_path_buf();
     }
@@ -577,7 +596,7 @@ pub(crate) fn answer_arg(path: &Path) -> std::path::PathBuf {
 
 /// The 8.3 form of an existing `path`, when it is plain ASCII.
 #[cfg(windows)]
-fn short_ascii(path: &Path) -> Option<std::path::PathBuf> {
+fn short_ascii(path: &Path) -> Option<PathBuf> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
     #[link(name = "kernel32")]
@@ -599,7 +618,7 @@ fn short_ascii(path: &Path) -> Option<std::path::PathBuf> {
 }
 
 #[cfg(not(windows))]
-fn short_ascii(_path: &Path) -> Option<std::path::PathBuf> {
+fn short_ascii(_path: &Path) -> Option<PathBuf> {
     None
 }
 
@@ -697,6 +716,7 @@ mod tests {
             grammars: None,
             env: Vec::new(),
             attach: true,
+            choice: None,
         };
         let vault = |cmd: &proc::Cmd| {
             cmd.get_envs()
@@ -712,6 +732,63 @@ mod tests {
         }
         .with_env("RULES_VAULT", "");
         assert_eq!(vault(&writer.engine.command()).as_deref(), Some(""));
+    }
+
+    /// An engine that writes its arguments to `args.txt` next to it and answers `{}`.
+    fn telling_engine(dir: &Path) -> String {
+        #[cfg(windows)]
+        let (name, body) = (
+            "engine.cmd",
+            "@echo off\r\necho %*>>\"%~dp0args.txt\"\r\necho {}\r\n",
+        );
+        #[cfg(not(windows))]
+        let (name, body) = (
+            "engine.sh",
+            "#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/args.txt\"\necho '{}'\n",
+        );
+        let file = dir.join(name);
+        std::fs::write(&file, body).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        file.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn the_chosen_rulesets_reach_every_call_of_the_project_and_no_other() {
+        let dir = crate::testutil::fresh_dir("docmap-choice-args");
+        let (project, other) = (dir.join("project"), dir.join("other"));
+        let ruleset = dir.join("ruleset-one");
+        for folder in [&project, &other, &ruleset] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let file = dir.join("rules-choice.json");
+        crate::rules::choice::set(&file, &project, &[ruleset.to_string_lossy().into_owned()])
+            .unwrap();
+        let engine = CliEngine {
+            program: telling_engine(&dir),
+            grammars: None,
+            env: Vec::new(),
+            attach: true,
+            choice: None,
+        }
+        .with_choice(file.clone());
+        engine.call(&project, "rules/plan", &[]).unwrap();
+        engine.call(&other, "rules/plan", &[]).unwrap();
+        let told = std::fs::read_to_string(dir.join("args.txt")).unwrap();
+        let lines: Vec<&str> = told.lines().collect();
+        assert!(
+            lines[0].contains("--ruleset=") && lines[0].contains("ruleset-one"),
+            "{told}"
+        );
+        assert!(!lines[1].contains("--ruleset="), "{told}");
+
+        // a list that cannot be read stops the call: the rules of another list would look like the chosen ones
+        std::fs::write(&file, "{").unwrap();
+        let refused = engine.call(&project, "rules/plan", &[]).unwrap_err();
+        assert_eq!(refused.key(), "err.rules.choiceStore");
     }
 
     // The map page asked `--capabilities` before every request: two processes

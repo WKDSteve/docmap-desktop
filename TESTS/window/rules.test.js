@@ -10,6 +10,10 @@ import {
   visibleRules,
   laneCounts,
   fileLabel,
+  duplicateRule,
+  rulesetName,
+  rulesetOf,
+  setupLine,
   groupRules,
   orderedIds,
   checkState,
@@ -327,4 +331,24 @@ test("a project is trusted when a ruleset was trusted by hand and none is left t
   assert.equal(rulesTrusted(cat()), false);
   assert.equal(rulesTrusted({ ...cat(trusted), available: false }), false);
   assert.equal(rulesTrusted(null), false);
+});
+
+test("a rule names the ruleset it lies in, the deepest one", () => {
+  const sets = [{ name: "@vault/lua", path: "E:/v/rulesets/lua" }, { name: "../own", path: "E:\\v\\rulesets\\lua\\own\\" }];
+  assert.equal(rulesetName(rulesetOf("e:/V/rulesets/lua/a.md", sets)), "lua");
+  assert.equal(rulesetName(rulesetOf("E:/v/rulesets/lua/own/a.md", sets)), "own");
+  assert.equal(rulesetOf("E:/v/rulesets/luau/a.md", sets), null);
+  assert.equal(rulesetName({ path: "/home/me/rules/" }), "rules");
+});
+
+test("the engine's line about an id in two rulesets is taken apart, any other is not", () => {
+  assert.deepEqual(duplicateRule("duplicate rule id X-ONE: E:/a b/R.md:11 and E:/c/R.md:3"), {
+    id: "X-ONE", wins: "E:/a b/R.md", loses: "E:/c/R.md"
+  });
+  assert.equal(duplicateRule("duplicate rule id X-ONE: E:/a/R.md:11 and E:/c/X-ONE.md (retired)"), null);
+  assert.equal(duplicateRule("E:/a/R.md:162: rule L-99: invalid agent field"), null);
+});
+
+test("the line for Neovim names the rulesets in their order", () => {
+  assert.equal(setupLine(["E:/b", 'E:/a "x"']), 'require("rules").setup({ rulesets = { "E:/b", "E:/a \\"x\\"" } })');
 });

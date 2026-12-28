@@ -210,6 +210,9 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("err.rules.trustStore", "{path} is not readable as the list of trusted rulesets, so no ruleset is trusted. Repair the file or delete it"),
     ("err.rules.trustTooLarge", "{path} is too large to be trusted as a ruleset (more than {files} files or {mb} MB)"),
     ("err.rules.trustChanged", "{path} changed while it was shown. Look at it again before you trust it"),
+    ("err.rules.choiceStore", "{path} is not readable as the list of chosen rulesets. Repair the file or delete it"),
+    ("err.rules.choiceEmpty", "{path} has no ruleset in its rulesets folder"),
+    ("err.rules.choiceMany", "A project can use at most {n} rulesets"),
     ("err.rules.notRuleset", "{path} is not a ruleset of this project"),
     ("err.rules.noPredicate", "{rule} is not a rule with a predicate in this project"),
     // Everything else the window asks for.
@@ -469,6 +472,7 @@ mod tests {
         ("proc.rs", include_str!("proc.rs")),
         ("report.rs", include_str!("report.rs")),
         ("rules/mod.rs", include_str!("rules/mod.rs")),
+        ("rules/choice.rs", include_str!("rules/choice.rs")),
         ("rules/commands.rs", include_str!("rules/commands.rs")),
         ("rules/engine.rs", include_str!("rules/engine.rs")),
         ("rules/judged.rs", include_str!("rules/judged.rs")),

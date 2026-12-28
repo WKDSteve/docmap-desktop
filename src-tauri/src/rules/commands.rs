@@ -22,6 +22,7 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
+use super::choice;
 use super::engine::{CliRoutes, Routes};
 use super::tab::{self, PredicateSource, TrustPreview};
 use super::trust;
@@ -116,7 +117,12 @@ fn project_root(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, AppError> {
 fn routes(app: &tauri::AppHandle) -> Result<CliRoutes, AppError> {
     let info = crate::engine_info(app.clone())?;
     let path = info.path.ok_or_else(|| AppError::new("err.engine.none"))?;
-    CliRoutes::new(path, info.grammars)
+    Ok(CliRoutes::new(path, info.grammars)?.with_choice(choice_file(app)?))
+}
+
+/// Where the chosen rulesets are kept: in the app's own settings folder.
+pub(crate) fn choice_file(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
+    Ok(crate::config_dir(app)?.join(choice::CHOICE_FILE))
 }
 
 /// The store's file: in the app's own settings folder, never in a project.
@@ -125,7 +131,9 @@ fn store_file(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
 }
 
 /// Every rule of the project's rulesets, with this machine's trust per
-/// ruleset. Always asks the engine.
+/// ruleset. Always asks the engine. `choice` are the rulesets chosen in this
+/// app, empty where nobody chose any; it is there without a catalog too, so
+/// that a choice that leads to none can be taken back.
 #[tauri::command(async)]
 pub fn rules_catalog(app: tauri::AppHandle, id: String) -> Result<Value, AppError> {
     let root = project_root(&app, &id)?;
@@ -134,7 +142,29 @@ pub fn rules_catalog(app: tauri::AppHandle, id: String) -> Result<Value, AppErro
         engine: &engine,
         reuse: false,
     };
-    tab::catalog(&look, &root, &store_file(&app)?)
+    let mut v = tab::catalog(&look, &root, &store_file(&app)?)?;
+    if let Some(obj) = v.as_object_mut() {
+        let chosen = choice::of(&choice_file(&app)?, &root)?;
+        obj.insert("choice".into(), serde_json::json!(chosen));
+    }
+    Ok(v)
+}
+
+/// Choose the rulesets of the project in this app, in the order they count; an
+/// empty list goes back to `.rules.json` or the vault. Writes nothing into the
+/// project and trusts nothing.
+#[tauri::command(async)]
+pub fn rules_choose(app: tauri::AppHandle, id: String, paths: Vec<String>) -> Result<(), AppError> {
+    let root = project_root(&app, &id)?;
+    let _one = STORE.lock().map_err(|_| AppError::new("err.lock"))?;
+    choice::set(&choice_file(&app)?, &root, &paths)?;
+    // the kept catalog is that of the other list
+    if let Ok(mut kept) = KEPT.lock() {
+        if let Some(map) = kept.as_mut() {
+            map.remove(&root);
+        }
+    }
+    Ok(())
 }
 
 /// The mechanical run of `selection` (rule ids, families, `gate:<name>`), in

@@ -298,6 +298,7 @@ fn main() {
             agent::commands::agent_chat_cancel,
             agent::commands::agent_chat_propose,
             rules::commands::rules_catalog,
+            rules::commands::rules_choose,
             rules::commands::rules_run,
             rules::commands::rules_trust_preview,
             rules::commands::rules_trust_grant,

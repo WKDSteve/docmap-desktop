@@ -1210,8 +1210,8 @@ docmap.nvim commit it was checked against, the artifact schemas this app
 reads (7 and 8) and the routes the window asks for. The row compares the
 engine's own answer with those lines:
 
-- `schema 7, as checked`, or 8 — in step.
-- **This engine writes schema 9; this app was checked against 7** — the
+- `schema 8, as checked` — in step. An engine that still writes 7 is too.
+- **This engine writes schema 9; this app was checked against 8** — the
   engine is newer. Its maps may lack a field this window reads (a schema bump
   is allowed to remove one), so update the app.
 - **This engine writes schema 6…** — the engine is older. Update the engine,

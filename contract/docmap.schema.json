@@ -99,6 +99,7 @@
       "propertyNames": {
         "examples": [
           "binding-conflict",
+          "bridge-orphan",
           "consumer-require-missing",
           "dead-function",
           "dead-readme-link",

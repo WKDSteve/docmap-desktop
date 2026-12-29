@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/WKDSteve/docmap.nvim/main/docs/docmap.schema.json",
+  "source": ["src", "src-tauri/src", "web/src"],
+  "exclude": ["./src/lib/i18n-catalogs.js"],
+  "checks": {
+    "missing-module-tag": false
+  }
+}

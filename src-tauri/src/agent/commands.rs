@@ -65,6 +65,12 @@ fn client(app: &tauri::AppHandle) -> Result<Client, AppError> {
 /// Read, or set, the address ai-desktop is reached at. An empty value goes
 /// back to the default. Only an address on this machine is accepted (see
 /// `client::check_url`); the stored value is the normalised one.
+///
+/// Nothing in the window calls it, so the map reports it (`bridge-orphan`).
+/// It stays: it is the only writer of the setting beside the workspace file
+/// itself, and the sheets of the agent run use it to point the real window
+/// at a port nobody listens on (`TESTS/sheets/rules-run-*.sheet.lua`,
+/// `checklist-items.sheet.lua`).
 #[tauri::command(async)]
 pub fn agent_url(app: tauri::AppHandle, set: Option<String>) -> Result<String, AppError> {
     if let Some(value) = set {

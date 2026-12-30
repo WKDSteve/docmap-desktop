@@ -12,8 +12,14 @@ const TEXTS = {
       'a map you generate lives in this tab until you close it; a map that already lies in the folder is shown as it is. ' +
       'Not part of it: the git history (History, checklist status), telemetry and loaded modules of a Neovim session, ' +
       'rule runs with an agent, statistics, opening a file in an editor, clone from a URL, GitHub lists and traffic, ' +
-      'the documentation links, and exporting a diagram. A map generated here has no facts per function (functions, ' +
-      'calls, complexity): they need a parser the page does not carry. A map that lies in the folder has them.',
+      'the documentation links, and exporting a diagram.',
+    'strip.parser':
+      'A map generated here has facts per function (functions, calls, complexity) for {languages}: the page carries the ' +
+      'parsers of these languages. For any other language it has the modules and their requires.',
+    'strip.parser.none':
+      'A map generated here has no facts per function (functions, calls, complexity): the parser did not start. ' +
+      'A map that lies in the folder has them.',
+    'parser.failed': 'The parser did not start for every language',
     'access.one': '1 folder waits for your permission: the browser asks again after it was restarted.',
     'access.many': '{n} folders wait for your permission: the browser asks again after it was restarted.',
     'access.allow': 'Allow access',
@@ -37,9 +43,14 @@ const TEXTS = {
       'Eine erzeugte Karte lebt in diesem Tab, bis du ihn schließt; eine Karte, die schon im Ordner liegt, wird gezeigt, wie sie ist. ' +
       'Nicht dabei: der Git-Verlauf (History, Status der Checkliste), Telemetrie und geladene Module einer Neovim-Sitzung, ' +
       'Regel-Läufe mit einem Agenten, die Statistik, das Öffnen einer Datei im Editor, Klonen von einer URL, GitHub-Listen und Traffic, ' +
-      'die Links zur Dokumentation und der Export eines Diagramms. Eine hier erzeugte Karte hat keine Angaben je Funktion ' +
-      '(Funktionen, Aufrufe, Komplexität): Die brauchen einen Parser, den die Seite nicht mitbringt. Eine Karte, die im ' +
-      'Ordner liegt, hat sie.',
+      'die Links zur Dokumentation und der Export eines Diagramms.',
+    'strip.parser':
+      'Eine hier erzeugte Karte hat Angaben je Funktion (Funktionen, Aufrufe, Komplexität) für {languages}: Die Parser ' +
+      'dieser Sprachen bringt die Seite mit. Für jede andere Sprache hat sie die Module und ihre Requires.',
+    'strip.parser.none':
+      'Eine hier erzeugte Karte hat keine Angaben je Funktion (Funktionen, Aufrufe, Komplexität): Der Parser ist nicht ' +
+      'gestartet. Eine Karte, die im Ordner liegt, hat sie.',
+    'parser.failed': 'Der Parser ist nicht für jede Sprache gestartet',
     'access.one': '1 Ordner wartet auf deine Erlaubnis: Der Browser fragt nach seinem Neustart wieder.',
     'access.many': '{n} Ordner warten auf deine Erlaubnis: Der Browser fragt nach seinem Neustart wieder.',
     'access.allow': 'Zugriff erlauben',
@@ -56,6 +67,13 @@ const TEXTS = {
     'start.failed': 'Die Engine ist nicht gestartet',
   },
 };
+
+/** How a language is written; the grammar's own name stands for one that is not here. */
+const LANGUAGE_NAMES = /** @type {Record<string, string>} */ ({ lua: 'Lua', javascript: 'JavaScript', typescript: 'TypeScript', tsx: 'TSX' });
+
+/** The names of grammars as a list in a sentence. @param {string[]} grammars @param {string} locale */
+export const languageNames = (grammars, locale) =>
+  new Intl.ListFormat(locale, { type: 'conjunction' }).format(grammars.map((g) => LANGUAGE_NAMES[g] ?? g));
 
 /** The languages this file has. */
 export const LOCALES = Object.keys(TEXTS);

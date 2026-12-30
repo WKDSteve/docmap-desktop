@@ -108,18 +108,30 @@ const HANDLERS = {
   search: (e, { root, mapDir, ask }) => ({ value: vmfs.searchFiles(/** @type {vmfs.Fs} */ (e.fs), root, mapDir, ask) }),
 };
 
+/**
+ * The requests that run the engine's own code. They wait for the parser when the page announced one at `init`: the
+ * engine parses its queries while its modules load, so a parser that comes later than the first answer comes too late.
+ * Everything else (reading files, showing a map that lies in the folder) does not wait.
+ */
+const WITH_PARSER = new Set(['generate', 'api', 'capabilities']);
+
 /** The requests that name no project. */
 const ROOTLESS = new Set(['capabilities']);
 
 /**
  * @param {{ fetch: typeof fetch, postMessage(message: any, transfer?: Transferable[]): void, onmessage: any }} scope
- * @param {{ factory?: () => any, LuaFactory?: any }} [options]
+ * @param {{ factory?: () => any, LuaFactory?: any,
+ *   createParser?: (parts: any) => Promise<import('./parser.js').WebParser> }} [options]
  *   `factory` is the VM factory of a test in Node (the stock one); the browser's loads the WASM from the bytes of
- *   `init`.
+ *   `init`. `createParser` makes the parser (parser.js); handed in, because the page's own script takes a name from this
+ *   file and must not carry the parser with it.
  */
 export function startWorker(scope, options = {}) {
   /** @type {Promise<WebEngine> | null} */
   let engine = null;
+  /** Done when the parser is there, or is known not to come. @type {Promise<void>} */
+  let parserSettled = Promise.resolve();
+  let settleParser = () => {};
   /** @param {any} reply @param {Transferable[]} [transfer] */
   const post = (reply, transfer) => scope.postMessage(reply, transfer ?? []);
 
@@ -130,6 +142,11 @@ export function startWorker(scope, options = {}) {
       if (engine) {
         post({ type: 'error', message: 'the engine is already started (one init per worker)' });
         return;
+      }
+      if (msg.parser) {
+        parserSettled = new Promise((resolve) => {
+          settleParser = resolve;
+        });
       }
       const t0 = performance.now();
       if (msg.wasm) serveEmbeddedWasm(scope, msg.wasm);
@@ -146,6 +163,23 @@ export function startWorker(scope, options = {}) {
       }
       return;
     }
+    if (msg.type === 'parser') {
+      // The parser of the engine: `{ runtime, grammars }`, or nothing when the page could not unpack it. Whatever comes
+      // of it, the engine goes on: without a parser it writes the map of the modules.
+      try {
+        const e = await engine;
+        if (!e) throw new Error('the engine is not started (init first)');
+        if (!msg.args?.runtime || !options.createParser) throw new Error('there is no parser');
+        const parser = await options.createParser(msg.args);
+        if (parser.languages.size > 0) e.useParser(parser);
+        post({ id: msg.id, ok: true, value: { languages: [...parser.languages.keys()], failed: parser.failed } });
+      } catch (err) {
+        post({ id: msg.id, ok: false, message: String(err instanceof Error ? err.message : err) });
+      } finally {
+        settleParser();
+      }
+      return;
+    }
     const handler = HANDLERS[msg.type];
     if (!handler) {
       post({ id: msg.id, ok: false, message: `unknown request: ${String(msg.type)}` });
@@ -157,6 +191,7 @@ export function startWorker(scope, options = {}) {
     }
     try {
       const e = await engine;
+      if (WITH_PARSER.has(msg.type)) await parserSettled;
       const root = msg.args?.root ?? msg.args?.request?.root;
       if (!ROOTLESS.has(msg.type) && !projectRoot(root)) {
         throw new Error(`not the root of a project: ${JSON.stringify(root)}`);

@@ -9,6 +9,8 @@ test('the page starts its engine in this browser, with the way in to a folder th
   await page.goto(pageUrl());
   // The engine answers: a worker made from a blob, WebAssembly and the unpacking of the parts all work.
   await expect(page.locator('#engine-summary')).not.toBeEmpty({ timeout: 30_000 });
+  // The parser too: a second WebAssembly module, and the grammars it links in at run time.
+  await expect(page.locator('.web-strip-details')).toContainText('for Lua, JavaScript, TypeScript, and TSX', { timeout: 30_000 });
   const apis = await page.evaluate(() => ({
     picker: typeof window.showDirectoryPicker === 'function',
     input: 'webkitdirectory' in document.createElement('input'),

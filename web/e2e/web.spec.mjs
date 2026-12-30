@@ -1,9 +1,11 @@
 // The built file itself, opened from disk in Chrome: what a person does with it, and what the page must never do.
 
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { idbWrites, spyOnIndexedDb } from 'appkit-web/e2e';
-import { addProject, fakeFolders, filesOf, mapFrame, pageUrl, violations, watchPage } from './page.mjs';
+import { FILE, addProject, fakeFolders, filesOf, mapFrame, pageUrl, violations, watchPage } from './page.mjs';
 
 const GIT = { '.git/HEAD': 'ref: refs/heads/main\n' };
 const SAMPLE = { ...filesOf(), ...GIT };
@@ -102,6 +104,47 @@ test('a folder is added, mapped in the page and shown; nothing leaves the page a
   expect([...new Set(writes.map((w) => w.db))]).toEqual(['docmap-web']);
   // What is kept is the list of folders, never the content of one.
   for (const w of writes) expect(w.json).not.toContain('entry of the sample project');
+});
+
+test('a map made in the page draws a function with its calls, and the page says for which languages it can', async ({ page }) => {
+  const seen = await watchPage(page);
+  await fakeFolders(page, { sample: SAMPLE });
+  await page.goto(pageUrl());
+  await addAndWait(page, 'sample', 'sample');
+  const frame = mapFrame(page);
+  await frame.getByRole('button', { name: 'Calls', exact: true }).click();
+  await expect(frame.getByText('M.greet(name)').first()).toBeVisible();
+  await expect(frame.getByText('M.trim(s)').first()).toBeVisible();
+  // `greet` calls `util.trim` and `util.join`: two edges between functions, each with the line of the call.
+  const calls = frame.locator('.hedge-call[data-from="lua/sample#M.greet"]');
+  await expect(calls).toHaveCount(2);
+  await expect(frame.locator('.hedge-call[data-to="lua/sample/util.lua#M.trim"] title')).toHaveText('call, line 16');
+  // The strip names the languages, and the panel of the engine counts the same four (assembly needs no parser).
+  await page.locator('.web-strip-summary').click();
+  await expect(page.locator('.web-strip-details')).toContainText('(functions, calls, complexity) for Lua, JavaScript, TypeScript, and TSX');
+  await expect(page.locator('#engine-summary')).toHaveText(/^5 of \d+ grammars$/);
+  await page.locator('#engine').locator('summary').click();
+  await expect(page.locator('#engine-state')).toContainText('lua, javascript, typescript, tsx');
+  await expect(page.locator('#engine-grammars')).toBeHidden();
+  expect(seen.requests).toEqual([]);
+  expect(seen.errors).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('without its parser the page still maps the modules, and says what is missing', async ({ page }, info) => {
+  // The page with a parser part that is no gzip: the engine starts all the same.
+  const whole = readFileSync(FILE, 'utf8');
+  const broken = whole.replace(/(<script id="parser"[^>]*>)[^<]*/, '$1AAAA');
+  expect(broken.length).toBeLessThan(whole.length);
+  const file = info.outputPath('docmap.html');
+  writeFileSync(file, broken);
+  await fakeFolders(page, { sample: SAMPLE });
+  await page.goto(pathToFileURL(file).href);
+  await expect(page.locator('#web-strip')).toContainText('The parser did not start for every language', { timeout: 30_000 });
+  await addAndWait(page, 'sample', 'sample');
+  await expect(mapFrame(page).locator('body')).toContainText('1 modules');
+  await page.locator('.web-strip-summary').click();
+  await expect(page.locator('.web-strip-details')).toContainText('has no facts per function');
 });
 
 test('a menu opened by a click closes with Escape, and stays inside a narrow window', async ({ page }) => {

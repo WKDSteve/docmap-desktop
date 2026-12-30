@@ -12,7 +12,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,30 +35,39 @@ const ROOT = '/w/p1/sample';
  */
 export const notInPage = (route) => /^(rules|telemetry|loaded)(\/|$)/.test(route);
 
-/** Run the binary without a parser, as the page is. */
-export function sidecar(binary, args, cwd = tmpdir()) {
+/**
+ * Run the binary: without a parser, unless `grammars` names a folder of them (the golden file and the page before its
+ * parser; `test/sidecar-compare.test.mjs` compares both states).
+ */
+export function sidecar(binary, args, cwd = tmpdir(), grammars = null) {
   const env = { ...process.env };
   for (const name of Object.keys(env)) if (name.startsWith('DOCMAP_TS_')) delete env[name];
+  if (grammars) env.DOCMAP_TS_DIR = grammars;
   return execFileSync(binary, args, { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 /**
  * What the binary makes of the fixture: the files of the map and the answers of the routes. A route that takes a
- * parameter, or one the binary refuses for a folder without git, is left out.
+ * parameter, or one the binary refuses for a folder without git, is left out. `files` (path -> text) are put on top of
+ * the fixture.
  */
-export function nativeOutput(binary, routes) {
+export function nativeOutput(binary, routes, { grammars = null, files: more = {} } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'docmap-web-compare-'));
   try {
     const dir = join(work, 'sample');
     cpSync(FIXTURE, dir, { recursive: true });
+    for (const [rel, text] of Object.entries(more)) {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), text);
+    }
     const arg = dir.replaceAll('\\', '/');
-    sidecar(binary, [arg, '--lenient'], work);
+    sidecar(binary, [arg, '--lenient'], work, grammars);
     const files = Object.fromEntries(MAP_FILES.map((file) => [file, readFileSync(join(dir, 'docs', 'map', file))]));
     const answers = {};
     for (const route of routes) {
       if (notInPage(route)) continue;
       try {
-        answers[route] = JSON.parse(sidecar(binary, [arg, `--api=${route}`], work));
+        answers[route] = JSON.parse(sidecar(binary, [arg, `--api=${route}`], work, grammars));
       } catch {
         // nothing to compare
       }

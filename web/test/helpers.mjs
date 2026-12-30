@@ -4,9 +4,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
+import { parserParts } from '../build.mjs';
 import { bundle } from '../engine-bundle.mjs';
 import { FIXTURE } from '../engine-golden.mjs';
 import { WebEngine } from '../src/engine.js';
+import { WebParser } from '../src/parser.js';
 
 export const here = dirname(fileURLToPath(import.meta.url));
 export const web = join(here, '..');
@@ -26,6 +28,13 @@ export async function newEngine(options = {}) {
     host: readFileSync(join(web, 'src', 'lua', 'host.lua'), 'utf8'),
     ...options,
   });
+}
+
+/** A new engine with the parser of the page and its grammars. */
+export async function newParsingEngine(options = {}) {
+  const engine = await newEngine(options);
+  engine.useParser(await WebParser.create(parserParts()));
+  return engine;
 }
 
 const SKIPPED = new Set(['.git', 'node_modules', 'target']);
@@ -61,7 +70,7 @@ export async function inProcessWorker() {
     const data = structuredClone(message, { transfer });
     queueMicrotask(() => scope.onmessage?.({ data }));
   };
-  startWorker(scope, { factory: () => new LuaFactory() });
+  startWorker(scope, { factory: () => new LuaFactory(), createParser: (parts) => WebParser.create(parts) });
   return worker;
 }
 

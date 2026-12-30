@@ -171,7 +171,8 @@ export function storedProject(p) {
  *     download(name: string, contents: string): void, openUrl(url: string): void,
  *     blobUrl(html: string): string, revokeUrl(url: string): void, notice(state: object): void,
  *     takeStart?(): string },
- * }} deps
+ *   grammars?: Promise<string[]>,
+ * }} deps `grammars`: the grammars of the page's parser, once it is there (never rejects); without it there is none
  */
 export function createBackend(deps) {
   /** @type {State | null} */
@@ -182,6 +183,9 @@ export function createBackend(deps) {
   const picked = new Map();
   /** @type {Map<string, Set<(event: { payload: any }) => void>>} */
   const listeners = new Map();
+
+  /** What the window shows where the app names the folder of its grammars: the page carries them itself. */
+  const grammars = async () => (await deps.grammars)?.join(', ') || null;
 
   // ------------------------------------------------------------------ state
 
@@ -800,7 +804,12 @@ export function createBackend(deps) {
 
     project_icon: async () => null,
 
-    engine_info: async () => ({ path: `web+Lua5.4 (docmap.nvim ${deps.info.engine.commit.slice(0, 12)})`, from_path: false, bundled: true, grammars: null }),
+    engine_info: async () => ({
+      path: `web+Lua5.4 (docmap.nvim ${deps.info.engine.commit.slice(0, 12)})`,
+      from_path: false,
+      bundled: true,
+      grammars: await grammars(),
+    }),
 
     engine_languages: async () => {
       const answer = await deps.client.ask('capabilities');
@@ -831,7 +840,7 @@ export function createBackend(deps) {
       os: 'browser',
       arch: deps.info.platform,
       enginePath: `web+Lua5.4 (docmap.nvim ${deps.info.engine.commit.slice(0, 12)})`,
-      grammars: null,
+      grammars: await grammars(),
     }),
 
 

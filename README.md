@@ -147,8 +147,8 @@ folder. The page reads the folder and writes nothing into it: a map you generate
 already lies in the folder is shown as it is. After a restart of the browser one click (**Allow access**) lets it
 read your folders again.
 
-What it has not, because there is no program behind it: function-level facts in a map generated there (no parser),
-the git history, telemetry of a Neovim session, the Rules tab and rule runs with an agent, statistics, opening a file in your editor,
+A map generated there has functions, calls and complexity for Lua, JavaScript, TypeScript and TSX. What it has not,
+because there is no program behind it: the parsers of the other languages, the git history, telemetry of a Neovim session, the Rules tab and rule runs with an agent, statistics, opening a file in your editor,
 cloning from a URL and anything from GitHub. The page says so itself, in the strip under its menu bar.
 [docs/WEB.md](docs/WEB.md) has the whole comparison, the limits, what the page can reach, and how it is built.
 

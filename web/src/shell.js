@@ -9,10 +9,10 @@ import { createBackend } from './backend.js';
 import { folderAccess } from './folder-access.js';
 import { HIDDEN } from './hidden.js';
 import { WorkerClient } from './client.js';
-import { loadParts, startBlobWorker } from './embedded.js';
+import { loadParserParts, loadParts, startBlobWorker } from './embedded.js';
 import { createTrust } from './trusted-types.js';
 import { createMenubar } from './menubar.js';
-import { text } from './texts.js';
+import { languageNames, text } from './texts.js';
 
 /* global __WEB_BODY__, __WEB_MENU__, __WEB_INFO__, __WEB_ICONS__ */
 
@@ -54,6 +54,8 @@ let notice = { waiting: [], skipped: [] };
 /** @type {string | null} */
 let failed = null;
 let detailsOpen = false;
+/** The grammars of the parser and what went wrong with it; null until it is there. @type {{ languages: string[], error: string } | null} */
+let parser = null;
 
 /** @type {ReturnType<typeof createBackend> | null} */
 let backend = null;
@@ -85,11 +87,18 @@ function drawStrip() {
   summary.append(el('span', 'web-strip-text', text(locale, 'strip.summary')));
   summary.append(el('span', 'web-strip-more', text(locale, 'strip.more')));
   about.append(summary);
-  about.append(el('p', 'web-strip-details', text(locale, 'strip.details')));
+  const facts =
+    parser === null ? '' : parser.languages.length > 0
+        ? text(locale, 'strip.parser', { languages: languageNames(parser.languages, locale) })
+        : text(locale, 'strip.parser.none');
+  about.append(el('p', 'web-strip-details', [text(locale, 'strip.details'), facts].filter(Boolean).join(' ')));
   strip.append(about);
 
   if (failed !== null) {
     strip.append(el('p', 'web-strip-bad', `${text(locale, 'start.failed')}: ${failed}`));
+  }
+  if (parser?.error) {
+    strip.append(el('p', 'web-strip-bad', `${text(locale, 'parser.failed')}: ${parser.error}`));
   }
   if (access.mode === 'none') {
     strip.append(el('p', 'web-strip-bad', text(locale, 'picker.missing')));
@@ -128,10 +137,25 @@ function drawStrip() {
 drawStrip();
 
 async function start() {
-  const parts = await loadParts((id) => doc.getElementById(id)?.textContent ?? null);
+  const read = (/** @type {string} */ id) => doc.getElementById(id)?.textContent ?? null;
+  const parts = await loadParts(read);
   const client = new WorkerClient(startBlobWorker(parts.worker, { Blob, URL, Worker, workerUrl: trust.workerUrl }));
-  await client.init({ wasm: parts.wasm, bundle: parts.bundle, host: parts.host });
+  const started = client.init({ wasm: parts.wasm, bundle: parts.bundle, host: parts.host, parser: true });
+  // Unpacked while the VM starts. The worker is told in any case: what the engine is asked waits for the parser.
+  const grammars = loadParserParts(read)
+    .then((got) => client.useParser(got), (err) => client.useParser(null).catch(() => Promise.reject(err)))
+    .then(
+      ({ languages, failed: missing }) => ({ languages, error: Object.entries(missing).map(([name, why]) => `${name} (${why})`).join(', ') }),
+      (err) => ({ languages: [], error: String(err instanceof Error ? err.message : err) }),
+    )
+    .then((state) => {
+      parser = state;
+      drawStrip();
+      return state.languages;
+    });
+  await started;
   return createBackend({
+    grammars,
     client,
     kv: access.kv,
     pick: access.pick,

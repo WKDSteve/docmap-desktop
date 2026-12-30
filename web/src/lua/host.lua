@@ -7,7 +7,8 @@
 --   * `require` answers from the bundle the page carries (web/engine-bundle.mjs), never from a file;
 --   * `lfs` is answered from the file system inside the VM (Emscripten's MEMFS, filled from the folder the person
 --     picked), through the functions of `__web` (src/engine.js);
---   * `lua_tree_sitter`, the C parser, has no stand-in: the map has no facts per function (see the end of the file);
+--   * `lua_tree_sitter`, the C parser, is web-tree-sitter in the page (src/parser.js), put behind `vim.treesitter` by
+--     `__web_use_parser`; without that call the map has no facts per function;
 --   * `dkjson` is the small JSON module below: the shim only decodes with it (the engine writes its documents with
 --     its own encoder, core/json.lua);
 --   * there is no process to start: `io.popen` answers nil, so git and every other command are "not there";
@@ -18,8 +19,8 @@
 
 ---@diagnostic disable: undefined-global, duplicate-set-field, lowercase-global
 -- luacheck: std lua54
--- luacheck: globals print io os __web_generate __web_api __web_capabilities
--- luacheck: read globals vim
+-- luacheck: globals print io os __web_generate __web_api __web_capabilities __web_use_parser
+-- luacheck: read globals vim __web_ts
 -- luacheck: read globals __web
 -- luacheck: ignore 212/self
 
@@ -411,8 +412,249 @@ end
 
 require("standalone.vim_shim")
 
--- No parser: `vim.treesitter` stays the inert stub of the shim, and the engine writes the map without the facts per
--- function (functions, calls), exactly as the sidecar does where it finds no grammar.
+-- Until `__web_use_parser` is called `vim.treesitter` stays the inert stub of the shim, and the engine writes the map
+-- without the facts per function (functions, calls), exactly as the sidecar does where it finds no grammar.
+
+---A `vim.treesitter` over the parser of the page (`__web_ts`, src/parser.js), as standalone/treesitter.lua makes one
+---over the C binding for the sidecar. To be called before the first door: modules of the engine parse their queries
+---while they load.
+---
+---A node is one table per tree and number, so nodes compare and key tables as Neovim's do. What a node was asked once
+---stays in its table: every question to the parser leaves the VM.
+function __web_use_parser()
+  local ts = __web_ts
+
+  ---The answer, or its message as an error (the page's functions do not raise into the VM).
+  local function check(value, err, ...)
+    if value == nil and err ~= nil then
+      error(err, 0)
+    end
+    return value, err, ...
+  end
+
+  ---@type table<string, { types: string[], fields: string[] }>
+  local names_of = {}
+  local function names(lang)
+    local known = names_of[lang]
+    if not known then
+      known = { types = check(ts.types(lang)), fields = check(ts.fields(lang)) }
+      names_of[lang] = known
+    end
+    return known
+  end
+
+  local Node = {}
+  Node.__index = Node
+
+  ---The one table of the node `h` of `tree`; `k` is its type and whether it is named.
+  local function node_of(tree, h, k)
+    if h == nil then
+      return nil
+    end
+    local node = tree.nodes[h]
+    if not node then
+      node = setmetatable({ _tree = tree, _h = h, _k = k }, Node)
+      tree.nodes[h] = node
+    end
+    return node
+  end
+
+  function Node:type()
+    -- A type the grammar does not have is the parser's own: a place it could not read.
+    return self._tree.names.types[(self._k >> 1) + 1] or "ERROR"
+  end
+
+  function Node:named()
+    return self._k & 1 == 1
+  end
+
+  local function span(node)
+    local s = node._span
+    if not s then
+      s = { check(ts.span(node._tree.id, node._h)) }
+      node._span = s
+    end
+    return s
+  end
+
+  ---Start row, start column, start byte: 0-based, in bytes.
+  function Node:start()
+    local s = span(self)
+    return s[1], s[2], s[3]
+  end
+
+  function Node:end_()
+    local s = span(self)
+    return s[4], s[5], s[6]
+  end
+
+  ---Four numbers, or six with the bytes. The second form is what core/spec_scan.lua cuts names with; answered with
+  ---four, every name would be the rest of its file.
+  function Node:range(include_bytes)
+    local s = span(self)
+    if include_bytes then
+      return table.unpack(s, 1, 6)
+    end
+    return s[1], s[2], s[4], s[5]
+  end
+
+  ---The same for the same node of one tree, a string as in Neovim.
+  function Node:id()
+    return ("%d:%d"):format(self._tree.id, self._h)
+  end
+
+  ---The children and their fields, read at the first question for one of them.
+  local function children(node)
+    local list = node._children
+    if not list then
+      local tree = node._tree
+      local raw = check(ts.children(tree.id, node._h))
+      list = { n = #raw // 3, fields = {} }
+      for i = 1, list.n do
+        local at = 3 * i
+        list[i] = node_of(tree, raw[at - 2], raw[at - 1])
+        list.fields[i] = raw[at] > 0 and tree.names.fields[raw[at] + 1] or nil
+      end
+      node._children = list
+    end
+    return list
+  end
+
+  function Node:child_count()
+    return children(self).n
+  end
+
+  function Node:child(i)
+    return children(self)[i + 1]
+  end
+
+  function Node:iter_children()
+    local list, i = children(self), 0
+    return function()
+      i = i + 1
+      return list[i], list.fields[i]
+    end
+  end
+
+  ---Every child under `name`.
+  function Node:field(name)
+    local list, out = children(self), {}
+    for i = 1, list.n do
+      if list.fields[i] == name then
+        out[#out + 1] = list[i]
+      end
+    end
+    return out
+  end
+
+  local function named_children(node)
+    local list = node._named
+    if not list then
+      list = {}
+      for _, child in ipairs(children(node)) do
+        if child:named() then
+          list[#list + 1] = child
+        end
+      end
+      node._named = list
+    end
+    return list
+  end
+
+  function Node:named_child_count()
+    return #named_children(self)
+  end
+
+  function Node:named_child(i)
+    return named_children(self)[i + 1]
+  end
+
+  -- The numbers are the places in STEPS of src/parser.js.
+  for way, name in ipairs({ "parent", "next_sibling", "prev_sibling", "next_named_sibling", "prev_named_sibling" }) do
+    Node[name] = function(self)
+      return node_of(self._tree, check(ts.step(self._tree.id, self._h, way - 1)))
+    end
+  end
+
+  -- A tree lies outside the VM: it is given back when Lua drops the last of its nodes. The finalizer sits on an object
+  -- of its own, which leads nowhere: what a finalized object reaches lives for one more cycle of the collector, and on
+  -- the tree itself that would be all of its nodes.
+  local Guard = {
+    __gc = function(guard)
+      ts.free(guard.id)
+    end,
+  }
+  local Tree = {}
+  Tree.__index = Tree
+
+  function Tree:root()
+    return node_of(self, check(ts.root(self.id)))
+  end
+
+  local Query = {}
+  Query.__index = Query
+
+  function Query:iter_captures(node)
+    local tree = node._tree
+    local raw, at = check(ts.captures(self._q, tree.id, node._h)), 0
+    return function()
+      local id = raw[at + 1]
+      if not id then
+        return nil
+      end
+      at = at + 3
+      return id, node_of(tree, raw[at - 1], raw[at])
+    end
+  end
+
+  function Query:iter_matches(node)
+    local tree = node._tree
+    local raw, at = check(ts.matches(self._q, tree.id, node._h)), 0
+    return function()
+      local pattern, count = raw[at + 1], raw[at + 2]
+      if not pattern then
+        return nil
+      end
+      at = at + 2
+      local match = {}
+      for _ = 1, count do
+        local id = raw[at + 1]
+        match[id] = match[id] or {}
+        table.insert(match[id], node_of(tree, raw[at + 2], raw[at + 3]))
+        at = at + 3
+      end
+      return pattern, match
+    end
+  end
+
+  vim.treesitter = {
+    query = {
+      parse = function(lang, pattern)
+        local q = check(ts.query(lang, pattern))
+        return setmetatable({ _q = q, captures = ts.capture_names(q) }, Query)
+      end,
+    },
+    get_string_parser = function(src, lang)
+      local known = names(lang)
+      return {
+        -- One tree: nothing is injected here.
+        parse = function()
+          local id = check(ts.parse(lang, src))
+          return { setmetatable({ id = id, names = known, nodes = {}, guard = setmetatable({ id = id }, Guard) }, Tree) }
+        end,
+      }
+    end,
+    get_node_text = function(node, src)
+      local s = span(node)
+      return src:sub(s[3] + 1, s[6])
+    end,
+    language = {
+      add = function(lang)
+        return ts.has(lang)
+      end,
+    },
+  }
+end
 
 local encode = function(value)
   return require("docmap.core.json").encode(value)

@@ -1,10 +1,20 @@
 // The parts the single-file page carries inside itself: the worker's script, the WASM of the Lua VM, the Lua sources of
-// the engine and the host. Each is gzip-compressed and base64-encoded in a `<script type="application/octet-stream">`
+// the engine and the host, and the parser (web-tree-sitter) with its grammars. Each is gzip-compressed and base64-encoded in a `<script type="application/octet-stream">`
 // of the page (never fetched: the CSP forbids every request) and unpacked here. As in tasks-desktop's
 // ui/src/web/embedded.ts.
 
+import { GRAMMARS } from './grammars.js';
+
+/** The parts the engine cannot start without. */
+const ENGINE_PARTS = /** @type {const} */ (['worker', 'wasm', 'bundle', 'host']);
+
+/** The part with the WASM of web-tree-sitter, and the one of a grammar. They come after the engine (`loadParserParts`). */
+export const PARSER_PART = 'parser';
+/** @param {string} name */
+export const grammarPart = (name) => `grammar-${name}`;
+
 /** The ids of the elements that hold the parts. */
-export const PART_IDS = /** @type {const} */ (['worker', 'wasm', 'bundle', 'host']);
+export const PART_IDS = [...ENGINE_PARTS, PARSER_PART, ...GRAMMARS.map(grammarPart)];
 
 /** @type {((text: string) => Uint8Array) | null} `Uint8Array.fromBase64` where the browser has it, else null. */
 const nativeFromBase64 = /** @type {any} */ (Uint8Array).fromBase64 ?? null;
@@ -43,21 +53,22 @@ export function unpack(base64) {
   return gunzip(/** @type {Uint8Array<ArrayBuffer>} */ (base64Bytes(base64)));
 }
 
+/** The text of one part. @param {(id: string) => string | null} read @param {string} id */
+function partText(read, id) {
+  const text = read(id);
+  if (text === null || !/\S/.test(text)) throw new Error(`the page lacks its part "${id}"`);
+  return text;
+}
+
 /**
- * Unpack the parts. `read(id)` gives the text of the element `id`, or null when it is not there. A missing part is an
- * error that names it: the page cannot start without any of them.
+ * Unpack the parts of the engine. `read(id)` gives the text of the element `id`, or null when it is not there. A missing
+ * part is an error that names it: the page cannot start without any of them.
  * @param {(id: string) => string | null} read
  */
 export async function loadParts(read) {
-  /** @param {string} id */
-  const raw = (id) => {
-    const text = read(id);
-    if (text === null || !/\S/.test(text)) throw new Error(`the page lacks its part "${id}"`);
-    return text;
-  };
   const decoder = new TextDecoder();
   // The text of each part is read (and a missing one named) before any of them is unpacked.
-  const texts = PART_IDS.map((id) => /** @type {[string, string]} */ ([id, raw(id)]));
+  const texts = ENGINE_PARTS.map((id) => /** @type {[string, string]} */ ([id, partText(read, id)]));
   const bytes = Object.fromEntries(await Promise.all(texts.map(async ([id, text]) => [id, await unpack(text)])));
   const parsed = JSON.parse(decoder.decode(bytes.bundle));
   if (!parsed || typeof parsed.modules !== 'object' || typeof parsed.engine?.commit !== 'string') {
@@ -70,6 +81,18 @@ export async function loadParts(read) {
     bundle: /** @type {import('./engine.js').EngineBundle} */ (parsed),
     host: decoder.decode(bytes.host),
   };
+}
+
+/**
+ * Unpack the parser and its grammars: apart from the engine, which starts without waiting for them.
+ * @param {(id: string) => string | null} read
+ * @returns {Promise<{ runtime: Uint8Array, grammars: Record<string, Uint8Array> }>}
+ */
+export async function loadParserParts(read) {
+  const [runtime, ...grammars] = await Promise.all(
+    [PARSER_PART, ...GRAMMARS.map(grammarPart)].map((id) => unpack(partText(read, id))),
+  );
+  return { runtime, grammars: Object.fromEntries(GRAMMARS.map((name, i) => [name, grammars[i]])) };
 }
 
 /**

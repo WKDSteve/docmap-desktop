@@ -111,6 +111,10 @@ export class WebEngine {
     /** @type {MemFs} */
     this.fs = fs;
     this.bundle = bundle;
+    /** @type {import('./parser.js').WebParser | null} */
+    this.parser = null;
+    /** Whether a door was used: then the modules of the engine are loaded. */
+    this.used = false;
     // Taken once: every `global.get` makes a new JS wrapper with its own reference into the Lua registry.
     /** @type {Record<string, (request: string) => string>} */
     this.doors = {
@@ -199,6 +203,32 @@ export class WebEngine {
   }
 
   /**
+   * Give the engine its parser: from here on a map has the facts per function of its languages.
+   * Before the first door, or modules of the engine are already loaded on the stub without a parser.
+   * @param {import('./parser.js').WebParser} parser
+   */
+  useParser(parser) {
+    if (this.used) throw new Error('the parser comes too late: the engine already answered without one');
+    parser.install(this.lua);
+    this.lua.doStringSync('__web_use_parser()');
+    this.parser = parser;
+  }
+
+  /**
+   * One question to a door of host.lua.
+   * @param {string} door
+   * @param {string} request
+   */
+  ask(door, request) {
+    this.used = true;
+    try {
+      return parseAnswer(String(this.doors[door](request)));
+    } finally {
+      this.parser?.freeAll();
+    }
+  }
+
+  /**
    * Put files into the VM's file system: path inside the VM -> content. Folders are made as needed.
    * @param {Record<string, string | Uint8Array>} files
    */
@@ -217,7 +247,7 @@ export class WebEngine {
    * @returns {Answer & { code: number | null }} `code` is the exit code of the run (0: written), null when it broke.
    */
   generate(request) {
-    const answer = parseAnswer(String(this.doors.generate(JSON.stringify(request))));
+    const answer = this.ask('generate', JSON.stringify(request));
     const code = answer.status === 'error' ? null : Number(answer.payload);
     return { ...answer, code: Number.isInteger(code) ? code : null };
   }
@@ -228,12 +258,12 @@ export class WebEngine {
    * @returns {Answer}
    */
   api(request) {
-    return parseAnswer(String(this.doors.api(JSON.stringify(request))));
+    return this.ask('api', JSON.stringify(request));
   }
 
   /** `docmap --capabilities`. @returns {Answer} */
   capabilities() {
-    return parseAnswer(String(this.doors.capabilities('')));
+    return this.ask('capabilities', '');
   }
 
   close() {

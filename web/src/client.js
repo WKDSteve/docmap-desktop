@@ -48,7 +48,8 @@ export class WorkerClient {
 
   /**
    * Start the engine. Resolves with the milliseconds it took.
-   * @param {{ wasm?: ArrayBuffer, bundle: object, host: string }} parts
+   * @param {{ wasm?: ArrayBuffer, bundle: object, host: string, parser?: boolean }} parts `parser`: a parser follows
+   *   (`useParser`), what the engine is asked waits for it
    * @returns {Promise<number>}
    */
   init(parts) {
@@ -56,6 +57,16 @@ export class WorkerClient {
       this.starting = { resolve, reject };
       this.worker.postMessage({ type: 'init', ...parts }, parts.wasm ? [parts.wasm] : []);
     });
+  }
+
+  /**
+   * Hand the engine its parser, or say that none comes (null). Resolves with the grammars that loaded and those that
+   * did not.
+   * @param {{ runtime: Uint8Array, grammars: Record<string, Uint8Array> } | null} parts
+   * @returns {Promise<{ languages: string[], failed: Record<string, string> }>}
+   */
+  useParser(parts) {
+    return this.ask('parser', parts ?? {}, parts ? [parts.runtime.buffer, ...Object.values(parts.grammars).map((g) => g.buffer)] : []);
   }
 
   /**

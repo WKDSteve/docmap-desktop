@@ -406,11 +406,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! bash .github/actions/engine-sidecar/download.sh engine-web "docmap-x86_64-pc-windows-msvc.exe"; then
+          if ! bash .github/actions/engine-sidecar/download.sh engine-web "docmap-x86_64-pc-windows-msvc.exe" "grammars-x86_64-pc-windows-msvc.tar.gz"; then
             echo "::warning title=newest engine::not compared, standalone-latest could not be downloaded"
             exit 0
           fi
           export DOCMAP_WEB_SIDECAR="$(cygpath -w "$PWD/engine-web/docmap-x86_64-pc-windows-msvc.exe")"
+          mkdir -p engine-web/grammars
+          # Without them the test compares the maps without a parser only.
+          if tar -xzf engine-web/grammars-x86_64-pc-windows-msvc.tar.gz -C engine-web/grammars; then
+            export DOCMAP_TS_DIR="$(cygpath -w "$PWD/engine-web/grammars")"
+          fi
           if ! (cd web && node --test test/sidecar-compare.test.mjs); then
             echo "::warning title=newest engine::the page does not write what standalone-latest writes, see this step's log"
           fi
@@ -425,9 +430,11 @@ jobs:
       # raising it.
       # 2150 since 2026-12: 2040.5 kB measured. The window's own files, all in the page, grew from 836 to 947 kB with
       # its views and their two languages (map watcher, full map, rulesets); the rest is the engine it carries.
+      # 2830 since the page has its parser: 2693.4 kB measured, of them 540 kB the WebAssembly of web-tree-sitter and four
+      # grammars (two of them TypeScript, 352 kB); the rest is its script in the worker, the host and the notices.
       - name: the built page stays within its budget
         working-directory: web
-        run: python ../tools/check-dist-size.py dist/docmap.html --budget 2150
+        run: python ../tools/check-dist-size.py dist/docmap.html --budget 2830
 
       # Firefox and WebKit are Playwright's own builds (the folder input and the engine in the page run there,
       # web/playwright.config.mjs); kept in the tool cache of the runner.

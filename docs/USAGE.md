@@ -433,7 +433,8 @@ which takes a few seconds on Windows. **Read again** asks it anew.
 
 **Rulesets** under the summary opens the list of the rulesets with their folders, in the order they count: if two of them
 have a rule with the same id, the rule of the upper one applies, and a line below says which file counts and which
-does not. **Add a ruleset or vault…** takes the folder of a ruleset, or of a vault (a folder with `rulesets/`), whose
+does not. Two rulesets of one name (the `lua` of two vaults) are shown with the end of their path that tells them apart,
+here and at their rules. **Add a ruleset or vault…** takes the folder of a ruleset, or of a vault (a folder with `rulesets/`), whose
 rulesets are added one by one; the arrow moves one up, **Take out** drops it. That choice is kept in this app on this
 machine (`rules-choice.json` in its settings folder), replaces the project's own list for the list, the runs and the
 agent runs, and writes nothing into the project; gates and waivers stay the project's. Neovim and the CI do not know

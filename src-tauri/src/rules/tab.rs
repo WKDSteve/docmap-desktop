@@ -853,6 +853,89 @@ mod tests {
         );
     }
 
+    /// A vault with one ruleset `lua`: a grep rule `Q-01` with `title`, and one of its own with code.
+    fn vault(base: &Path, name: &str, title: &str, own: &str) -> PathBuf {
+        let folder = base.join(name).join("rulesets").join("lua");
+        fs::create_dir_all(&folder).unwrap();
+        let text = format!(
+            concat!(
+                "# Rules\n\n#### `Q-01` {title}\n\n",
+                "```rule\nid = \"Q-01\",\nseverity = \"recommended\",\ncheck = {{\n",
+                "  type = \"grep\",\n  pattern = \"FORBIDDEN\",\n  include = \"%.lua$\",\n}},\n```\n\n",
+                "#### `{own}` a predicate\n\n",
+                "```rule\nid = \"{own}\",\nseverity = \"recommended\",\ncheck = {{\n",
+                "  type = \"lua_predicate\",\n  fn = function(root)\n    return true\n  end,\n}},\n```\n",
+            ),
+            title = title,
+            own = own
+        );
+        fs::write(folder.join("RULES.md"), text).unwrap();
+        base.join(name)
+    }
+
+    #[test]
+    fn with_the_real_engine_chosen_vaults_replace_the_projects_list_and_are_not_trusted() {
+        use super::super::choice;
+        let Some(engine) = real_engine() else {
+            crate::testutil::not_applicable("no real engine in src-tauri/binaries");
+            return;
+        };
+        let (project, _, store) = real_project("docmap-rules-real-choice");
+        let base = project.parent().unwrap();
+        let file = base.join("config").join(choice::CHOICE_FILE);
+        let engine = engine.with_choice(file.clone());
+        let ids = |v: &Value| -> Vec<String> {
+            let mut ids: Vec<String> = list(v.get("rules"))
+                .iter()
+                .map(|r| text_of(r, "id"))
+                .collect();
+            ids.sort();
+            ids
+        };
+        let before = catalog(&engine, &project, &store).unwrap();
+        assert_eq!(ids(&before), ["P-01", "P-02", "Q-01"], "{before}");
+
+        let one = vault(base, "vault-one", "the rule of one", "A-01");
+        let two = vault(base, "vault-two", "the rule of two", "B-01");
+        let chosen = [&two, &one].map(|p| crate::portable(p));
+        choice::set(&file, &project, &chosen).unwrap();
+        let listed = catalog(&engine, &project, &store).unwrap();
+        // the choice stands in the place of the project's list, and says that it does
+        assert_eq!(ids(&listed), ["A-01", "B-01", "Q-01"], "{listed}");
+        assert_eq!(listed["rulesets_named"], json!(true), "{listed}");
+        // each rule names its file; of the id in both, the one of the vault chosen first counts, and it is said
+        let source = |id: &str| {
+            let rules = list(listed.get("rules"));
+            let rule = rules.iter().find(|r| text_of(r, "id") == id).unwrap();
+            text_of(rule, "source_file").replace('\\', "/")
+        };
+        assert!(source("A-01").contains("/vault-one/rulesets/lua/"));
+        assert!(source("B-01").contains("/vault-two/rulesets/lua/"));
+        assert!(source("Q-01").contains("/vault-two/rulesets/lua/"));
+        let said = listed["errors"].to_string();
+        assert!(said.contains("duplicate rule id Q-01"), "{listed}");
+        // chosen is not trusted: no predicate of them runs
+        for ruleset in list(listed.get("rulesets")) {
+            assert_eq!(ruleset["trust"]["state"], json!("untrusted"), "{listed}");
+        }
+        let ran = run(&engine, &project, &store, "A-01,B-01,Q-01").unwrap();
+        let st = statuses(&ran);
+        assert_eq!([&st["A-01"], &st["B-01"]], ["error", "error"], "{ran}");
+        assert_eq!(st["Q-01"], "fail", "{ran}");
+        assert!(!store.exists());
+
+        // nothing was written into the project, and an empty choice is its own list again
+        let mut inside: Vec<String> = fs::read_dir(&project)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        inside.sort();
+        assert_eq!(inside, [".rules.json", "lua"]);
+        choice::set(&file, &project, &[]).unwrap();
+        let after = catalog(&engine, &project, &store).unwrap();
+        assert_eq!(ids(&after), ids(&before), "{after}");
+    }
+
     #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn with_the_real_engine_a_predicate_that_takes_all_the_memory_ends_as_an_error() {

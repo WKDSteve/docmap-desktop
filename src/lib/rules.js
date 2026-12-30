@@ -108,8 +108,7 @@ export function fileLabel(file, rulesets) {
   const root = norm(best.path);
   const rel = path.length > root.length ? path.slice(root.length + 1) : root.split("/").pop();
   if (rulesets.length < 2) return rel;
-  const name = norm(best.name).split("/").pop() || root.split("/").pop();
-  return `${name}: ${rel}`;
+  return `${rulesetName(best, rulesets)}: ${rel}`;
 }
 
 /** The ruleset a rule file lies in (the deepest one), or null. */
@@ -124,10 +123,28 @@ export function rulesetOf(file, rulesets) {
   return best;
 }
 
-/** The short name of a ruleset: the last part of its name (`@vault/lua` is `lua`) or of its folder. */
-export function rulesetName(ruleset) {
-  const last = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop();
-  return last(ruleset.name) || last(ruleset.path);
+/**
+ * The short name of a ruleset: the last part of its name (`@vault/lua` is `lua`) or of its folder. Where another of
+ * `all` has the same one (two vaults, each with a `lua`), it is as much of the end of its path as no other shares
+ * (`vault-one/rulesets/lua`).
+ *
+ * @param {{name?: string, path?: string}} ruleset
+ * @param {{name?: string, path?: string}[]} [all]
+ */
+export function rulesetName(ruleset, all = []) {
+  const parts = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").split("/");
+  const short = (r) => parts(r.name).pop() || parts(r.path).pop();
+  const name = short(ruleset);
+  const own = parts(ruleset.path);
+  const key = (p, n) => p.slice(-n).join("/").toLowerCase();
+  const others = all
+    .filter((r) => short(r).toLowerCase() === name.toLowerCase())
+    .map((r) => parts(r.path))
+    .filter((p) => key(p, p.length) !== key(own, own.length));
+  if (!others.length) return name;
+  let n = 1;
+  while (n < own.length && others.some((p) => key(p, n) === key(own, n))) n += 1;
+  return own.slice(-n).join("/");
 }
 
 /**

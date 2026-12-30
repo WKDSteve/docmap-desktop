@@ -341,6 +341,23 @@ test("a rule names the ruleset it lies in, the deepest one", () => {
   assert.equal(rulesetName({ path: "/home/me/rules/" }), "rules");
 });
 
+test("two rulesets of one name are told apart by the end of their path, wherever they are named", () => {
+  const one = { name: "lua", path: "/r/vault-one/rulesets/lua" };
+  const two = { name: "lua", path: "/r/vault-two/rulesets/lua" };
+  const web = { name: "web", path: "/r/vault-one/rulesets/web" };
+  const all = [one, two, web];
+  assert.deepEqual(all.map((r) => rulesetName(r, all)), ["vault-one/rulesets/lua", "vault-two/rulesets/lua", "web"]);
+  assert.equal(fileLabel("/r/vault-two/rulesets/lua/deps.md", all), "vault-two/rulesets/lua: deps.md");
+  const rules = [one, two].map((r, i) => ({ id: `Q-0${i}`, source_file: `${r.path}/RULES.md` }));
+  const labels = groupRules(rules, "file", all).map((g) => g.label);
+  assert.deepEqual(labels, ["vault-one/rulesets/lua: RULES.md", "vault-two/rulesets/lua: RULES.md"]);
+  // the same folder twice (another spelling) is one ruleset, and one path can be the end of the other
+  assert.equal(rulesetName(one, [one, { ...one, path: "/R/vault-one\\rulesets/lua/" }]), "lua");
+  const inner = { path: "/a/lua" };
+  const outer = { path: "/x/a/lua" };
+  assert.deepEqual([inner, outer].map((r) => rulesetName(r, [inner, outer])), ["/a/lua", "x/a/lua"]);
+});
+
 test("the engine's line about an id in two rulesets is taken apart, any other is not", () => {
   assert.deepEqual(duplicateRule("duplicate rule id X-ONE: E:/a b/R.md:11 and E:/c/R.md:3"), {
     id: "X-ONE", wins: "E:/a b/R.md", loses: "E:/c/R.md"

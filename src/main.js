@@ -5051,6 +5051,7 @@ function drawRulesSets(id, catalog) {
   const chosen = rulesList(catalog.choice).length > 0;
   const paths = rulesetPaths(catalog);
   const known = rulesList(catalog.rulesets);
+  const listed = paths.map((path) => known.find((r) => r.path === path || r.trust?.real === path) ?? { path });
   rulesUi.setsTitle.textContent = t("rules.sets.title", { n: paths.length });
   // An engine from before `--ruleset=` answers with the project's own list and says nothing about it.
   const old = chosen && catalog.available === true && catalog.rulesets_named !== true;
@@ -5058,8 +5059,7 @@ function drawRulesSets(id, catalog) {
   rulesUi.setsNote.textContent = paths.length > 1 ? `${note} ${t("rules.sets.order")}` : note;
   rulesUi.setsList.replaceChildren();
   paths.forEach((path, i) => {
-    const ruleset = known.find((r) => r.path === path || r.trust?.real === path) ?? { path };
-    const name = rulesetName(ruleset);
+    const name = rulesetName(listed[i], listed);
     const row = node("div", "rules-sets-row");
     row.append(node("strong", null, name), node("span", "rules-sets-path", path));
     if (i > 0) {
@@ -5305,7 +5305,7 @@ function ruleRow(id, st, rule, order) {
   // By file the head of the group names the ruleset; by family the row has to say where its rule comes from.
   const sets = rulesList(st.catalog?.rulesets);
   const from = st.grouping === "family" && sets.length > 1 ? rulesetOf(rule.source_file, sets) : null;
-  if (from) title.append(node("span", "rules-trust-by", rulesetName(from)));
+  if (from) title.append(node("span", "rules-trust-by", rulesetName(from, sets)));
   title.setAttribute("aria-expanded", String(st.open.has(rule.id)));
   title.dataset.fk = "title:" + rule.id;
   title.addEventListener("click", () => {

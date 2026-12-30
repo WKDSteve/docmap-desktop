@@ -368,54 +368,6 @@
             <button id="rules-items-ask" type="button" class="addbox-secondary" disabled data-i18n="rules.items.ask.none">Agent run…</button>
           </div>
         </section>
-        <!-- One run: what was asked, what came back, what the check of the
-             evidence did with it. Takes the place of the list while it is
-             open. Nothing here turns a proposal into a verdict. -->
-        <div id="rules-run" class="rules-run" hidden>
-          <header class="rules-run-head">
-            <button id="rules-run-back" type="button" class="addbox-secondary" data-i18n="rules.run.back">Back to the rules</button>
-            <h3 id="rules-run-title"></h3>
-            <span id="rules-run-state" class="rules-run-state"></span>
-          </header>
-          <p id="rules-run-meta" class="rules-note"></p>
-          <p id="rules-run-error" class="rules-blocked" hidden></p>
-          <div class="rules-run-actions">
-            <button id="rules-run-pause" type="button" class="addbox-secondary" data-i18n="rules.run.pause">Pause</button>
-            <button id="rules-run-resume" type="button" class="addbox-secondary" data-i18n="rules.run.resume">Resume</button>
-            <button id="rules-run-cancel" type="button" class="addbox-secondary" data-i18n="rules.run.cancel">Cancel run</button>
-            <button id="rules-run-chat" type="button" class="addbox-secondary" data-i18n="rules.chat.run">Chat about this run…</button>
-          </div>
-          <div class="rules-run-cols">
-            <ul id="rules-run-queue" class="rules-run-queue" data-i18n-aria="rules.run.queue" aria-label="Rules of this run"></ul>
-            <div id="rules-run-detail" class="rules-run-detail"></div>
-          </div>
-          <!-- The chat about one rule or the whole run. Opened only by a button;
-               nothing is sent until Send, and the lines above the input say
-               what a message sends and where. It decides nothing: an answer
-               becomes a proposal only through Make this a proposal. -->
-          <section id="rules-chat" class="rules-chat" aria-labelledby="rules-chat-title" hidden>
-            <header class="rules-chat-head">
-              <h4 id="rules-chat-title"></h4>
-              <button id="rules-chat-close" type="button" class="addbox-secondary" data-i18n="rules.chat.close">Close the chat</button>
-            </header>
-            <p class="rules-decide-lead" data-i18n="rules.chat.lead">A conversation with the model about what the run found.</p>
-            <p id="rules-chat-dest" class="rules-chat-dest"></p>
-            <p id="rules-chat-egress" class="rules-note"></p>
-            <p id="rules-chat-trimmed" class="rules-chat-trimmed" role="status" hidden></p>
-            <ol id="rules-chat-log" class="rules-chat-log"></ol>
-            <ul id="rules-chat-files" class="rules-chat-files" hidden></ul>
-            <label class="rules-chat-input">
-              <span data-i18n="rules.chat.message">Your message</span>
-              <textarea id="rules-chat-text" rows="3"></textarea>
-            </label>
-            <p id="rules-chat-error" class="rules-blocked" hidden></p>
-            <div class="rules-decide-bar">
-              <button id="rules-chat-send" type="button" class="addbox-secondary rules-decide-go" data-i18n="rules.chat.send">Send</button>
-              <button id="rules-chat-stop" type="button" class="addbox-secondary" data-i18n="rules.chat.stop" hidden>Stop</button>
-              <button id="rules-chat-attach" type="button" class="addbox-secondary" data-i18n="rules.chat.attach">Add file to context…</button>
-            </div>
-          </section>
-        </div>
         <div id="rules-body" class="rules-body" hidden>
           <div class="rules-tools">
             <div class="rules-seg" role="group" data-i18n-aria="rules.group.label" aria-label="Group by">
@@ -523,6 +475,60 @@
         <div id="run-report-body" class="run-report-body" tabindex="0"></div>
       </section>
     </main>
+
+    <!-- One run: what was asked, what came back, what the check of the evidence did with it. It stands beside the list
+         it was started from; where there is no room for both it lies over the list. Closed, it is only out of sight: a
+         run belongs to the backend. Nothing here turns a proposal into a verdict. -->
+    <aside id="rules-run" class="kit-shell-panel kit-shell-aside" data-surface="aside" aria-labelledby="rules-run-title" tabindex="-1" hidden>
+      <div class="kit-shell-panel-head">
+        <h2 id="rules-run-title"></h2>
+        <span id="rules-run-state" class="rules-run-state"></span>
+        <button id="rules-run-back" class="kit-shell-button" type="button"
+                data-i18n-aria="rules.run.close" data-i18n-help="rules.run.close" aria-label="Close the run">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+        </button>
+      </div>
+      <div class="kit-shell-panel-body rules-run">
+        <p id="rules-run-meta" class="rules-note"></p>
+        <p id="rules-run-error" class="rules-blocked" hidden></p>
+        <div class="rules-run-actions">
+          <button id="rules-run-pause" type="button" class="addbox-secondary" data-i18n="rules.run.pause">Pause</button>
+          <button id="rules-run-resume" type="button" class="addbox-secondary" data-i18n="rules.run.resume">Resume</button>
+          <button id="rules-run-cancel" type="button" class="addbox-secondary" data-i18n="rules.run.cancel">Cancel run</button>
+          <button id="rules-run-chat" type="button" class="addbox-secondary" data-i18n="rules.chat.run">Chat about this run…</button>
+        </div>
+        <div class="rules-run-cols">
+          <ul id="rules-run-queue" class="rules-run-queue" data-i18n-aria="rules.run.queue" aria-label="Rules of this run"></ul>
+          <div id="rules-run-detail" class="rules-run-detail"></div>
+        </div>
+        <!-- The chat about one rule or the whole run. Opened only by a button;
+             nothing is sent until Send, and the lines above the input say
+             what a message sends and where. It decides nothing: an answer
+             becomes a proposal only through Make this a proposal. -->
+        <section id="rules-chat" class="rules-chat" aria-labelledby="rules-chat-title" hidden>
+          <header class="rules-chat-head">
+            <h3 id="rules-chat-title"></h3>
+            <button id="rules-chat-close" type="button" class="addbox-secondary" data-i18n="rules.chat.close">Close the chat</button>
+          </header>
+          <p class="rules-decide-lead" data-i18n="rules.chat.lead">A conversation with the model about what the run found.</p>
+          <p id="rules-chat-dest" class="rules-chat-dest"></p>
+          <p id="rules-chat-egress" class="rules-note"></p>
+          <p id="rules-chat-trimmed" class="rules-chat-trimmed" role="status" hidden></p>
+          <ol id="rules-chat-log" class="rules-chat-log"></ol>
+          <ul id="rules-chat-files" class="rules-chat-files" hidden></ul>
+          <label class="rules-chat-input">
+            <span data-i18n="rules.chat.message">Your message</span>
+            <textarea id="rules-chat-text" rows="3"></textarea>
+          </label>
+          <p id="rules-chat-error" class="rules-blocked" hidden></p>
+          <div class="rules-decide-bar">
+            <button id="rules-chat-send" type="button" class="addbox-secondary rules-decide-go" data-i18n="rules.chat.send">Send</button>
+            <button id="rules-chat-stop" type="button" class="addbox-secondary" data-i18n="rules.chat.stop" hidden>Stop</button>
+            <button id="rules-chat-attach" type="button" class="addbox-secondary" data-i18n="rules.chat.attach">Add file to context…</button>
+          </div>
+        </section>
+      </div>
+    </aside>
 
     <!-- Under an open drawer: a press on it closes the drawer. -->
     <div id="shade" class="kit-shell-shade" hidden></div>
@@ -980,262 +986,252 @@
         <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
       </form>
 
-      <h2 class="addbox-title" data-i18n="prefs.title">Settings</h2>
+      <h2 id="prefs-title" class="addbox-title" data-i18n="prefs.title">Settings</h2>
 
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.appearance">Appearance</h3>
-        <div class="prefs-row">
-          <label for="theme" data-i18n="prefs.theme">Theme</label>
-          <select id="theme" data-i18n-help="help.theme">
-            <option value="system" data-i18n="prefs.theme.system">System</option>
-            <option value="light" data-i18n="prefs.theme.light">Light</option>
-            <option value="dark" data-i18n="prefs.theme.dark">Dark</option>
-          </select>
+      <!-- Two groups, because they answer different questions. Theme, language and engine paths belong to this machine.
+           What a repository vendors and which languages it is worth reading are facts about the repository: among the
+           settings of the machine they would apply one project's answer to every project. The first group is stored as
+           it is changed, the second with Save. -->
+      <div class="addbox-tabs" role="tablist" aria-labelledby="prefs-title">
+        <button class="addbox-tab on" role="tab" id="tab-prefs-app" data-pane="prefs-app" aria-controls="prefs-app" aria-selected="true" type="button" data-i18n="prefs.group.app">App</button>
+        <button class="addbox-tab" role="tab" id="tab-prefs-project" data-pane="prefs-project" aria-controls="prefs-project" aria-selected="false" tabindex="-1" type="button" data-i18n="prefs.group.project">This project</button>
+      </div>
+
+      <div id="prefs-app" class="addbox-pane on" role="tabpanel" aria-labelledby="tab-prefs-app">
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.appearance">Appearance</h3>
+          <div class="prefs-row">
+            <label for="theme" data-i18n="prefs.theme">Theme</label>
+            <select id="theme" data-i18n-help="help.theme">
+              <option value="system" data-i18n="prefs.theme.system">System</option>
+              <option value="light" data-i18n="prefs.theme.light">Light</option>
+              <option value="dark" data-i18n="prefs.theme.dark">Dark</option>
+            </select>
+          </div>
+          <div class="prefs-row">
+            <label for="lang" data-i18n="prefs.language">Language</label>
+            <!-- Locale names are endonyms, never translated into the current
+                 language: someone looking for their own language recognises it
+                 spelled its own way. -->
+            <select id="lang" data-i18n-help="help.language"></select>
+          </div>
+        </section>
+
+        <!-- What the window does on its own, as opposed to what it looks
+             like. Both controls already existed and neither was reachable
+             from here: the sort order lives on the sidebar, where it reads as
+             a view of *this* list rather than as a preference, and the
+             dashboard switch was a checkbox inside the dashboard it turns
+             off — findable exactly once, by the person who had already
+             decided to stop seeing it. -->
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.behaviour">Behaviour</h3>
+          <div class="prefs-row">
+            <label for="prefs-sort" data-i18n="prefs.sort">Order projects by</label>
+            <select id="prefs-sort" data-i18n-help="help.sort"></select>
+          </div>
+          <label class="prefs-check" data-i18n-help="help.startDashboard">
+            <input id="prefs-dashboard" type="checkbox" />
+            <span data-i18n="prefs.startDashboard">Start with the workspace overview</span>
+          </label>
+        </section>
+
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.engine">Engine</h3>
+          <p class="addbox-note" data-i18n="prefs.engine.note">
+            The engine is <strong>docmap.nvim's standalone binary</strong> —
+            this app runs it, it does not replace it. Where it is on PATH there is
+            nothing to do here, ever.
+          </p>
+          <div id="prefs-engine-state" class="prefs-state facts"></div>
+          <!-- The same diagnosis the sidebar shows, repeated here because this
+               is where the button that fixes it lives. Filled from one place
+               so the two cannot disagree. -->
+          <p id="prefs-grammars-state" class="prefs-state engine-diag" hidden></p>
+          <div class="prefs-buttons">
+            <button id="pick-engine" data-i18n-help="help.engineLocate" type="button" data-i18n="engine.locate">Locate…</button>
+            <button id="pick-grammars" data-i18n-help="help.grammars" type="button" data-i18n="engine.grammars">Grammars…</button>
+          </div>
+        </section>
+
+        <!-- Telemetry. This app cannot produce any: the counts come from
+             wrapping functions inside a running Neovim that is executing the
+             plugin's own code. What it can do is read what was collected and
+             flip the persistent switch that decides whether the next session
+             collects at all -- which is a real capability, not a workaround:
+             the flag lives on disk precisely so a decision taken outside a
+             session survives into the next one. -->
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.telemetry">Telemetry</h3>
+          <p class="addbox-note" data-i18n="prefs.telemetry.note">
+            Collected by <strong>runtime-analysis.nvim</strong> inside Neovim,
+            per plugin. Switching it here takes effect from the next Neovim
+            session — nothing in this window runs your plugin.
+          </p>
+          <p id="tel-state" class="prefs-state"></p>
+          <div class="prefs-buttons">
+            <button id="tel-toggle" type="button" hidden></button>
+          </div>
+          <p id="tel-snaps-label" class="prefs-snaplabel" hidden></p>
+          <ul id="tel-snaps" class="prefs-snaps" hidden></ul>
+        </section>
+
+
+        <!-- GitHub traffic. Read-only, and the whole integration is a small file
+             on this machine: github_stats.nvim collects the numbers and writes a
+             digest; this window reads it. Nothing here talks to GitHub, and no
+             token ever enters this app. Found on its own where the plugin puts
+             it; the folder button and "Ask Neovim" are for the machines where
+             it is somewhere else. -->
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.traffic">GitHub traffic</h3>
+          <p class="addbox-note" data-i18n="prefs.traffic.note">
+            Shows the traffic <strong>github_stats.nvim</strong> collects for a
+            project's GitHub repository. It reads the small digest that plugin
+            writes after each fetch — never GitHub itself, and no token ever
+            enters this app. Without the plugin nothing here changes.
+          </p>
+          <p id="traffic-state" class="prefs-state"></p>
+          <p id="traffic-looked" class="prefs-state" hidden></p>
+          <div class="prefs-buttons">
+            <button id="traffic-choose" data-i18n-help="help.trafficFolder" type="button" data-i18n="traffic.choose">Choose folder…</button>
+            <button id="traffic-ask" data-i18n-help="help.trafficAsk" type="button" data-i18n="traffic.ask">Ask Neovim</button>
+            <button id="traffic-clear" type="button" data-i18n="traffic.clear" hidden>Clear choice</button>
+            <button id="traffic-refresh" type="button" data-i18n="traffic.refresh">Look again</button>
+          </div>
+          <label class="prefs-check">
+            <input id="traffic-show" type="checkbox" checked />
+            <span data-i18n="traffic.show">Show GitHub traffic for the selected project</span>
+          </label>
+          <label class="prefs-check">
+            <input id="traffic-notify" type="checkbox" checked />
+            <span data-i18n="traffic.notify">Notify me about a peak in the views, or when the data is out of date</span>
+          </label>
+        </section>
+
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.editor">Editor</h3>
+          <p class="addbox-note" data-i18n="prefs.editor.note">
+            What <strong>Open in editor</strong> runs, from the map's own
+            right-click menu. <code translate="no">{file}</code> and <code translate="no">{line}</code> are
+            substituted. Leave it empty to hand the file to whatever your
+            desktop opens it with.
+          </p>
+          <input id="editor-cmd" class="fb-field" type="text" spellcheck="false" autocomplete="off"
+                 data-i18n-placeholder="prefs.editor.placeholder"
+                 placeholder="code -g {file}:{line}" />
+        </section>
+
+        <section class="prefs-section">
+          <h3 data-i18n="prefs.nvim">Neovim</h3>
+          <p class="addbox-note" data-i18n="prefs.nvim.note">
+            Only needed to import plugin specs from a Neovim config. Most
+            machines resolve both of these on their own.
+          </p>
+          <div id="prefs-nvim-state" class="prefs-state facts"></div>
+          <div class="prefs-buttons">
+            <button id="pick-nvim" data-i18n-help="help.nvimLocate" type="button" data-i18n="nvim.locate">Locate nvim…</button>
+            <button id="pick-nvim-config" data-i18n-help="help.nvimConfig" type="button" data-i18n="nvim.locateConfig">Locate config…</button>
+            <button id="pick-nvim-cache" data-i18n-help="help.nvimCache" type="button" data-i18n="nvim.locateCache">Locate state folder…</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Grouped rather than listed flat: "where the code is" and "where the map goes" are different questions from
+           "what a link in the page should point at", and a column of eight fields makes them look like one list of eight
+           equal decisions. -->
+      <div id="prefs-project" class="addbox-pane" role="tabpanel" aria-labelledby="tab-prefs-project">
+        <p id="scope-lead" class="addbox-note"></p>
+        <div id="scope-form">
+          <section class="prefs-section">
+            <h3 data-i18n="scope.languages">Languages</h3>
+            <p class="addbox-note" data-i18n="scope.languages.note">
+              Which languages the engine reads here. Nothing ticked means
+              <strong>all of them</strong>.
+            </p>
+            <ul id="scope-langs" class="scope-langs"></ul>
+          </section>
+
+          <section class="prefs-section">
+            <h3 id="scope-exclude-title" data-i18n="scope.exclude">Excluded paths</h3>
+            <p class="addbox-note" data-i18n="scope.exclude.note">
+              One path per line, relative to the project root.
+            </p>
+            <textarea id="scope-exclude" class="fb-field scope-exclude" rows="5" aria-labelledby="scope-exclude-title"
+                      spellcheck="false" autocomplete="off"
+                      data-i18n-placeholder="scope.exclude.placeholder"></textarea>
+            <div class="prefs-buttons">
+              <button id="scope-add" type="button" data-i18n="scope.add">Add folder…</button>
+            </div>
+          </section>
+
+          <section class="prefs-section">
+            <h3 data-i18n="scope.layout">Layout</h3>
+            <p class="addbox-note" data-i18n="scope.layout.note">
+              Where this repository keeps its code and its map. Leave both empty
+              to let the engine decide — it detects the sources itself and writes
+              to <code translate="no">docs/map</code>, which is right for almost every project.
+            </p>
+            <div class="prefs-row">
+              <label for="scope-source" data-i18n="scope.source">Sources</label>
+              <input id="scope-source" class="fb-field" type="text" autocomplete="off"
+                     spellcheck="false" data-i18n-help="help.scopeSource"
+                     data-i18n-placeholder="scope.source.placeholder"
+                     placeholder="lua, src" />
+            </div>
+            <div class="prefs-row">
+              <label for="scope-outdir" data-i18n="scope.outdir">Map directory</label>
+              <input id="scope-outdir" class="fb-field" type="text" autocomplete="off"
+                     spellcheck="false" data-i18n-help="help.scopeOutDir"
+                     data-i18n-placeholder="scope.outdir.placeholder"
+                     placeholder="docs/map" />
+            </div>
+          </section>
+
+          <section class="prefs-section">
+            <h3 data-i18n="scope.links">Source links</h3>
+            <p class="addbox-note" data-i18n="scope.links.note">
+              What the <em>view source</em> links in the generated page point at.
+              Without a URL the page still works and simply has no links out —
+              which is the difference people notice between a map made here and
+              one made by the same engine in CI.
+            </p>
+            <div class="prefs-row">
+              <label for="scope-repourl" data-i18n="scope.repourl">Repository URL</label>
+              <input id="scope-repourl" class="fb-field" type="text" autocomplete="off"
+                     spellcheck="false" data-i18n-help="help.scopeRepoUrl"
+                     data-i18n-placeholder="scope.repourl.placeholder"
+                     placeholder="https://github.com/user/repo" />
+            </div>
+            <div class="prefs-row">
+              <label for="scope-branch" data-i18n="scope.branch">Branch</label>
+              <input id="scope-branch" class="fb-field" type="text" autocomplete="off"
+                     spellcheck="false" data-i18n-help="help.scopeBranch"
+                     data-i18n-placeholder="scope.branch.placeholder"
+                     placeholder="main" />
+            </div>
+          </section>
+
+          <section class="prefs-section">
+            <h3 data-i18n="scope.generate">Generating</h3>
+            <label class="prefs-check" data-i18n-help="help.scopeFull">
+              <input id="scope-full" type="checkbox" />
+              <span data-i18n="scope.full">Always generate this project fully</span>
+            </label>
+            <p class="addbox-note" data-i18n="scope.full.note">
+              Adds the <code translate="no">lua-language-server</code> enrichment behind the
+              Types panel. It needs that tool installed, takes longer, and gains
+              a non-Lua project nothing — so it is a choice per project, not a
+              setting for this machine.
+            </p>
+          </section>
+
+          <p id="scope-problem" class="addbox-note fb-problem" hidden></p>
+          <div class="addbox-foot">
+            <button id="scope-save" class="addbox-go" type="button" data-i18n="scope.save">Save</button>
+          </div>
         </div>
-        <div class="prefs-row">
-          <label for="lang" data-i18n="prefs.language">Language</label>
-          <!-- Locale names are endonyms, never translated into the current
-               language: someone looking for their own language recognises it
-               spelled its own way. -->
-          <select id="lang" data-i18n-help="help.language"></select>
-        </div>
-      </section>
-
-      <!-- What the window does on its own, as opposed to what it looks
-           like. Both controls already existed and neither was reachable
-           from here: the sort order lives on the sidebar, where it reads as
-           a view of *this* list rather than as a preference, and the
-           dashboard switch was a checkbox inside the dashboard it turns
-           off — findable exactly once, by the person who had already
-           decided to stop seeing it. -->
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.behaviour">Behaviour</h3>
-        <div class="prefs-row">
-          <label for="prefs-sort" data-i18n="prefs.sort">Order projects by</label>
-          <select id="prefs-sort" data-i18n-help="help.sort"></select>
-        </div>
-        <label class="prefs-check" data-i18n-help="help.startDashboard">
-          <input id="prefs-dashboard" type="checkbox" />
-          <span data-i18n="prefs.startDashboard">Start with the workspace overview</span>
-        </label>
-      </section>
-
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.engine">Engine</h3>
-        <p class="addbox-note" data-i18n="prefs.engine.note">
-          The engine is <strong>docmap.nvim's standalone binary</strong> —
-          this app runs it, it does not replace it. Where it is on PATH there is
-          nothing to do here, ever.
-        </p>
-        <div id="prefs-engine-state" class="prefs-state facts"></div>
-        <!-- The same diagnosis the sidebar shows, repeated here because this
-             is where the button that fixes it lives. Filled from one place
-             so the two cannot disagree. -->
-        <p id="prefs-grammars-state" class="prefs-state engine-diag" hidden></p>
-        <div class="prefs-buttons">
-          <button id="pick-engine" data-i18n-help="help.engineLocate" type="button" data-i18n="engine.locate">Locate…</button>
-          <button id="pick-grammars" data-i18n-help="help.grammars" type="button" data-i18n="engine.grammars">Grammars…</button>
-        </div>
-      </section>
-
-      <!-- Telemetry. This app cannot produce any: the counts come from
-           wrapping functions inside a running Neovim that is executing the
-           plugin's own code. What it can do is read what was collected and
-           flip the persistent switch that decides whether the next session
-           collects at all -- which is a real capability, not a workaround:
-           the flag lives on disk precisely so a decision taken outside a
-           session survives into the next one. -->
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.telemetry">Telemetry</h3>
-        <p class="addbox-note" data-i18n="prefs.telemetry.note">
-          Collected by <strong>runtime-analysis.nvim</strong> inside Neovim,
-          per plugin. Switching it here takes effect from the next Neovim
-          session — nothing in this window runs your plugin.
-        </p>
-        <p id="tel-state" class="prefs-state"></p>
-        <div class="prefs-buttons">
-          <button id="tel-toggle" type="button" hidden></button>
-        </div>
-        <p id="tel-snaps-label" class="prefs-snaplabel" hidden></p>
-        <ul id="tel-snaps" class="prefs-snaps" hidden></ul>
-      </section>
-
-
-      <!-- GitHub traffic. Read-only, and the whole integration is a small file
-           on this machine: github_stats.nvim collects the numbers and writes a
-           digest; this window reads it. Nothing here talks to GitHub, and no
-           token ever enters this app. Found on its own where the plugin puts
-           it; the folder button and "Ask Neovim" are for the machines where
-           it is somewhere else. -->
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.traffic">GitHub traffic</h3>
-        <p class="addbox-note" data-i18n="prefs.traffic.note">
-          Shows the traffic <strong>github_stats.nvim</strong> collects for a
-          project's GitHub repository. It reads the small digest that plugin
-          writes after each fetch — never GitHub itself, and no token ever
-          enters this app. Without the plugin nothing here changes.
-        </p>
-        <p id="traffic-state" class="prefs-state"></p>
-        <p id="traffic-looked" class="prefs-state" hidden></p>
-        <div class="prefs-buttons">
-          <button id="traffic-choose" data-i18n-help="help.trafficFolder" type="button" data-i18n="traffic.choose">Choose folder…</button>
-          <button id="traffic-ask" data-i18n-help="help.trafficAsk" type="button" data-i18n="traffic.ask">Ask Neovim</button>
-          <button id="traffic-clear" type="button" data-i18n="traffic.clear" hidden>Clear choice</button>
-          <button id="traffic-refresh" type="button" data-i18n="traffic.refresh">Look again</button>
-        </div>
-        <label class="prefs-check">
-          <input id="traffic-show" type="checkbox" checked />
-          <span data-i18n="traffic.show">Show GitHub traffic for the selected project</span>
-        </label>
-        <label class="prefs-check">
-          <input id="traffic-notify" type="checkbox" checked />
-          <span data-i18n="traffic.notify">Notify me about a peak in the views, or when the data is out of date</span>
-        </label>
-      </section>
-
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.editor">Editor</h3>
-        <p class="addbox-note" data-i18n="prefs.editor.note">
-          What <strong>Open in editor</strong> runs, from the map's own
-          right-click menu. <code translate="no">{file}</code> and <code translate="no">{line}</code> are
-          substituted. Leave it empty to hand the file to whatever your
-          desktop opens it with.
-        </p>
-        <input id="editor-cmd" class="fb-field" type="text" spellcheck="false" autocomplete="off"
-               data-i18n-placeholder="prefs.editor.placeholder"
-               placeholder="code -g {file}:{line}" />
-      </section>
-
-      <section class="prefs-section">
-        <h3 data-i18n="prefs.nvim">Neovim</h3>
-        <p class="addbox-note" data-i18n="prefs.nvim.note">
-          Only needed to import plugin specs from a Neovim config. Most
-          machines resolve both of these on their own.
-        </p>
-        <div id="prefs-nvim-state" class="prefs-state facts"></div>
-        <div class="prefs-buttons">
-          <button id="pick-nvim" data-i18n-help="help.nvimLocate" type="button" data-i18n="nvim.locate">Locate nvim…</button>
-          <button id="pick-nvim-config" data-i18n-help="help.nvimConfig" type="button" data-i18n="nvim.locateConfig">Locate config…</button>
-          <button id="pick-nvim-cache" data-i18n-help="help.nvimCache" type="button" data-i18n="nvim.locateCache">Locate state folder…</button>
-        </div>
-      </section>
-    </dialog>
-    <!-- Per-project settings.
-
-         Its own dialog rather than a section inside Settings, and the
-         reason is the sentence at the top of the workspace dialog: theme,
-         language and engine paths belong to *this machine*. What a
-         repository vendors and which languages it is worth reading are
-         facts about the repository, and putting them in the machine's
-         settings would apply one project's answer to every project.
-
-         It used to carry two controls, "because there are exactly two
-         questions the engine can be asked about scope. Anything further
-         belongs in the engine first." That was true of the engine at the
-         time — the standalone binary took `--exclude=` and `--languages=`
-         and nothing else this dialog could use. It takes `--source=`,
-         `--out-dir=`, `--repo-url=` and `--branch=` too, and always did;
-         the dialog simply never grew into them, so a project whose map
-         lives outside `docs/map` was unusable here and every map generated
-         in this window came out with no source links at all.
-
-         Grouped rather than listed flat: "where the code is" and "where the
-         map goes" are different questions from "what a link in the page
-         should point at", and a column of eight fields makes them look like
-         one list of eight equal decisions. -->
-    <dialog id="scopebox" class="addbox">
-      <form method="dialog" class="addbox-close-form">
-        <button class="addbox-x" value="cancel" data-i18n-aria="dialog.close" aria-label="Close">&times;</button>
-      </form>
-
-      <h2 class="addbox-title" data-i18n="scope.title">Project settings</h2>
-      <p id="scope-lead" class="addbox-note"></p>
-
-      <section class="prefs-section">
-        <h3 data-i18n="scope.languages">Languages</h3>
-        <p class="addbox-note" data-i18n="scope.languages.note">
-          Which languages the engine reads here. Nothing ticked means
-          <strong>all of them</strong>.
-        </p>
-        <ul id="scope-langs" class="scope-langs"></ul>
-      </section>
-
-      <section class="prefs-section">
-        <h3 id="scope-exclude-title" data-i18n="scope.exclude">Excluded paths</h3>
-        <p class="addbox-note" data-i18n="scope.exclude.note">
-          One path per line, relative to the project root.
-        </p>
-        <textarea id="scope-exclude" class="fb-field scope-exclude" rows="5" aria-labelledby="scope-exclude-title"
-                  spellcheck="false" autocomplete="off"
-                  data-i18n-placeholder="scope.exclude.placeholder"></textarea>
-        <div class="prefs-buttons">
-          <button id="scope-add" type="button" data-i18n="scope.add">Add folder…</button>
-        </div>
-      </section>
-
-      <section class="prefs-section">
-        <h3 data-i18n="scope.layout">Layout</h3>
-        <p class="addbox-note" data-i18n="scope.layout.note">
-          Where this repository keeps its code and its map. Leave both empty
-          to let the engine decide — it detects the sources itself and writes
-          to <code translate="no">docs/map</code>, which is right for almost every project.
-        </p>
-        <div class="prefs-row">
-          <label for="scope-source" data-i18n="scope.source">Sources</label>
-          <input id="scope-source" class="fb-field" type="text" autocomplete="off"
-                 spellcheck="false" data-i18n-help="help.scopeSource"
-                 data-i18n-placeholder="scope.source.placeholder"
-                 placeholder="lua, src" />
-        </div>
-        <div class="prefs-row">
-          <label for="scope-outdir" data-i18n="scope.outdir">Map directory</label>
-          <input id="scope-outdir" class="fb-field" type="text" autocomplete="off"
-                 spellcheck="false" data-i18n-help="help.scopeOutDir"
-                 data-i18n-placeholder="scope.outdir.placeholder"
-                 placeholder="docs/map" />
-        </div>
-      </section>
-
-      <section class="prefs-section">
-        <h3 data-i18n="scope.links">Source links</h3>
-        <p class="addbox-note" data-i18n="scope.links.note">
-          What the <em>view source</em> links in the generated page point at.
-          Without a URL the page still works and simply has no links out —
-          which is the difference people notice between a map made here and
-          one made by the same engine in CI.
-        </p>
-        <div class="prefs-row">
-          <label for="scope-repourl" data-i18n="scope.repourl">Repository URL</label>
-          <input id="scope-repourl" class="fb-field" type="text" autocomplete="off"
-                 spellcheck="false" data-i18n-help="help.scopeRepoUrl"
-                 data-i18n-placeholder="scope.repourl.placeholder"
-                 placeholder="https://github.com/user/repo" />
-        </div>
-        <div class="prefs-row">
-          <label for="scope-branch" data-i18n="scope.branch">Branch</label>
-          <input id="scope-branch" class="fb-field" type="text" autocomplete="off"
-                 spellcheck="false" data-i18n-help="help.scopeBranch"
-                 data-i18n-placeholder="scope.branch.placeholder"
-                 placeholder="main" />
-        </div>
-      </section>
-
-      <section class="prefs-section">
-        <h3 data-i18n="scope.generate">Generating</h3>
-        <label class="prefs-check" data-i18n-help="help.scopeFull">
-          <input id="scope-full" type="checkbox" />
-          <span data-i18n="scope.full">Always generate this project fully</span>
-        </label>
-        <p class="addbox-note" data-i18n="scope.full.note">
-          Adds the <code translate="no">lua-language-server</code> enrichment behind the
-          Types panel. It needs that tool installed, takes longer, and gains
-          a non-Lua project nothing — so it is a choice per project, not a
-          setting for this machine.
-        </p>
-      </section>
-
-      <p id="scope-problem" class="addbox-note fb-problem" hidden></p>
-      <button id="scope-save" class="addbox-go" type="button" data-i18n="scope.save">Save</button>
+      </div>
     </dialog>
 
     <!-- The per-project context menu.

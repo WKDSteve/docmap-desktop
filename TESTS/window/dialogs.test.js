@@ -38,8 +38,8 @@ test("the dialogs are found at all", () => {
   const found = dialogs();
   assert.ok(found.length >= 5, `expected the app's dialogs, found ${found.length}`);
   assert.ok(
-    found.some((d) => d.id === "scopebox"),
-    "the project-settings dialog is the one this rule was written for"
+    found.some((d) => d.id === "prefsbox" && /id="scope-save"/.test(d.body)),
+    "the settings of a project are what this rule was written for"
   );
 });
 
@@ -52,6 +52,8 @@ test("a dialog's own action is pinned rather than scrolled to", () => {
   // button is inline by default, and an inline sticky box is not the same
   // promise.
   assert.match(rule, /display:\s*block/);
+  // Save of the project's group is no direct child of its dialog.
+  assert.match(CSS, /\.addbox-foot \{\n  position: sticky;[^}]*background: var\(--bg\)/);
 });
 
 test("only the dialog's own action is pinned, not every button that shares the class", () => {

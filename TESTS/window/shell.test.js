@@ -88,12 +88,16 @@ function make({ form = "wide", open = true, dialog = false } = {}) {
   const tab = new El(doc, "tab", tabs);
   const main = surface("main");
   const field = new El(doc, "field", main);
+  const aside = surface("aside");
+  const asideCloser = new El(doc, "asideCloser", aside);
+  let asked = 0;
   const shade = new El(doc, "shade", frame);
   const kept = [];
   let changes = 0;
   const state = { form };
   const shell = createShell({
-    doc, frame, side, opener, closer, shade, main,
+    doc, frame, side, opener, closer, shade, main, aside, asideCloser,
+    onAsideClose: () => (asked += 1),
     under: [tabs, main],
     readForm: () => ` ${state.form}`,
     open,
@@ -104,7 +108,7 @@ function make({ form = "wide", open = true, dialog = false } = {}) {
     state.form = next;
     shell.measure();
   };
-  return { doc, shell, resize, kept, brand, side, closer, list, tabs, opener, tab, main, field, shade, changes: () => changes, at: () => doc.activeElement.id };
+  return { doc, shell, resize, kept, brand, side, closer, list, tabs, opener, tab, main, field, aside, asideCloser, shade, asked: () => asked, changes: () => changes, at: () => doc.activeElement.id };
 }
 
 test("nextSurface goes round in both directions and starts at an end", () => {
@@ -204,6 +208,58 @@ test("F6 goes through the open surfaces and comes back to where one was", () => 
   assert.equal(w.at(), "tab");
 });
 
+test("wide: the panel on the right stands beside the content, and a focus in it is not lost", () => {
+  const w = make();
+  assert.equal(w.aside.hidden, true);
+  w.field.focus();
+  w.shell.setAside(true);
+  assert.deepEqual([w.aside.hidden, w.main.inert, w.shade.hidden, w.at()], [false, false, true, "field"]);
+  // Escape belongs to a drawer only.
+  assert.equal(w.field.fire("keydown", { key: "Escape" }).defaultPrevented, false);
+  assert.equal(w.asked(), 0);
+  w.asideCloser.focus();
+  w.shell.setAside(false);
+  assert.deepEqual([w.aside.hidden, w.at()], [true, "main"]);
+});
+
+test("medium: the panel is a drawer that asks the page to close what it shows", () => {
+  const w = make({ form: "medium" });
+  w.field.focus();
+  w.shell.setAside(true);
+  assert.deepEqual([w.aside.hidden, w.main.inert, w.tabs.inert, w.shade.hidden, w.at()], [false, true, true, false, "asideCloser"]);
+  assert.equal(w.asideCloser.fire("keydown", { key: "Escape" }).defaultPrevented, true);
+  w.shade.fire("click");
+  assert.equal(w.asked(), 2);
+  assert.equal(w.aside.hidden, false, "the page closes it");
+  w.shell.setAside(false);
+  assert.deepEqual([w.aside.hidden, w.main.inert, w.shade.hidden, w.at()], [true, false, true, "main"]);
+});
+
+test("medium: the sidebar goes over the panel, which is seen again after it", () => {
+  const w = make({ form: "medium" });
+  w.shell.setAside(true);
+  w.brand.focus();
+  w.shell.set(true);
+  assert.deepEqual([w.side.hidden, w.aside.hidden, w.main.inert, w.at()], [false, true, true, "closer"]);
+  w.closer.fire("keydown", { key: "Escape" });
+  assert.deepEqual([w.side.hidden, w.aside.hidden, w.main.inert, w.at(), w.asked()], [true, false, true, "brand", 0]);
+  // Opened with nothing to go back to: its own button lies under the panel.
+  w.doc.activeElement = w.doc.body;
+  w.shell.set(true);
+  w.shell.set(false);
+  assert.equal(w.at(), "asideCloser");
+});
+
+test("a window that becomes narrow takes the focus out of what the panel now covers", () => {
+  const w = make();
+  w.shell.setAside(true);
+  w.field.focus();
+  w.resize("medium");
+  assert.deepEqual([w.main.inert, w.aside.hidden, w.at()], [true, false, "asideCloser"]);
+  w.resize("wide");
+  assert.deepEqual([w.main.inert, w.aside.hidden, w.side.hidden], [false, false, false]);
+});
+
 test("F6 stays out of an open dialog", () => {
   const w = make({ dialog: true });
   w.brand.focus();
@@ -213,7 +269,7 @@ test("F6 stays out of an open dialog", () => {
 
 test("every surface of the frame is a direct child with a name, and takes the focus of F6", () => {
   const tags = [...HTML.matchAll(/<(\w+)\b[^>]*\bdata-surface="(\w+)"[^>]*>/g)];
-  assert.deepEqual(tags.map((m) => m[2]), ["bar", "side", "tabs", "main", "status"]);
+  assert.deepEqual(tags.map((m) => m[2]), ["bar", "side", "tabs", "main", "aside", "status"]);
   for (const [tag, , name] of tags) {
     assert.match(tag, /aria-label(ledby)?="/, `${name} has no name`);
     assert.match(tag, /tabindex="-1"/, `${name} cannot take the focus`);

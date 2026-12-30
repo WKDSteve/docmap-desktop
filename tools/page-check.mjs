@@ -109,6 +109,10 @@ try {
       }, id);
       if (!opened) continue;
       await check(`${theme}: the dialog ${id}`);
+      if (id === 'prefsbox') {
+        await page.locator('#tab-prefs-project').click();
+        await check(`${theme}: the settings of a project`);
+      }
       await page.evaluate((name) => document.getElementById(name).close(), id);
     }
   }
@@ -231,6 +235,14 @@ try {
   for (const theme of ['light', 'dark']) {
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
     await check(`${theme}: the decision of a proposal, with the waiver form`);
+    // Where there is no room beside the list, the run lies over it.
+    for (const [form, width] of [['medium', 900], ['narrow', 390]]) {
+      await page.setViewportSize({ width, height: 760 });
+      await page.waitForFunction(() => document.getElementById('view').inert && document.getElementById('rules-run').getAnimations().length === 0);
+      await check(`${theme}, ${form}: a run over the list`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForFunction(() => !document.getElementById('view').inert);
   }
   await page.locator('[data-fk="runrow:D-03"]').click();
   await page.waitForSelector('.rules-run-stale');

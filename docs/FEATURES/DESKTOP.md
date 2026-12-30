@@ -25,6 +25,10 @@ press beside it, and when a view is shown from inside it. `F6` and `Shift+F6`
 go from surface to surface. Which sections of the sidebar are open is
 remembered per machine.
 
+A panel on the right shows an open agent run beside the list of rules. Below
+72rem it is a drawer like the sidebar; closing it closes the run on screen,
+not the run.
+
 The layout is a copy of appkit-ui's stylesheet, checked like the design tokens
 but pinned to a tag of its own. The kit wires it up in Svelte; this window has
 none, so `lib/shell.js` does that part.

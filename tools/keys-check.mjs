@@ -685,6 +685,161 @@ try {
       String(await page.evaluate(() => document.activeElement?.id)));
   }
 
+  // ---- An agent run beside the rules it was started from ----------------------------------------------------------
+  const focused = () => page.evaluate(() => document.activeElement?.dataset?.fk ?? document.activeElement?.id ?? '');
+  const resizeTo = async (width, form) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction(
+      (want) => getComputedStyle(document.getElementById('frame')).getPropertyValue('--shell-form').trim() === want,
+      form,
+    );
+    await page.waitForTimeout(150);
+  };
+  const pick = async (project) => {
+    await page.evaluate((id) => {
+      const s = document.querySelector('#projects');
+      s.value = id;
+      s.dispatchEvent(new Event('change'));
+    }, project);
+    await page.waitForFunction((id) => document.querySelector('#projects').value === id, project);
+    await page.waitForTimeout(400);
+  };
+  {
+    const run = () =>
+      page.evaluate(() => {
+        const on = (id) => document.getElementById(id).checkVisibility();
+        return { run: on('rules-run'), list: on('rules-list'), covers: document.getElementById('view').inert };
+      });
+    await resizeTo(1280, 'wide');
+    await pick('p1');
+    await page.locator('.viewtabs [data-pane="rules"]').click();
+    await page.locator('[data-fk="run:run-0"]').focus();
+    await key('Enter');
+    await page.waitForSelector('[data-fk="runrow:D-02"]');
+    let now = await run();
+    expectThat('run: it stands beside the list, which stays usable', now.run && now.list && !now.covers, JSON.stringify(now));
+    for (const width of [1160, 1280]) {
+      await resizeTo(width, 'wide');
+      const [search, go] = await page.evaluate(() => ['finder', 'gen'].map((id) => document.getElementById(id)?.getBoundingClientRect().toJSON() ?? null));
+      expectThat(`run: beside it the search and Generate do not cover each other, ${width} px`,
+        search && go && (search.right <= go.left || search.bottom <= go.top) && search.width > 80, JSON.stringify([search, go]));
+    }
+    expectThat('run: the list says which one is open',
+      (await page.locator('#rules-runs [aria-current="true"]').getAttribute('data-fk')) === 'run:run-0');
+    await page.locator('#rules-by-family').click();
+    now = await run();
+    expectThat('run: the list is grouped anew beside it', now.run && now.list, JSON.stringify(now));
+
+    // What was typed stays with the proposal it is about, also when the run is closed in between.
+    await page.locator('[data-fk="runrow:D-02"]').click();
+    await page.locator('[data-fk="decide:note"]').fill('half a note');
+    await page.locator('#rules-run-chat').click();
+    await page.locator('#rules-chat-text').fill('half a question');
+    await page.locator('#rules-run-back').focus();
+    await key('Enter');
+    now = await run();
+    expectThat('run: closed, the focus is on the button that opened it', !now.run && (await focused()) === 'run:run-0', `${JSON.stringify(now)} ${await focused()}`);
+    await key('Enter');
+    await page.waitForSelector('[data-fk="decide:note"]');
+    expectThat('run: opened again it is where it was left',
+      (await page.locator('[data-fk="runrow:D-02"]').getAttribute('aria-current')) === 'true' &&
+        (await page.locator('[data-fk="decide:note"]').inputValue()) === 'half a note');
+    await page.locator('#rules-run-chat').click();
+    expectThat('run: the question that was not sent is there again', (await page.locator('#rules-chat-text').inputValue()) === 'half a question');
+
+    await page.locator('.viewtabs [data-pane="map"]').click();
+    expectThat('run: another view is without it', !(await run()).run);
+    await page.locator('.viewtabs [data-pane="rules"]').click();
+    await page.waitForTimeout(300);
+    expectThat('run: back at the rules it is there again', (await run()).run);
+    await pick('p3');
+    expectThat('run: another project is without it', !(await run()).run);
+    await pick('p1');
+    await page.locator('.viewtabs [data-pane="rules"]').click();
+    await page.waitForTimeout(300);
+
+    for (const [width, form] of [[900, 'medium'], [390, 'narrow']]) {
+      await resizeTo(width, form);
+      if (!(await run()).run) {
+        await page.locator('[data-fk="run:run-0"]').click();
+        await page.waitForSelector('[data-fk="runrow:D-02"]');
+      }
+      // A drawer that still slides in reaches past the edge.
+      await page.waitForFunction(() => document.getElementById('rules-run').getAnimations().length === 0);
+      now = await run();
+      expectThat(`run, ${form}: it lies over the list and has the focus`,
+        now.run && now.covers && (await page.evaluate(() => document.getElementById('rules-run').contains(document.activeElement))), JSON.stringify(now));
+      const over = await page.evaluate(() => {
+        const box = document.querySelector('#rules-run .kit-shell-panel-body');
+        return [document.documentElement.scrollWidth - document.documentElement.clientWidth, box.scrollWidth - box.clientWidth];
+      });
+      expectThat(`run, ${form}: nothing reaches past it`, over.every((n) => n <= 0), over.join());
+      await key('Escape');
+      now = await run();
+      expectThat(`run, ${form}: Escape closes it and the focus is on its button`, !now.run && !now.covers && (await focused()) === 'run:run-0', `${JSON.stringify(now)} ${await focused()}`);
+    }
+    await resizeTo(1280, 'wide');
+  }
+
+  // ---- The settings: one dialog, a group for the app and one for the project ---------------------------------------
+  {
+    const choose = (id) => page.evaluate((item) => window.__stubListeners.menu.forEach((cb) => cb({ payload: item })), id);
+    const asked = [];
+    let answer = false;
+    page.on('dialog', async (d) => {
+      asked.push(d.message());
+      await (answer ? d.accept() : d.dismiss());
+    });
+    const state = () =>
+      page.evaluate(() => ({
+        open: document.getElementById('prefsbox').open,
+        group: [...document.querySelectorAll('#prefsbox [role="tabpanel"]')].filter((p) => p.checkVisibility()).map((p) => p.id).join(),
+        form: document.getElementById('scope-form').checkVisibility(),
+      }));
+    await choose('menu.file.settings');
+    await page.waitForFunction(() => document.getElementById('prefsbox').open);
+    let now = await state();
+    expectThat('settings: they open at the group of the app', now.group === 'prefs-app', JSON.stringify(now));
+    await page.locator('#tab-prefs-app').focus();
+    await key('ArrowRight');
+    now = await state();
+    expectThat('settings: an arrow leads to the group of the project', now.group === 'prefs-project' && now.form && (await focused()) === 'tab-prefs-project', JSON.stringify(now));
+    await key('Escape');
+    expectThat('settings: nothing typed, nothing asked', !(await state()).open && asked.length === 0);
+
+    await choose('menu.project.scope');
+    await page.waitForFunction(() => document.getElementById('prefsbox').open);
+    now = await state();
+    expectThat('settings: Project settings opens at the group of the project', now.group === 'prefs-project', JSON.stringify(now));
+    await page.locator('#scope-source').fill('src');
+    await choose('menu.file.settings');
+    await page.locator('#lang').selectOption('de');
+    await page.locator('#tab-prefs-project').click();
+    expectThat('settings: another group and another language keep what is typed, and the words follow',
+      (await page.locator('#scope-source').inputValue()) === 'src' && (await page.locator('#scope-lead').textContent()).startsWith('Diese Einstellungen'),
+      await page.locator('#scope-lead').textContent());
+    await page.locator('#tab-prefs-app').click();
+    await page.locator('#lang').selectOption('en');
+    await key('Escape');
+    expectThat('settings: what is not saved is asked about, from the other group too', (await state()).open && asked.length === 1, String(asked.length));
+    answer = true;
+    await key('Escape');
+    expectThat('settings: yes drops it', !(await state()).open && asked.length === 2, String(asked.length));
+
+    await choose('menu.file.settings');
+    await page.waitForFunction(() => document.getElementById('prefsbox').open);
+    await page.locator('#theme').selectOption('dark');
+    await key('Escape');
+    expectThat('settings: what is stored at once is not asked about', !(await state()).open && asked.length === 2, String(asked.length));
+    await pick('');
+    await choose('menu.file.settings');
+    await page.waitForFunction(() => document.getElementById('prefsbox').open);
+    await page.locator('#tab-prefs-project').click();
+    now = await state();
+    expectThat('settings: without a project the group says so', !now.form && (await page.locator('#scope-lead').textContent()).includes('Pick a project'), JSON.stringify(now));
+    await key('Escape');
+  }
+
   if (problems.length > 0) {
     console.log(`FAILED errors of the page: ${problems.join('; ')}`);
     failed.push(...problems);

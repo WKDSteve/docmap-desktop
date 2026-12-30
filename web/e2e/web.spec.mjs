@@ -31,7 +31,7 @@ test('the file opens from disk without a request, starts its engine and says wha
   await fakeFolders(page, { sample: SAMPLE });
   await page.goto(pageUrl());
   expect(page.url().startsWith('file:///')).toBe(true);
-  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['File', 'Project', 'View', 'Options', 'Help']);
+  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['File', 'Project', 'Options', 'Help']);
   await expect(page.locator('#web-strip')).toContainText('Web variant');
   await expect(page.locator('#web-strip')).toContainText('read only');
   // The engine answers: the panel of the window names it and its contract.
@@ -169,20 +169,18 @@ test('the theme of the window is the theme of the map, light and dark', async ({
   await expect(page.locator('.web-menu').getByRole('menuitemcheckbox', { name: 'Light', exact: true })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.web-menu').getByRole('menuitemcheckbox', { name: 'Dark', exact: true })).toHaveAttribute('aria-checked', 'false');
   await page.locator('#web-menubar').getByRole('menuitem', { name: 'Options', exact: true }).click();
-  // View marks what fills the main pane: the map, then the files; the way back is the entry Map.
-  const views = async () => {
-    const tab = page.locator('#web-menubar').getByRole('menuitem', { name: 'View', exact: true });
-    await tab.click();
-    const marked = await page.locator('.web-menu [aria-checked="true"]').allTextContents();
-    await tab.click();
-    return marked.map((text) => text.trim());
-  };
-  expect(await views()).toEqual(['Map']);
-  await choose(page, 'View', 'Files on disk');
-  expect(await views()).toEqual(['Files on disk']);
-  await choose(page, 'View', 'Map');
+  // The views have no menu here: their tabs stand below the bar.
+  await page.getByRole('tab', { name: 'Files', exact: true }).click();
+  await expect(page.locator('#files')).toBeVisible();
+  await page.getByRole('tab', { name: 'Map', exact: true }).click();
   await expect(page.locator('#files')).toBeHidden();
-  expect(await views()).toEqual(['Map']);
+  // Both items lead to the one window of the settings, each to its group.
+  await choose(page, 'Project', 'Project settings…');
+  await expect(page.locator('#scope-source')).toBeVisible();
+  await page.locator('#tab-prefs-app').click();
+  await expect(page.locator('#theme')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#prefsbox')).toBeHidden();
 });
 
 test('the menu speaks the language of the window, and says what is not part of this variant', async ({ page }) => {

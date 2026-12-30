@@ -67,6 +67,7 @@ The strip under the menu bar says this on the page itself (**What is different h
 | Rule runs with an agent | through ai-desktop | not there |
 | Accepting a proposal, waiving a rule | written into the project by the engine (`.rules-verdicts.json`, `.rules-waivers.json`) | not there: the page writes nothing into a folder, and the Rules tab is not offered |
 | Statistics pane | yes | not offered |
+| **View** menu | names the views the tabs name | not there: the tabs name the views, and the page offers none of the rest |
 | Open in editor, reveal in file manager, copy path | yes | not offered: the browser does not tell a page where a folder lies |
 | Add from a URL (clone), from a Neovim config, GitHub lists, traffic | yes | not offered: no git, no network |
 | Documentation links, feedback, export of a diagram | yes | switched off in the menu |

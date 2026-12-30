@@ -100,6 +100,8 @@ body {
 .kit-shell {
   --shell-height: 100%;
   --shell-side: 16.25rem;
+  /* An agent run: its queue has four columns. */
+  --shell-aside: 27rem;
 }
 
 /* `display` of a class outranks the UA's `[hidden]`. */
@@ -1119,8 +1121,16 @@ button:focus-visible {
   cursor: pointer;
 }
 .addbox-tab.on {
+  position: relative;
   background: var(--accent-soft);
   color: var(--accent);
+}
+/* Not by colour alone, and a border, which forced colours keep. */
+.addbox-tab.on::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-bottom: 2px solid var(--accent);
 }
 /* Panes are swapped, not stacked and hidden with opacity: an off-screen pane
    must not be reachable by Tab, or the dialog's focus order would run
@@ -1173,13 +1183,14 @@ button:focus-visible {
    (600, from tauri.conf.json) the three long dialogs — feedback, settings and
    project settings — are taller than the space they get and scroll. Measured
    at 900x600: `scopebox` wants 715px and gets 564, which put **Save** 149px
-   below the fold on open. A primary action that has to be found by scrolling
+   below the fold on open (it is a group of the settings now). A primary action that has to be found by scrolling
    is a primary action people believe is missing, and the wheel makes it
    worse: over the language grid or the textarea it scrolls those, not the
    dialog.
 
    Only `> .addbox-go` — the button that is the dialog's own last word
-   (`fb-go`, `about-copy`, `scope-save`). The same class inside a pane or a
+   (`fb-go`, `about-copy`). A group of settings has a bar of its own for it
+   (`.addbox-foot`). The same class inside a pane or a
    button row (`pick-folder`, `ws-create`) belongs where it sits and must not
    be pinned.
 
@@ -1194,6 +1205,21 @@ button:focus-visible {
   display: block;
   width: fit-content;
   box-shadow: 0 0 0 7px var(--bg);
+}
+/* The last word of a long form, on a bar across the dialog: a button alone
+   leaves the form running past it on the right and below. The bar takes the
+   padding of the dialog (18px 20px 20px) on three sides, so nothing shows
+   between it and the edge, and it rests where the form ends. */
+.addbox:has(.addbox-foot) {
+  scroll-padding-bottom: 72px;
+}
+.addbox-foot {
+  position: sticky;
+  bottom: -20px;
+  margin: 12px -20px -20px;
+  padding: 10px 20px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 .addbox-secondary {
   padding: 6px 10px;
@@ -2348,12 +2374,14 @@ button.files-mark[aria-expanded="true"] {
 
 .kit-shell-tabs-in {
   display: flex;
+  /* Beside an open sidebar and an open run the row is too short for both: the search and Generate go below. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
 }
 
 .projbar {
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -2388,10 +2416,6 @@ button.files-mark[aria-expanded="true"] {
 
 @container kit-shell (inline-size < 40rem) {
   /* No room for one row: the views, then what is done with the project. */
-  .kit-shell-tabs-in {
-    flex-wrap: wrap;
-  }
-
   .viewtabs {
     flex: 1 1 100%;
     overflow-x: auto;
@@ -3529,8 +3553,7 @@ button.files-mark[aria-expanded="true"] {
   border-radius: var(--radius);
 }
 
-.rules-runs[hidden],
-.rules-run[hidden] {
+.rules-runs[hidden] {
   display: none;
 }
 
@@ -3647,27 +3670,12 @@ button.files-mark[aria-expanded="true"] {
 }
 
 .rules-run {
-  padding-bottom: 14px;
-}
-
-.rules-run-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 4px;
-}
-
-.rules-run-head h3 {
-  flex: 1 1 200px;
-  min-width: 0;
-  margin: 0;
-  font-size: 14px;
-  overflow-wrap: anywhere;
+  padding: 10px 12px 14px;
 }
 
 .rules-run-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 8px;
 }
@@ -3676,25 +3684,16 @@ button.files-mark[aria-expanded="true"] {
   display: none;
 }
 
-/* Queue and detail side by side where there is room, stacked at the minimum
-   window width (the pane is 524px wide there). */
 .rules-run-cols {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  align-items: start;
-}
-
-@media (max-width: 1100px) {
-  .rules-run-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .rules-run-queue {
   margin: 0;
   padding: 0;
-  max-height: 46vh;
+  max-height: 34vh;
   overflow: auto;
   list-style: none;
   border: 1px solid var(--line);
@@ -3804,7 +3803,7 @@ button.files-mark[aria-expanded="true"] {
   font-size: 12.5px;
 }
 
-.rules-run-detail h4 {
+.rules-run-detail h3 {
   margin: 10px 0 4px;
   font-size: 12px;
   color: var(--muted);
@@ -3960,7 +3959,7 @@ button.files-mark[aria-expanded="true"] {
   margin: 0 0 4px;
 }
 
-.rules-chat-head h4 {
+.rules-chat-head h3 {
   flex: 1 1 auto;
   margin: 0;
   font-size: 13px;

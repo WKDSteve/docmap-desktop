@@ -12,9 +12,7 @@ export const LOCALE_ID = 'menu.view.lang:';
 export const WEB_UNAVAILABLE = new Set([
   'menu.file.reveal',
   'menu.file.copy_path',
-  'menu.file.export',
   'menu.project.generate_full',
-  'menu.view.stats',
   'menu.help.usage',
   'menu.help.engine',
   'menu.help.docs_search',
@@ -24,8 +22,8 @@ export const WEB_UNAVAILABLE = new Set([
   'menu.help.feedback',
 ]);
 
-/** The items of the menu that are not there at all in a browser: what they open is hidden in the page (hidden.js). */
-export const WEB_HIDDEN = new Set(['menu.view.rules']);
+/** The groups of the menu that are not there at all in a browser: the tabs of the views stand right below the bar. */
+export const WEB_HIDDEN = new Set(['menu.view']);
 
 /** Whether an item shows a check mark (menu.rs, `is_checked`). @param {string} id @param {any} state */
 export function isChecked(id, state) {
@@ -36,12 +34,6 @@ export function isChecked(id, state) {
       return state.theme === 'light';
     case 'menu.view.theme.dark':
       return state.theme === 'dark';
-    case 'menu.view.map':
-      return Boolean(state.map);
-    case 'menu.view.files':
-      return Boolean(state.files);
-    case 'menu.view.stats':
-      return Boolean(state.stats);
     case 'menu.view.sidebar':
       return Boolean(state.sidebar);
     default:
@@ -71,7 +63,6 @@ export function menuRows(model, args) {
           depth,
         }));
       }
-      if (WEB_HIDDEN.has(n.id)) return [];
       if (n.type === 'sub') return [{ kind: /** @type {const} */ ('head'), label: label(n.id), depth }, ...rows(n.items, depth + 1)];
       const unavailable = WEB_UNAVAILABLE.has(n.id);
       if (n.type === 'check') {
@@ -79,7 +70,7 @@ export function menuRows(model, args) {
       }
       return [{ kind: /** @type {const} */ ('item'), id: n.id, label: label(n.id), enabled: !unavailable && (!n.needsProject || args.hasProject), unavailable, depth }];
     });
-  return model.map((group) => ({ id: group.id, label: label(group.id), rows: rows(group.items, 0) }));
+  return model.filter((group) => !WEB_HIDDEN.has(group.id)).map((group) => ({ id: group.id, label: label(group.id), rows: rows(group.items, 0) }));
 }
 
 /**

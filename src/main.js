@@ -2493,8 +2493,8 @@ const started = (async function start() {
 // =====================================================================
 const addbox = {
   el: document.getElementById("addbox"),
-  tabs: [...document.querySelectorAll(".addbox-tab")],
-  panes: [...document.querySelectorAll(".addbox-pane")],
+  tabs: [...document.querySelectorAll("#addbox .addbox-tab")],
+  panes: [...document.querySelectorAll("#addbox .addbox-pane")],
   url: document.getElementById("url-input"),
   loadRepos: document.getElementById("load-repos"),
   repoFilter: document.getElementById("repo-filter"),
@@ -2505,11 +2505,14 @@ const addbox = {
 /** Repositories as last listed, so filtering never re-runs the network call. */
 let repos = null;
 
-function showPane(id) {
-  addbox.tabs.forEach((t) => t.classList.toggle("on", t.dataset.pane === id));
-  addbox.panes.forEach((p) => p.classList.toggle("on", p.id === id));
-  markTabs(addbox.tabs, addbox.tabs.find((t) => t.dataset.pane === id));
+/** Show one pane of a dialog with tabs. */
+function showDialogPane({ tabs, panes }, id) {
+  tabs.forEach((t) => t.classList.toggle("on", t.dataset.pane === id));
+  panes.forEach((p) => p.classList.toggle("on", p.id === id));
+  markTabs(tabs, tabs.find((t) => t.dataset.pane === id));
 }
+
+const showPane = (id) => showDialogPane(addbox, id);
 
 addbox.tabs.forEach((tab) => {
   tab.addEventListener("click", () => showPane(tab.dataset.pane));
@@ -2915,6 +2918,9 @@ const shell = createShell({
   side: els.sidebar,
   opener: document.getElementById("side-open"),
   closer: document.getElementById("side-close"),
+  aside: document.getElementById("rules-run"),
+  asideCloser: document.getElementById("rules-run-back"),
+  onAsideClose: () => view.selectedId && closeRun(view.selectedId),
   shade: document.getElementById("shade"),
   under: [document.querySelector(".kit-shell-tabs"), mainView],
   main: mainView,
@@ -4672,6 +4678,7 @@ function showPaneNamed(name) {
   }
   if (statsOpen) renderStats();
   if (rulesOpen) renderRules();
+  else shell.setAside(false);
   syncPaneTabs();
   syncMenu();
 }
@@ -4685,6 +4692,7 @@ function closePanes() {
   document.getElementById("files").hidden = true;
   document.getElementById("stats").hidden = true;
   document.getElementById("rules").hidden = true;
+  shell.setAside(false);
   syncPaneTabs();
 }
 
@@ -4868,6 +4876,8 @@ async function renderRules(force = false) {
   const p = view.projects.find((x) => x.id === id);
   rulesUi.title.textContent = p ? t("rules.titleFor", { name: p.name }) : t("rules.title");
   const st = rulesOf(id);
+  // Another project may have been selected: its own run beside it, or none.
+  syncRunView(id);
   if (force) st.catalog = null;
   if (!st.catalog) {
     rulesUi.body.hidden = true;
@@ -5822,9 +5832,7 @@ async function loadChecklist(id) {
 function drawChecklist(id) {
   const st = rulesOf(id);
   const c = st.checklist;
-  // One run fills the pane, as with the list of rules.
-  itemsUi.box.hidden = !!st.openRun && !!st.run;
-  if (itemsUi.box.hidden) return;
+  itemsUi.box.hidden = false;
   itemsUi.find.disabled = c.loading;
   itemsUi.find.textContent = t(c.answer ? "rules.items.again" : "rules.items.find");
   itemsUi.state.textContent = c.loading
@@ -6022,8 +6030,10 @@ function runDestination(run) {
 function drawRuns(id) {
   const st = rulesOf(id);
   const runs = rulesList(st.runs);
+  // Rebuilt also while a run works beside it: the button that has the keyboard keeps it.
+  const held = runUi.runs.contains(document.activeElement) ? document.activeElement.dataset.fk : undefined;
   runUi.runs.replaceChildren();
-  runUi.runs.hidden = runs.length === 0 || !!st.openRun;
+  runUi.runs.hidden = runs.length === 0;
   if (!runs.length) return;
   runUi.runs.append(node("p", "rules-runs-head", t("rules.runs", { n: runs.length })));
   const SHOWN = 6;
@@ -6048,6 +6058,7 @@ function drawRuns(id) {
     const open = node("button", "addbox-secondary", t("rules.runs.open"));
     open.type = "button";
     open.dataset.fk = "run:" + run.id;
+    if (run.id === st.openRun) open.setAttribute("aria-current", "true");
     open.addEventListener("click", () => openRun(id, run.id));
     row.append(open);
     runUi.runs.append(row);
@@ -6055,28 +6066,40 @@ function drawRuns(id) {
   if (runs.length > SHOWN) {
     runUi.runs.append(node("p", "rules-note", t("rules.more", { n: runs.length - SHOWN })));
   }
+  if (held) focusRunButton(held);
 }
 
-/** The list or one run: only one of the two is on screen. */
+/** The keyboard to a button in the list of runs, when it is there. */
+function focusRunButton(fk) {
+  [...runUi.runs.querySelectorAll("[data-fk]")].find((el) => el.dataset.fk === fk)?.focus({ preventScroll: true });
+}
+
+/** The open run stands beside the list of the selected project, in the Rules tab only. */
 function syncRunView(id) {
   const st = rulesOf(id);
-  const open = !!st.openRun && !!st.run;
-  runUi.view.hidden = !open;
-  if (!open) return;
-  // One run fills the pane: the list, and the notes about rulesets that sit
-  // above it, make room (at the minimum window height they took half of it).
-  rulesUi.body.hidden = true;
-  rulesUi.trust.hidden = true;
-  rulesUi.problems.hidden = true;
-  drawRunView(id);
-  drawChat(id);
+  const open = rulesOpen && id === view.selectedId && !!st.openRun && !!st.run;
+  if (open) {
+    drawRunView(id);
+    drawChat(id);
+  }
+  // First, or it could not take the focus.
+  runUi.view.inert = false;
+  shell.setAside(open);
 }
 
 async function openRun(id, runId) {
   const st = rulesOf(id);
+  keepChatDraft(st);
   st.openRun = runId;
   st.run = null;
-  st.runRule = null;
+  // What still stands there is the run before: its buttons would act on this one.
+  runUi.view.inert = true;
+  // The same run again is where it was left. In another one the same rule may stand: nothing typed is carried over.
+  if (st.lastRun !== runId) {
+    st.runRule = null;
+    if (st.decide) Object.assign(st.decide, { note: "", reason: "", expires: "", paths: "", waiving: null });
+  }
+  st.lastRun = runId;
   // asked again on every opening: the rules or the tree may have changed in between
   st.runFresh = null;
   await refreshRun(id);
@@ -6102,6 +6125,10 @@ async function refreshRun(id) {
     if (!st.run) {
       st.openRun = null;
       say(st.runError);
+      if (id === view.selectedId) {
+        syncRunView(id);
+        drawRuns(id);
+      }
       return;
     }
   }
@@ -6143,13 +6170,19 @@ async function checkFresh(id) {
 
 function closeRun(id) {
   const st = rulesOf(id);
+  const runId = st.openRun;
+  // A press beside the drawer leaves the focus nowhere.
+  const inside = runUi.view.contains(document.activeElement) || document.activeElement === document.body;
   clearTimeout(st.runTimer);
+  keepChatDraft(st);
   st.openRun = null;
   st.run = null;
   st.chatKey = null;
   chatUi.box.hidden = true;
-  runUi.view.hidden = true;
+  shell.setAside(false);
   drawRules(id);
+  // Back to the button that opened it, if the list shows it.
+  if (inside) focusRunButton("run:" + runId);
   loadRuns(id);
 }
 
@@ -6306,7 +6339,7 @@ function drawRunDetail(id, row, rule) {
 
   const findings = rulesList(p.findings);
   if (findings.length) {
-    box.append(node("h4", null, t("rules.run.findings", { n: findings.length })));
+    box.append(node("h3", null, t("rules.run.findings", { n: findings.length })));
     const ul = node("ul", "rules-run-findings");
     for (const f of findings) {
       const li = node("li");
@@ -6324,7 +6357,7 @@ function drawRunDetail(id, row, rule) {
   }
   const dropped = rulesList(p.dropped);
   if (dropped.length) {
-    box.append(node("h4", null, t("rules.run.dropped", { n: dropped.length })));
+    box.append(node("h3", null, t("rules.run.dropped", { n: dropped.length })));
     const ul = node("ul", "rules-run-findings dropped");
     for (const d of dropped.slice(0, 20)) {
       const f = d.finding && typeof d.finding === "object" ? d.finding : {};
@@ -6338,7 +6371,7 @@ function drawRunDetail(id, row, rule) {
     box.append(ul);
   }
   if (typeof p.raw === "string" && p.raw) {
-    box.append(node("h4", null, t("rules.run.raw")));
+    box.append(node("h3", null, t("rules.run.raw")));
     box.append(node("pre", "trust-code", p.raw.length > 4000 ? p.raw.slice(0, 4000) + "\n…" : p.raw));
   }
   if (row.fromCache) box.append(node("p", "rules-note", t("rules.run.fromCache")));
@@ -6611,14 +6644,18 @@ function openChatOf(st) {
   return c && c.runId === st.openRun ? c : null;
 }
 
+/** The draft of the conversation that is open stays with it. */
+function keepChatDraft(st) {
+  const c = openChatOf(st);
+  if (c) c.draft = chatUi.text.value;
+}
+
 /** Open the conversation about `rule` (null: the whole run) of the open run. Sends nothing. */
 function openChat(id, rule) {
   const st = rulesOf(id);
   if (!st.openRun) return;
   if (!st.chats) st.chats = new Map();
-  // the draft of the conversation that was open stays with it
-  const before = openChatOf(st);
-  if (before) before.draft = chatUi.text.value;
+  keepChatDraft(st);
   const key = chatKey(st.openRun, rule);
   if (!st.chats.has(key)) st.chats.set(key, newChat(st.openRun, rule, ++chatCount));
   st.chatKey = key;
@@ -6632,8 +6669,7 @@ function openChat(id, rule) {
 
 function closeChat(id) {
   const st = rulesOf(id);
-  const c = openChatOf(st);
-  if (c) c.draft = chatUi.text.value;
+  keepChatDraft(st);
   st.chatKey = null;
   chatUi.box.hidden = true;
 }
@@ -8171,7 +8207,7 @@ const MENU_ACTIONS = {
   "menu.file.remove": () => view.selectedId && removeProject(view.selectedId),
   "menu.file.workspaces": () => openWorkspaces(),
   "menu.file.settings": () => openPrefs(),
-  "menu.project.scope": () => view.selectedId && openScope(),
+  "menu.project.scope": () => view.selectedId && openPrefs("prefs-project"),
   "menu.project.generate": () => view.selectedId && generateFor(view.selectedId),
   "menu.project.generate_all": () => generateAll(),
   "menu.project.generate_stale": () => generateStale(),
@@ -8271,6 +8307,7 @@ function chooseLocale(code) {
   // the new language on it too, last, so the finder's mode-specific
   // placeholder and the statistics heading win over the generic ones.
   syncStatusFields();
+  relabelScope();
   syncFinder();
   renderEngine();
   renderNvim();
@@ -8294,7 +8331,7 @@ function chooseLocale(code) {
    languages to read here, which paths to leave out, where the sources and
    the map live, what a source link should point at, and whether generating
    it means generating it fully. All of it lives on the project rather than
-   on this machine — see `scopebox`'s own comment in `index.html` — and all
+   on this machine — see the comment on the two groups in `index.html` — and all
    of it is passed to the view.engine on the Rust side, looked up by root, so
    `Generate`, `Generate all` and `Check exactly` honour it without each
    remembering to.
@@ -8375,7 +8412,6 @@ function renderScopeLanguages(chosen) {
   }
 }
 
-/** Open the per-project settings dialog for the selected project. */
 /** A stored Map directory the settings would refuse (an old `../maps`): said when the dialog opens, not only on Generate. */
 async function showStoredMapDirProblem(dir) {
   if (!dir) return;
@@ -8391,17 +8427,39 @@ async function showStoredMapDirProblem(dir) {
   problem.hidden = false;
 }
 
-async function openScope() {
-  const p = view.projects.find((x) => x.id === view.selectedId);
-  if (!p) return;
-  scopeProject = p;
+/** The fields of the project's group as one text: what is compared to know whether something is not saved. */
+const scopeFields = () =>
+  JSON.stringify([
+    ...["scope-exclude", "scope-source", "scope-outdir", "scope-repourl", "scope-branch"].map((id) => document.getElementById(id).value),
+    document.getElementById("scope-full").checked,
+    ...[...document.querySelectorAll("#scope-langs input")].map((box) => box.checked),
+  ]);
+let scopeSaved = "";
 
+/** What the project's group says in script: whose settings these are, or that no project is selected. */
+function drawScopeLead() {
   const lead = document.getElementById("scope-lead");
+  document.getElementById("scope-form").hidden = !scopeProject;
   // `renderRich` because the sentence carries a `<strong>` around the project
   // name, and the name is the one substituted value — escaped, because a
   // directory name is not this program's text. Same rule the placeholder
   // bodies follow.
-  renderRich(lead, t("scope.lead"), { name: p.name });
+  if (scopeProject) renderRich(lead, t("scope.lead"), { name: scopeProject.name });
+  else lead.textContent = t("scope.none");
+}
+
+/** Another language was chosen, in the group beside it: the words change, what is ticked and typed stays. */
+function relabelScope() {
+  drawScopeLead();
+  if (scopeProject) renderScopeLanguages([...document.querySelectorAll("#scope-langs input:checked")].map((box) => box.value));
+}
+
+/** Fill the project's group of the settings. */
+async function fillScope() {
+  const p = view.projects.find((x) => x.id === view.selectedId);
+  scopeProject = p ?? null;
+  drawScopeLead();
+  if (!p) return;
 
   const problem = document.getElementById("scope-problem");
   problem.hidden = true;
@@ -8424,7 +8482,7 @@ async function openScope() {
   document.getElementById("scope-branch").value = scope.branch ?? "";
   document.getElementById("scope-full").checked = Boolean(scope.full);
   renderScopeLanguages(scope.languages);
-  document.getElementById("scopebox").showModal();
+  scopeSaved = scopeFields();
 }
 
 /** A field's value, or `null` when it was left empty.
@@ -8465,7 +8523,7 @@ document.getElementById("scope-save").addEventListener("click", async () => {
       full: document.getElementById("scope-full").checked,
     });
     say(t("scope.saved", { name: scopeProject.name }));
-    document.getElementById("scopebox").close();
+    prefs.el.close();
     // The map directory may have moved, and `map_dir` moved with it on the
     // Rust side. Everything on screen that names a map — the picker's
     // detail block, the freshness mark, the overview row — is drawn from
@@ -8526,8 +8584,16 @@ document.getElementById("scope-add").addEventListener("click", async () => {
   }
 });
 
+const prefs = {
+  el: document.getElementById("prefsbox"),
+  tabs: [...document.querySelectorAll("#prefsbox .addbox-tab")],
+  panes: [...document.querySelectorAll("#prefsbox .addbox-pane")],
+};
+for (const tab of prefs.tabs) tab.addEventListener("click", () => showDialogPane(prefs, tab.dataset.pane));
+wireTabs(prefs.tabs, { follow: (tab) => showDialogPane(prefs, tab.dataset.pane) });
+
 /**
- * Open Settings.
+ * Open Settings at one of its groups: the app, or the selected project.
  *
  * The engine and Neovim state is copied in when it opens rather than kept
  * in step continuously: the dialog is modal, so the sidebar's own copy is
@@ -8535,7 +8601,10 @@ document.getElementById("scope-add").addEventListener("click", async () => {
  * pointed at is exactly what someone wants to read while they point at a
  * different one.
  */
-function openPrefs() {
+async function openPrefs(group = "prefs-app") {
+  showDialogPane(prefs, group);
+  // The native menu works over a dialog. Filling it again would wipe what is typed in it.
+  if (prefs.el.open) return;
   // The two behaviour controls mirror state that lives elsewhere — the
   // sidebar's dropdown and the dashboard's own checkbox — so they are filled
   // on open for the same reason the engine state is: the dialog is modal,
@@ -8566,7 +8635,9 @@ function openPrefs() {
   // directory, and nothing changes it while the dialog is shut.
   renderTelemetry();
   renderTrafficSettings();
-  document.getElementById("prefsbox").showModal();
+  // Shown when it is filled: a value that arrives later would replace one that is typed already.
+  await fillScope();
+  if (!prefs.el.open) prefs.el.showModal();
 }
 
 /**
@@ -8697,10 +8768,11 @@ const discard = () => confirm(t("dialog.discard"));
 guardDirty(fb.box, { ask: discard, hasInput: () => fb.subject.value.trim() !== "" || fb.body.value.trim() !== "" });
 guardDirty(ws.box, { ask: discard, hasInput: () => ws.name.value.trim() !== "" });
 guardDirty(runUi.box, { ask: discard });
-scopeGuard = guardDirty(document.getElementById("scopebox"), { ask: discard });
-guardDirty(document.getElementById("prefsbox"), {
+// Most of the settings are stored as they are changed: only what is not yet stored is input.
+scopeGuard = guardDirty(prefs.el, {
   ask: discard,
-  hasInput: () => document.getElementById("editor-cmd").value !== editorSaved,
+  hasInput: () =>
+    document.getElementById("editor-cmd").value !== editorSaved || (scopeProject !== null && scopeFields() !== scopeSaved),
 });
 
 /**

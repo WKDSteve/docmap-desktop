@@ -1,8 +1,9 @@
 # Settings
 
-Two dialogs, and the split between them is the whole reason there are two.
+One dialog with two groups, **App** and **This project**, and the split between
+them is the whole reason there are two.
 
-## Settings — seven sections, belonging to this machine
+## App — seven sections, belonging to this machine
 
 **Options → Settings…** (`Ctrl+,`): Appearance (theme and interface language),
 Behaviour (project order, whether the app starts on the overview), Engine
@@ -30,11 +31,11 @@ who had already decided to stop seeing the thing it lives in.
 - **Usercmds:** Options → Settings… (`Ctrl+,`)
 - **Docs:** [USAGE.md](../USAGE.md#settings)
 
-## Project settings — belonging to the repository
+## This project — belonging to the repository
 
-**Project → Project settings…**, and the distinction is why it is a second
-dialog: **Settings belongs to this machine, Project settings belongs to the
-repository.** Where your engine binary lives is a fact about this computer.
+**Project → Project settings…** opens the dialog on this group; its first line
+names the project. The distinction is why it is a group of its own: **App
+belongs to this machine, This project belongs to the repository.** Where your engine binary lives is a fact about this computer.
 Whether a repository vendors a copy of something, or is worth reading as Go
 only, is a fact about the repository — and storing that in the machine's
 settings would apply one project's answer to every project in the list.

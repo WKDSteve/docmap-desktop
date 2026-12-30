@@ -174,7 +174,7 @@ try {
   check((await page.evaluate(() => window.__calls.filter((c) => c === 'open_feedback').length)) === 1, 'open_feedback was not called exactly once');
 
   // unsaved input: Escape on a clean dialog closes it; with typed input it asks, no keeps it, yes closes it.
-  const dialogs = [['fbbox', '#fb-subject'], ['wsbox', '#ws-new'], ['runbox', '#run-title'], ['scopebox', '#scope-source']];
+  const dialogs = [['fbbox', '#fb-subject'], ['wsbox', '#ws-new'], ['runbox', '#run-title']];
   for (const [id, field] of dialogs) {
     asked.length = 0;
     await page.evaluate((i) => document.getElementById(i).showModal(), id);

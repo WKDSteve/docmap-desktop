@@ -88,18 +88,18 @@ test('the rows show the labels, the checks and what cannot be chosen', () => {
   assert.equal(row('menu.file.remove').enabled, false, 'needs a project');
   assert.equal(row('menu.view.theme.dark').checked, true);
   assert.equal(row('menu.view.theme.system').checked, false);
-  assert.equal(row('menu.view.files').checked, true);
-  assert.equal(row('menu.view.map').checked, false);
-  assert.equal(isChecked('menu.view.map', { map: true }), true);
+  assert.equal(row('menu.view.sidebar').checked, true);
+  assert.equal(isChecked('menu.view.sidebar', {}), false);
   assert.equal(row(`${LOCALE_ID}de`).checked, true);
   assert.equal(row(`${LOCALE_ID}en`).label, 'English');
   assert.deepEqual([row('menu.help.usage').enabled, row('menu.help.usage').unavailable], [false, true]);
   assert.equal(row('menu.help.about').enabled, true);
   assert.equal(row('menu.file.remove', menuRows(model, { ...args, hasProject: true })).enabled, true);
-  // The Rules tab is hidden in a browser, and so is its item.
-  assert.ok(WEB_HIDDEN.has('menu.view.rules') && menuIds(model).includes('menu.view.rules'));
-  assert.equal(row('menu.view.rules'), undefined);
-  assert.equal(row('menu.view.rules', menuRows(model, { ...args, hasProject: true })), undefined);
+  // The views have their tabs right below the bar: no group for them. The native menu keeps it.
+  assert.deepEqual([...WEB_HIDDEN], ['menu.view']);
+  const view = model.find((group) => group.id === 'menu.view');
+  assert.deepEqual(menuIds([view]).filter((id) => id.startsWith('menu.view.')), ['menu.view.map', 'menu.view.files', 'menu.view.stats', 'menu.view.rules']);
+  assert.deepEqual(groups.map((group) => group.id), ['menu.file', 'menu.project', 'menu.options', 'menu.help']);
   // Nothing breaks before the page has sent its first labels.
-  assert.equal(menuRows(model, { labels: {}, hasProject: false, state: {} }).length, 5);
+  assert.equal(menuRows(model, { labels: {}, hasProject: false, state: {} }).length, 4);
 });

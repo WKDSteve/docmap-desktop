@@ -99,15 +99,14 @@ local steps = {
 	{ expect = "(() => { document.getElementById('wsbox').close(); return true; })()" },
 }
 
-local dialogs = { "fbbox", "wsbox", "runbox", "scopebox", "prefsbox" }
+local dialogs = { "fbbox", "wsbox", "runbox", "prefsbox" }
 for i = 1, #dialogs do
 	local list = clean(dialogs[i])
 	for j = 1, #list do
 		steps[#steps + 1] = list[j]
 	end
 end
-local fields =
-	{ fbbox = "fb-subject", wsbox = "ws-new", runbox = "run-title", scopebox = "scope-source", prefsbox = "editor-cmd" }
+local fields = { fbbox = "fb-subject", wsbox = "ws-new", runbox = "run-title", prefsbox = "editor-cmd" }
 for i = 1, #dialogs do
 	local list = dirty(dialogs[i], fields[dialogs[i]])
 	for j = 1, #list do

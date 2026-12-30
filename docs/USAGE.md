@@ -218,6 +218,7 @@ feature.
 | **Files pane** | The live file tree — see below. **View → Files on disk** (`Ctrl+Shift+F`). |
 | **Statistics pane** | What the project is made of, counted now. **View → Statistics**. |
 | **Rules pane** | The project's rules and the mechanical run of the automated ones. **View → Rules** — see [Rules](#rules). |
+| **Agent run** | Only while one is open: the run, to the right of the list of rules — see [An agent run over manual rules](#an-agent-run-over-manual-rules). |
 | **Status bar** | Spans the bottom, carrying the project path and the progress of anything long-running. On its left the verdict on the engine (a click opens the panel in the sidebar), on its right *Map outdated* when the sources moved on (a click lists what changed). |
 
 `F6` goes from one of these parts to the next, `Shift+F6` back; not from inside
@@ -505,6 +506,10 @@ The run belongs to the app, not to the view: leaving the tab or the project does
 pauses it. While a run is working, a line above the status bar says so whatever is on screen: its title, its project
 and where the files go, with **Open** (for a project of the open workspace) and **Pause**.
 **Agent runs of this project** in the Rules tab lists running and finished runs; **Open** shows one.
+
+The run stands to the right of the list of rules, so both are in view. Below a width of 72rem it lies over the list, in a
+small window it fills it. The cross in its corner closes it, and where it lies over the list so do Escape and a press
+beside it. Another tab or another project hides it; back in the Rules tab it is there again.
 
 - One row per rule: where it stands (`queued`, `asking`, `proposed`, `unclear`, `error`, `not sent`), what the
   model proposed, and, on a line of its own, what the check of the evidence did: every line a model quotes is looked
@@ -847,7 +852,8 @@ a command for yet.
 
 ## Settings
 
-**Options → Settings…** (`Ctrl+,`), in seven sections.
+**Options → Settings…** (`Ctrl+,`). The dialog has two groups: **App**, the seven sections below, and **This project**,
+which is [Project settings](#project-settings).
 
 | Section | What it holds |
 |---|---|
@@ -1076,15 +1082,16 @@ and nothing else.
 
 ## Project settings
 
-**Project → Project settings…**, and the distinction from the section above
-is the whole reason it is a second dialog: **Settings belongs to this
-machine, Project settings belongs to the repository.** Where your engine
+**Project → Project settings…**, or the group **This project** in Settings.
+The distinction from the section above is the whole reason it is a group of
+its own: **App belongs to this machine, This project belongs to the
+repository.** Where your engine
 binary lives is a fact about this computer. Whether a repository vendors a
 copy of something, or is worth reading as Go only, is a fact about the
 repository — and storing that in the machine's settings would apply one
 project's answer to every project in the list.
 
-Five groups, because the engine takes more than the two flags this dialog
+Five sections, because the engine takes more than the two flags this group
 started with. It always did: `--source=`, `--out-dir=`, `--repo-url=` and
 `--branch=` were there before this window existed, and the dialog simply
 never grew into them — so a repository whose map does not live in

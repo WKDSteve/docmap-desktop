@@ -109,7 +109,8 @@ have a column each and never share one.
 A model reads the files in scope of the selected manual rules and proposes an answer for each; a proposal is never
 a verdict. The run dialog says what would be sent and where before anything is, and its Start button names the
 destination. The run view lists a run's rules with their state, the proposal and the outcome of the evidence check
-side by side, and a model's "compliant" as "no violation found". Runs outlive the view: pause, resume, cancel.
+one under the other, and a model's "compliant" as "no violation found". It stands to the right of the list of rules, and over
+it in a narrow window. Runs outlive the view: pause, resume, cancel.
 
 A person decides about each proposal on its own: **Accept** (the verdict goes into `.rules-verdicts.json`),
 **Waive…** (a waiver into `.rules-waivers.json`) or **Reject** (nothing is written; the run remembers). The engine

@@ -104,6 +104,19 @@ test('a folder is added, mapped in the page and shown; nothing leaves the page a
   for (const w of writes) expect(w.json).not.toContain('entry of the sample project');
 });
 
+test('a menu opened by a click closes with Escape, and stays inside a narrow window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.goto(pageUrl());
+  // The names of the menus come with the first labels; until then the bar shows their keys.
+  const top = page.locator('.web-menu-top').nth(3);
+  await expect(top).toHaveText('Options');
+  await top.click();
+  await expect(page.locator('.web-menu')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.web-menu')).toHaveCount(0);
+});
+
 test('the report of a run is the whole of what the engine printed', async ({ page }) => {
   await fakeFolders(page, { sample: SAMPLE });
   await page.goto(pageUrl());

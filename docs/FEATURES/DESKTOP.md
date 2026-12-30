@@ -14,17 +14,28 @@ Project items are greyed when nothing is selected.
 - **Module:** `src-tauri/src/menu.rs`
 - **Usercmds:** the full table in [USAGE.md](../USAGE.md#the-menu-bar)
 
-## An auto-hiding sidebar
+## The frame of the window
 
-The sidebar can be **pinned** (the default) or fold to a thin edge and open as
-an overlay while the pointer is on it, so the map gets the whole width and the
-controls are one hover away. Toggled with the pin in its corner or **Options →
-Auto-hide sidebar**; remembered per machine. It also opens on keyboard focus,
-and does not close while a dropdown inside it is in use. `Ctrl+B` still hides it
-altogether.
+Header, sidebar, tabs, content and status bar stand where the other apps of the
+family have them. The frame takes one of three forms by its width: from 72rem
+the sidebar stands beside the content and whether it is open is remembered;
+below that it is a drawer over the content, and below 40rem the tabs get a row
+of their own. An open drawer takes the focus and closes with Escape, with a
+press beside it, and when a view is shown from inside it. `F6` and `Shift+F6`
+go from surface to surface. Which sections of the sidebar are open is
+remembered per machine.
 
-- **Module:** `src/main.js`, `src/style.css`
-- **Usercmds:** the pin, Options → Auto-hide sidebar, Options → Sidebar (`Ctrl+B`)
+The layout is a copy of appkit-ui's stylesheet, checked like the design tokens
+but pinned to a tag of its own. The kit wires it up in Svelte; this window has
+none, so `lib/shell.js` does that part.
+
+This replaced the sidebar that folded to a thin edge and opened under the
+pointer: a drawer opened on purpose does the same for the width of the map and
+works by touch and keyboard alike.
+
+- **Module:** `src/lib/shell.js`, `src/appkit-shell.css`, `src/main.js`, `src/style.css`
+- **Usercmds:** Options → Sidebar (`Ctrl+B`), the buttons in the sidebar and beside the tabs, `F6`
+- **Config:** `tools/appkit-ui.pin` (`shell_tag`); `tools/check-appkit-tokens.py`
 - **Docs:** [USAGE.md](../USAGE.md#the-window)
 
 ## Keyboard shortcuts
@@ -33,7 +44,7 @@ altogether.
 `Delete` remove from workspace · `Ctrl+Shift+W` workspaces · `Ctrl+,`
 settings · `Ctrl+G` generate · `Ctrl+Shift+G` generate all · `F5` regenerate
 and reload · `Ctrl+plus`/`Ctrl+-`/`Ctrl+0` zoom · `Ctrl+Shift+F` files on
-disk · `Ctrl+B` sidebar · `Ctrl+K` search.
+disk · `Ctrl+B` sidebar · `Ctrl+K` search · `F6` next part of the window.
 
 - **Module:** `src-tauri/src/menu.rs`
 - **Docs:** [USAGE.md](../USAGE.md#the-menu-bar)

@@ -77,6 +77,8 @@ try {
     // The map is a page of its own, with its own checks in docmap.nvim.
     let builder = new AxeBuilder({ page }).exclude('iframe');
     for (const part of only) builder = builder.include(part);
+    // An open drawer makes the content inert, as a modal dialog does, and axe then misses the main landmark.
+    if (await page.evaluate(() => document.getElementById('view').inert)) builder = builder.disableRules('landmark-one-main');
     const result = await builder.analyze();
     const found = result.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`));
     console.log(`${found.length === 0 ? 'ok    ' : 'FAILED'} ${what}`);
@@ -142,6 +144,28 @@ try {
     await page.locator('#sends-table thead button').first().focus();
     await check(`${theme}: a column head of the sends with the focus`);
     await page.locator('.viewtabs [data-pane="map"]').click();
+  }
+  // The other two forms of the frame, with the sidebar as a drawer and without it.
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    for (const [form, width] of [['medium', 900], ['narrow', 390]]) {
+      await page.setViewportSize({ width, height: 760 });
+      await page.waitForFunction(
+        (want) => getComputedStyle(document.getElementById('frame')).getPropertyValue('--shell-form').trim() === want,
+        form,
+      );
+      await page.waitForSelector('#side-open:visible');
+      await check(`${theme}, ${form}: the window`);
+      await page.locator('#side-open').click();
+      // The colours of a drawer that is still sliding in are half transparent.
+      await page.waitForFunction(() => document.getElementById('sidebar').getAnimations().length === 0);
+      await check(`${theme}, ${form}: the open sidebar`);
+      await page.locator('#side-close').click();
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('#tab-workspace').click();
+    await check(`${theme}: the workspace over a project`);
+    await page.locator('#tab-map').click();
   }
   // The run view of an agent run, with the decision of one proposal open: its fields, its buttons, the waiver form,
   // an outdated proposal and a decided one (the stub's run-0: D-02 a violation, D-03 outdated).

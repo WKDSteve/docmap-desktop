@@ -84,7 +84,6 @@ test("the search kinds the backend emits are the ones the interface can name", (
 });
 
 test("the project bar is only shown for a selected project", () => {
-  assert.match(MAIN, /classList\.toggle\("has-bar", !!view\.selectedId\)/);
   assert.match(MAIN, /getElementById\("projbar"\)\.hidden = !view\.selectedId/);
 });
 
@@ -97,7 +96,10 @@ test("a hidden control inside the search panel is actually hidden", () => {
   // wholesale rather than one control at a time.
   const css = read("../../src/style.css");
   assert.match(css, /\.finder-panel \[hidden\]\s*\{\s*display:\s*none\s*!important/);
-  assert.match(css, /#sidebar\[hidden\]\s*\{\s*display:\s*none/);
+  // The same trap in the frame: the kit hides its surfaces, not the buttons in them.
+  assert.match(read("../../src/appkit-shell.css"), /\.kit-shell-frame > \[hidden\]\s*\{\s*display:\s*none/);
+  assert.match(css, /\.kit-shell-button\[hidden\],\s*\.status-field\[hidden\]\s*\{\s*display:\s*none/);
+  assert.match(css, /\.projbar\[hidden\],\s*\.viewtabs button\[hidden\]\s*\{\s*display:\s*none/);
 });
 
 test("every i18n attribute in the markup names a catalog key", () => {
@@ -455,7 +457,7 @@ test("the report of a run that worked is drawn on the map, not in the placeholde
   assert.match(make, /body: els\.runReportBody,/);
   assert.match(make, /close: els\.runReportClose,/);
   // Closing it must have somewhere to put the keyboard (run-report.test.js).
-  assert.match(make, /returnFocus: \(\) => \[els\.gen, els\.list\]/);
+  assert.match(make, /returnFocus: \(\) => \[els\.gen, els\.list, document\.getElementById\("view"\)\]/);
   assert.doesNotMatch(make, /placeholder/, "the docked report must not depend on the placeholder");
 });
 

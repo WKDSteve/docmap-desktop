@@ -38,6 +38,8 @@ const SHELL_MARKUP =
 const trust = createTrust(window, { URL, markup: SHELL_MARKUP });
 mount.insertAdjacentHTML('beforebegin', /** @type {string} */ (trust.markup(SHELL_MARKUP)));
 mount.remove();
+// The menu belongs to the header of the frame, as the native one belongs to the window.
+doc.getElementById('appbar')?.append(/** @type {HTMLElement} */ (doc.getElementById('web-top')));
 
 for (const selector of HIDDEN.elements) {
   for (const node of doc.querySelectorAll(selector)) node.setAttribute('data-web-hide', '');

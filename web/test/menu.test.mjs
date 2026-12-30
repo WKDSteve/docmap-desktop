@@ -79,7 +79,6 @@ test('the rows show the labels, the checks and what cannot be chosen', () => {
       files: true,
       stats: false,
       sidebar: true,
-      sidebarAuto: false,
     },
   };
   const groups = menuRows(model, args);
@@ -97,7 +96,6 @@ test('the rows show the labels, the checks and what cannot be chosen', () => {
   assert.deepEqual([row('menu.help.usage').enabled, row('menu.help.usage').unavailable], [false, true]);
   assert.equal(row('menu.help.about').enabled, true);
   assert.equal(row('menu.file.remove', menuRows(model, { ...args, hasProject: true })).enabled, true);
-  assert.equal(isChecked('menu.view.sidebar_auto', { sidebarAuto: true }), true);
   // The Rules tab is hidden in a browser, and so is its item.
   assert.ok(WEB_HIDDEN.has('menu.view.rules') && menuIds(model).includes('menu.view.rules'));
   assert.equal(row('menu.view.rules'), undefined);

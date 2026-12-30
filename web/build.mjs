@@ -98,7 +98,8 @@ export function pageParts(html) {
     .replace(/<script\b[^>]*>\s*<\/script>/g, '')
     .replace(/\bsrc="([^"]+)"/g, (_, rel) => `src="${dataUrl(rel)}"`)
     .replace(/\n\s*\n/g, '\n');
-  if (/\b(?:href|srcset|poster|action)\s*=/.test(markup)) throw new Error('build: the body of the page loads a file by an attribute this build does not inline');
+  // A link to a place of this page (href="#…") loads nothing.
+  if (/\b(?:srcset|poster|action)\s*=|\bhref\s*=(?!"#)/.test(markup)) throw new Error('build: the body of the page loads a file by an attribute this build does not inline');
   return { markup, sheets };
 }
 

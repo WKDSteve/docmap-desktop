@@ -66,3 +66,15 @@ test("without follow the arrows move the focus and nothing else", () => {
   tabs[0].press("End");
   assert.equal(tabs[1].focused, 1);
 });
+
+test("the keys pass a tab that is not offered", () => {
+  const tabs = [fakeTab(), fakeTab(), fakeTab(), fakeTab()];
+  tabs[1].hidden = true;
+  tabs[3].checkVisibility = () => false;
+  wireTabs(tabs);
+  tabs[0].press("ArrowRight");
+  assert.equal(tabs[1].focused ?? 0, 0);
+  assert.equal(tabs[2].focused, 1);
+  tabs[0].press("End");
+  assert.equal(tabs[2].focused, 2);
+});

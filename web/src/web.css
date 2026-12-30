@@ -1,15 +1,10 @@
 /* The web variant's own parts: the menu bar the desktop app gets from the operating system, and the strip under it
    that says what this page is. Colours come from the tokens of the window (appkit-ui), never from a literal. */
 
-html.web body {
-  /* One more row above the shell of the app: the bar and the strip. */
-  grid-template-rows: auto 1fr auto;
-}
-
+/* In the header of the frame, beside the name. */
 #web-top {
-  grid-column: 1 / -1;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  flex: 1;
+  min-width: min(100%, 22rem);
   position: relative;
   z-index: 90;
 }
@@ -18,10 +13,14 @@ html.web body {
   display: flex;
   gap: 2px;
   padding: 2px 6px;
+  position: relative;
 }
 
-.web-menu-group {
-  position: relative;
+/* In a narrow window every menu opens at the start of the bar: under its own button the last ones reach past the edge. */
+@media (min-width: 40rem) {
+  .web-menu-group {
+    position: relative;
+  }
 }
 
 .web-menu-top {

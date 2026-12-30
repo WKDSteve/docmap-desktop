@@ -46,11 +46,13 @@ export function wireTabs(tabs, how = {}) {
   for (const tab of tabs) {
     tab.addEventListener("keydown", (ev) => {
       if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-      const to = nextTab(tabs.length, tabs.indexOf(tab), ev.key);
+      // A tab that is not offered (hidden, or not there in the web variant) takes no focus: the arrows pass it.
+      const shown = tabs.filter((t) => (t.checkVisibility ? t.checkVisibility() : !t.hidden));
+      const to = nextTab(shown.length, shown.indexOf(tab), ev.key);
       if (to === null) return;
       ev.preventDefault();
-      tabs[to].focus();
-      how.follow?.(tabs[to]);
+      shown[to].focus();
+      how.follow?.(shown[to]);
     });
   }
 }

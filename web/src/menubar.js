@@ -44,8 +44,6 @@ export function isChecked(id, state) {
       return Boolean(state.stats);
     case 'menu.view.sidebar':
       return Boolean(state.sidebar);
-    case 'menu.view.sidebar_auto':
-      return Boolean(state.sidebarAuto);
     default:
       return false;
   }
@@ -134,6 +132,11 @@ export function createMenubar(host, model, hooks) {
         if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
           open(group.id, true);
+        } else if (ev.key === 'Escape' && openId !== null) {
+          // Opened by a click, the menu has no focus: its own key handler never hears this.
+          ev.preventDefault();
+          ev.stopPropagation();
+          close();
         }
       });
       wrap.append(top);

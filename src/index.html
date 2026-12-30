@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="appkit-tokens.css" />
     <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="appkit-tokens-fallback.css" />
+    <!-- The frame of the kit (tools/appkit-ui.pin): where the surfaces of the window stand, by its width. -->
+    <link rel="stylesheet" href="appkit-shell.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -19,38 +21,35 @@
       Around it there is a list and two buttons. A framework here would be
       more machinery than subject.
     -->
-    <aside id="sidebar">
-      <header>
+    <!-- The frame every app of the family has: header, sidebar, tabs, content, status bar, each a landmark with a name.
+         The classes are the kit's (appkit-shell.css); src/lib/shell.js opens and closes the sidebar and answers F6.
+         One area, so there is no rail, and the frame says so. -->
+    <div class="kit-shell">
+    <div id="frame" class="kit-shell-frame" data-areas="one">
+    <a id="skip" class="kit-shell-skip" href="#view" data-i18n="shell.skip">Skip to the content</a>
+    <header id="appbar" class="kit-shell-bar" data-surface="bar" data-i18n-aria="shell.bar" aria-label="docmap" tabindex="-1">
         <div class="brand">
         <!-- The name is the way to the start: the workspaces, as in the other
              desktop apps, where the name at the left end leads to the start
              view. A button inside the heading, so the heading stays one. -->
         <h1><button id="brand" class="brand-link" type="button" data-i18n-help="brand.hint" translate="no"><img src="docmap-desktop.svg" alt="" width="20" height="20" />docmap</button></h1>
-        <!-- One line, not two, and not translated. The name and the motto
-             are the product's own words; a translated subtitle beside an
-             untranslated tagline would be the same thing said twice in two
-             languages. The text itself is a placeholder until the motto is
-             chosen -- see ROADMAP.md. -->
+        <!-- Not translated. The name and the motto are the product's own
+             words; a translated subtitle beside an untranslated tagline
+             would be the same thing said twice in two languages. -->
         <p class="tagline">know your project</p>
         </div>
-        <!-- Docked or auto-hiding. Pinned is the default and is how the
-             window has always looked; unpinned, the sidebar folds to a thin
-             edge and opens while the pointer is on it. -->
-        <button id="sb-pin" class="sb-pin" type="button" aria-pressed="true"
-                aria-label="Pin sidebar">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path d="M9.5 1.5l5 5-1.4 1.4-.9-.4-2.6 2.6.3 2.6-1.2 1.2-2.9-2.9-4 4-.9-.9 4-4-2.9-2.9L3.2 6.1l2.6.3 2.6-2.6-.4-.9z"
-                  fill="currentColor" />
-          </svg>
+    </header>
+
+    <!-- Beside the content where there is room, else a drawer over it. -->
+    <aside id="sidebar" class="kit-shell-panel kit-shell-side" data-surface="side" aria-labelledby="sidebar-title" tabindex="-1">
+      <div class="kit-shell-panel-head">
+        <h2 id="sidebar-title" data-i18n="projects.label">Projects</h2>
+        <button id="side-close" class="kit-shell-button" type="button" aria-expanded="true" aria-controls="sidebar"
+                data-i18n-aria="shell.side.close" data-i18n-help="shell.side.close" aria-label="Close the sidebar">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
         </button>
-      </header>
-
-      <div class="actions">
-        <button id="add" type="button" data-i18n-help="help.add" data-i18n="sidebar.add">Add project…</button>
-        <button id="gen" data-i18n-help="help.generate" type="button" disabled data-i18n="sidebar.generate">Generate map</button>
-        <button id="gen-full" data-i18n-help="help.generateFull" type="button" disabled data-i18n="sidebar.generateFull">Generate map (full)</button>
       </div>
-
+      <div class="kit-shell-panel-body">
       <!-- A picker, not a list. With thirty-three repositories the list was
            the sidebar; a `<select>` shows the one being looked at and hands
            the rest back on demand.
@@ -76,6 +75,17 @@
         </select>
       </div>
 
+      <div class="actions">
+        <button id="add" type="button" data-i18n-help="help.add" data-i18n="sidebar.add">Add project…</button>
+      </div>
+
+      <p id="empty" class="empty" data-i18n="sidebar.empty" hidden>
+        No projects yet. <strong>Add project…</strong> points this at a
+        repository; it does not have to have a map already.
+      </p>
+
+      <details id="this-project" class="kit-shell-section" data-section="project" open hidden>
+      <summary><span class="kit-shell-section-name" data-i18n="shell.section.project">This project</span></summary>
       <!-- Everything the row used to carry, for the one project that is
            selected: what is in it, what it is written in, and whether the
            map has fallen behind. Below the control rather than inside it,
@@ -131,10 +141,10 @@
         </button>
       </div>
 
-      <p id="empty" class="empty" data-i18n="sidebar.empty" hidden>
-        No projects yet. <strong>Add project…</strong> points this at a
-        repository; it does not have to have a map already.
-      </p>
+      <div class="actions">
+        <button id="gen-full" data-i18n-help="help.generateFull" type="button" disabled data-i18n="sidebar.generateFull">Generate map (full)</button>
+      </div>
+      </details>
 
       <!-- The engine is a separate program this one runs. Saying which one,
            and where it came from, is the difference between "generation is
@@ -150,9 +160,9 @@
            `<details>` rather than a hand-rolled toggle: keyboard operation,
            the disclosure semantics and the open/closed state come with the
            element instead of being reimplemented on a div. -->
-      <details id="engine">
+      <details id="engine" class="kit-shell-section" data-section="engine">
         <summary>
-          <span class="engine-label" data-i18n="engine.label">Engine</span>
+          <span class="kit-shell-section-name" data-i18n="engine.label">Engine</span>
           <span id="engine-summary" class="engine-summary"></span>
         </summary>
         <!-- Facts as rows (binary, grammars, what it reads), not one long
@@ -173,31 +183,32 @@
            too -- most machines resolve both automatically (PATH search,
            the platform-conventional config location) and never need this
            panel open. -->
-      <details id="nvim">
+      <details id="nvim" class="kit-shell-section" data-section="nvim">
         <summary data-i18n-help="help.nvim">
-          <span class="engine-label" data-i18n="nvim.label">Neovim</span>
+          <span class="kit-shell-section-name" data-i18n="nvim.label">Neovim</span>
           <span id="nvim-summary" class="engine-summary"></span>
         </summary>
         <div id="nvim-state" class="facts"></div>
       </details>
-
-
+      </div>
     </aside>
 
-    <main id="view">
-      <!-- The project bar: which view of the project, and a search box that
-           works on it. Above the map rather than inside it -- the page's own
-           header belongs to the generated document, which this window cannot
-           touch, so what the window adds sits on top of it. Only for a
-           selected project; the workspace overview has no project to search. -->
-      <div id="projbar" class="projbar" hidden>
+    <!-- What fills the content, and what is done with the chosen project. The tabs are always there (Workspace needs no
+         project); the search and Generate belong to a selected one. -->
+    <section class="kit-shell-tabs" data-surface="tabs" data-i18n-aria="shell.tabs" aria-label="Views and search" tabindex="-1">
+      <button id="side-open" class="kit-shell-button" type="button" aria-expanded="false" aria-controls="sidebar" hidden
+              data-i18n-aria="shell.side.open" data-i18n-help="shell.side.open" aria-label="Open the sidebar">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1.7" y="2.7" width="12.6" height="10.6" rx="1.5" /><path d="M6 3v10" /></svg>
+      </button>
+      <div class="kit-shell-tabs-in">
         <div class="viewtabs" role="tablist" data-i18n-aria="pane.label" aria-label="View">
-          <button type="button" role="tab" id="tab-map" class="on" data-pane="map" aria-controls="pane-map" aria-selected="true" data-i18n="pane.map">Map</button>
-          <button type="button" role="tab" id="tab-files" data-pane="files" aria-controls="files" aria-selected="false" tabindex="-1" data-i18n="pane.files">Files</button>
-          <button type="button" role="tab" id="tab-stats" data-pane="stats" aria-controls="stats" aria-selected="false" tabindex="-1" data-i18n="pane.stats">Statistics</button>
-          <button type="button" role="tab" id="tab-rules" data-pane="rules" aria-controls="rules" aria-selected="false" tabindex="-1" data-i18n="pane.rules">Rules</button>
+          <button type="button" role="tab" id="tab-workspace" class="on" data-pane="workspace" aria-controls="overview" aria-selected="true" data-i18n="pane.workspace">Workspace</button>
+          <button type="button" role="tab" id="tab-map" data-pane="map" aria-controls="pane-map" aria-selected="false" tabindex="-1" hidden data-i18n="pane.map">Map</button>
+          <button type="button" role="tab" id="tab-files" data-pane="files" aria-controls="files" aria-selected="false" tabindex="-1" hidden data-i18n="pane.files">Files</button>
+          <button type="button" role="tab" id="tab-stats" data-pane="stats" aria-controls="stats" aria-selected="false" tabindex="-1" hidden data-i18n="pane.stats">Statistics</button>
+          <button type="button" role="tab" id="tab-rules" data-pane="rules" aria-controls="rules" aria-selected="false" tabindex="-1" hidden data-i18n="pane.rules">Rules</button>
         </div>
-
+      <div id="projbar" class="projbar" hidden>
         <!-- One box for three questions: text in files, file names, and what
              the map shows. Focusing it opens the panel below, where the
              scope is chosen; the box itself stays one line. -->
@@ -228,8 +239,12 @@
             <ul id="finder-results" class="finder-results"></ul>
           </div>
         </div>
-        <div></div>
+        <button id="gen" class="bar-go" data-i18n-help="help.generate" type="button" disabled data-i18n="sidebar.generate">Generate map</button>
       </div>
+      </div>
+    </section>
+
+    <main id="view" class="kit-shell-main" data-surface="main" data-i18n-aria="shell.main" aria-label="Content" tabindex="-1">
 
       <!-- The map is loaded in here. An iframe rather than a second window:
            switching projects should replace what is on screen, not spawn
@@ -465,7 +480,7 @@
            The ranking behind it is measured rather than chosen; the argument
            is written down in `lib/overview.js`, next to the code that
            implements it. -->
-      <section id="overview" class="overview" hidden>
+      <section id="overview" class="overview" role="tabpanel" aria-labelledby="tab-workspace" hidden>
         <h2 data-i18n="ov.title">Workspace</h2>
         <p id="ov-headline" class="ov-headline"></p>
         <p id="ov-actions" class="ov-actions" hidden>
@@ -493,7 +508,7 @@
 
       <div id="placeholder" class="placeholder">
          <h2 data-i18n="view.nothing">Nothing selected</h2>
-         <p data-i18n="view.pickOne">Pick a project on the left.</p>
+         <p data-i18n="view.pickOne">Pick a project in the sidebar.</p>
       </div>
 
       <!-- The engine's report after a run that worked: docked at the foot of
@@ -507,9 +522,28 @@
         </header>
         <div id="run-report-body" class="run-report-body" tabindex="0"></div>
       </section>
-      <!-- In main: a popup outside every landmark is a finding of axe (tools/page-check.mjs). Fixed, so main does not place it. -->
-      <div id="help" class="help" role="tooltip" hidden></div>
     </main>
+
+    <!-- Under an open drawer: a press on it closes the drawer. -->
+    <div id="shade" class="kit-shell-shade" hidden></div>
+
+    <footer class="kit-shell-status" data-surface="status" data-i18n-aria="shell.status" aria-label="Status" tabindex="-1">
+      <!-- The agent runs that work right now, in any project: a run goes on when its tab or its project is left, and may
+           cost money. Hidden while there is none. -->
+      <section id="running" hidden data-i18n-aria="running.label"></section>
+      <!-- What the window says about the thing in the content (a path, the progress of a run) between two verdicts that
+           stand in the sidebar too, which may be closed: whether the engine works, and whether the map is behind. -->
+      <div class="statusline">
+        <button id="st-engine" class="status-field" type="button" data-i18n-help="shell.status.engine"></button>
+        <p id="status"></p>
+        <button id="st-stale" class="status-field" type="button" hidden></button>
+      </div>
+      <!-- In a landmark: a popup outside every one is a finding of axe (tools/page-check.mjs). Not in the content, which
+           an open drawer makes inert. Fixed, so the footer does not place it. -->
+      <div id="help" class="help" role="tooltip" hidden></div>
+    </footer>
+    </div>
+    </div>
 
     <!-- One help bubble, reused by every control that carries `data-help`.
          Same rules as the generated page's keyword card, deliberately: it
@@ -1219,13 +1253,5 @@
     <ul id="projmenu" class="ctxmenu" hidden role="menu"></ul>
 
     <script type="module" src="main.js"></script>
-    <!-- The agent runs that work right now, in any project: a run goes on when its tab or its project is left, and may
-         cost money. Hidden while there is none. -->
-    <section id="running" hidden data-i18n-aria="running.label"></section>
-    <!-- A status bar, not a sidebar footer. It reports on the thing in the
-         main pane, so it belongs under the main pane rather than under the
-         list — and centred, because it is one fact about the window rather
-         than the last item of a column. -->
-    <footer id="status"></footer>
   </body>
 </html>

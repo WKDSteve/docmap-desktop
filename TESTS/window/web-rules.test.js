@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 // that nothing else checks: each test reads the file as text.
 
 const CSS = readFileSync(new URL("../../src/style.css", import.meta.url), "utf8");
+const FRAME = readFileSync(new URL("../../src/appkit-shell.css", import.meta.url), "utf8");
 
 // Every declaration of `property` with the chain of @media conditions
 // around it. Comments are blanked first so a `{` in prose cannot confuse
@@ -44,8 +45,9 @@ test("declarations() sees the media chain of a declaration", () => {
 });
 
 test("no transition runs outside prefers-reduced-motion: no-preference", () => {
-  const all = declarations(CSS, "transition").filter((d) => !/^(none|0s?)\b/.test(d.value));
-  assert.ok(all.length >= 3, "expected the transitions of the stylesheet");
+  // The drawer of the frame slides in by an animation; style.css has transitions.
+  const all = [...declarations(CSS, "transition"), ...declarations(FRAME, "animation")].filter((d) => !/^(none|0s?)\b/.test(d.value));
+  assert.ok(all.length >= 3, "expected the transitions of the stylesheet and the drawers of the frame");
   for (const d of all) {
     assert.ok(
       d.media.some((m) => /prefers-reduced-motion:\s*no-preference/.test(m)),

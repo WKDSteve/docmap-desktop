@@ -17,9 +17,9 @@ whether they overwrite:
 | Project → Generate all | every project in the workspace | all of them |
 | Project → Generate the out-of-date ones | every project whose sources moved on | those |
 
-**Generate all** is a menu item rather than a sidebar button on purpose: the
-sidebar keeps exactly one command, and this is the one place the app writes
-to disk without being asked about a specific project.
+**Generate all** is a menu item rather than a button on purpose: the window
+keeps a button for the selected project only, and this is the one place the app
+writes to disk without being asked about a specific project.
 
 - **Module:** `src/main.js`, `src/lib/busy-button.js`
 - **Usercmds:** `Ctrl+G`, `F5`, `Ctrl+Shift+G`, and Project → Generate the out-of-date ones

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when the copied design tokens of appkit-ui drift from the tag they are pinned to.
+"""Fail when the copied stylesheets of appkit-ui drift from the tags they are pinned to.
 
 The window has no package manager, so the tokens of appkit-ui (ui-kit/src/tokens.css of
 https://github.com/WKDSteve/appkit) are a checked-in copy, src/appkit-tokens.css. The tag is named once, in
@@ -11,6 +11,9 @@ tools/appkit-ui.pin, together with the commit it named when the copy was taken. 
     of this window's icon, which win over the kit's): the colours of the tokens as plain values, for a WebView
     without light-dark() (see FALLBACK_HEAD). The palette itself is generated and checked by palettes.mjs, the
     tool of the app icons, not here.
+
+The frame of the window is a second copy with a tag of its own (`shell_tag` and `shell_commit` in the pin):
+src/appkit-shell.css is ui-kit/src/shell.css, checked in the same two ways.
 
     python tools/check-appkit-tokens.py                      against GitHub (git ls-remote, then the raw file)
     python tools/check-appkit-tokens.py --appkit ../appkit   against a local clone, no network
@@ -32,8 +35,10 @@ import urllib.request
 REPO_URL = "https://github.com/WKDSteve/appkit"
 RAW_URL = "https://raw.githubusercontent.com/WKDSteve/appkit/{commit}/{path}"
 KIT_PATH = "ui-kit/src/tokens.css"
+SHELL_PATH = "ui-kit/src/shell.css"
 PIN = "tools/appkit-ui.pin"
 COPY = "src/appkit-tokens.css"
+SHELL_COPY = "src/appkit-shell.css"
 FALLBACK = "src/appkit-tokens-fallback.css"
 PALETTE = "src/palette.css"
 
@@ -64,8 +69,8 @@ class Unreachable(Exception):
     """appkit could not be asked: no network, no git, no such clone."""
 
 
-def read_pin(text):
-    """The tag and commit of the pin file (`key = value` lines, `#` comments)."""
+def read_pin(text, prefix=""):
+    """The tag and commit of the pin file (`key = value` lines, `#` comments); `shell_` for those of the frame."""
     values = {}
     for raw in text.splitlines():
         line = raw.strip()
@@ -75,11 +80,11 @@ def read_pin(text):
         if not sep:
             raise ValueError(f"not a `key = value` line: {raw!r}")
         values[key.strip()] = value.strip()
-    tag, commit = values.get("tag", ""), values.get("commit", "")
+    tag, commit = values.get(f"{prefix}tag", ""), values.get(f"{prefix}commit", "")
     if not TAG.match(tag):
-        raise ValueError(f"the pin needs `tag = vX.Y.Z`, found {tag!r}")
+        raise ValueError(f"the pin needs `{prefix}tag = vX.Y.Z`, found {tag!r}")
     if not COMMIT.match(commit):
-        raise ValueError(f"the pin needs `commit = <40 hex digits>`, found {commit!r}")
+        raise ValueError(f"the pin needs `{prefix}commit = <40 hex digits>`, found {commit!r}")
     return tag, commit
 
 
@@ -110,10 +115,10 @@ def remote_commit(tag, appkit=None):
     return commit_of_tag(git("ls-remote", REPO_URL, f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"), tag)
 
 
-def kit_tokens(commit, appkit=None):
+def kit_file(commit, path, appkit=None):
     if appkit:
-        return git("-C", appkit, "show", f"{commit}:{KIT_PATH}")
-    url = RAW_URL.format(commit=commit, path=KIT_PATH)
+        return git("-C", appkit, "show", f"{commit}:{path}")
+    url = RAW_URL.format(commit=commit, path=path)
     request = urllib.request.Request(url)
     # appkit is public: anonymous by default; a token in GITHUB_TOKEN is only used against rate limits.
     token = os.environ.get("GITHUB_TOKEN")
@@ -221,31 +226,35 @@ def main(argv=None):
     root = pathlib.Path(args.root)
 
     try:
-        tag, pinned = read_pin(read(root / PIN) or "")
+        pin = read(root / PIN) or ""
+        tag, pinned = read_pin(pin)
+        shell_tag, shell_pinned = read_pin(pin, "shell_")
     except ValueError as error:
         print(f"{PIN}: {error}", file=sys.stderr)
         return 2
     try:
-        commit = remote_commit(tag, args.appkit)
-        if commit is None:
-            print(f"appkit has no tag {tag}: the pin names a tag that is gone", file=sys.stderr)
-            return 1
-        if commit != pinned:
-            print(f"the tag {tag} of appkit names {commit}, the pin says {pinned}: the tag was moved", file=sys.stderr)
-            return 1
-        kit = lf(kit_tokens(commit, args.appkit))
+        for name, expected in ((tag, pinned), (shell_tag, shell_pinned)):
+            commit = remote_commit(name, args.appkit)
+            if commit is None:
+                print(f"appkit has no tag {name}: the pin names a tag that is gone", file=sys.stderr)
+                return 1
+            if commit != expected:
+                print(f"the tag {name} of appkit names {commit}, the pin says {expected}: the tag was moved", file=sys.stderr)
+                return 1
+        kit = lf(kit_file(pinned, KIT_PATH, args.appkit))
+        shell = lf(kit_file(shell_pinned, SHELL_PATH, args.appkit))
     except Unreachable as error:
         print(f"appkit cannot be reached: {error}", file=sys.stderr)
         return 2
     try:
-        want = {COPY: kit, FALLBACK: fallback(kit, tag, read(root / PALETTE))}
+        want = {COPY: kit, FALLBACK: fallback(kit, tag, read(root / PALETTE)), SHELL_COPY: shell}
     except ValueError as error:
         print(f"appkit {tag}, {KIT_PATH}: {error}", file=sys.stderr)
         return 2
     if args.write:
         for rel, text in want.items():
             (root / rel).write_bytes(text.encode("utf-8"))
-            print(f"wrote {rel} ({tag})")
+            print(f"wrote {rel} ({shell_tag if rel == SHELL_COPY else tag})")
         return 0
 
     bad = False
@@ -255,9 +264,9 @@ def main(argv=None):
             bad = True
             print("\n".join(lines))
     if bad:
-        print(f"drift from appkit {tag}: run `python tools/check-appkit-tokens.py --write`", file=sys.stderr)
+        print(f"drift from appkit {tag} (the frame: {shell_tag}): run `python tools/check-appkit-tokens.py --write`", file=sys.stderr)
         return 1
-    print(f"{COPY} and {FALLBACK} match appkit {tag} ({commit[:7]})")
+    print(f"{COPY} and {FALLBACK} match appkit {tag} ({pinned[:7]}), {SHELL_COPY} {shell_tag} ({shell_pinned[:7]})")
     return 0
 
 

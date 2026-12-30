@@ -38,6 +38,12 @@ class Pin(unittest.TestCase):
         text = "# comment\ntag = v1.2.3\ncommit = " + "a" * 40 + "\n"
         self.assertEqual(tokens.read_pin(text), ("v1.2.3", "a" * 40))
 
+    def test_the_frame_has_a_pair_of_its_own(self):
+        text = f"tag = v1.2.3\ncommit = {'a' * 40}\nshell_tag = v2.0.0\nshell_commit = {'b' * 40}\n"
+        self.assertEqual(tokens.read_pin(text, "shell_"), ("v2.0.0", "b" * 40))
+        with self.assertRaisesRegex(ValueError, "shell_tag"):
+            tokens.read_pin(f"tag = v1.2.3\ncommit = {'a' * 40}\n", "shell_")
+
     def test_refuses_a_branch_or_a_short_commit(self):
         with self.assertRaises(ValueError):
             tokens.read_pin("tag = main\ncommit = " + "a" * 40)
@@ -137,6 +143,7 @@ class EndToEnd(unittest.TestCase):
         self.kit, self.app = base / "appkit", base / "app"
         (self.kit / "ui-kit/src").mkdir(parents=True)
         (self.kit / tokens.KIT_PATH).write_bytes(KIT.encode())
+        (self.kit / tokens.SHELL_PATH).write_bytes(b".kit-shell { container: kit-shell / inline-size; }\n")
         git(self.kit, "init", "-q")
         git(self.kit, "add", ".")
         git(self.kit, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "kit")
@@ -152,8 +159,11 @@ class EndToEnd(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def pin(self, commit, tag="v1.0.0"):
-        (self.app / tokens.PIN).write_text(f"tag = {tag}\ncommit = {commit}\n", encoding="utf-8")
+    def pin(self, commit, tag="v1.0.0", shell_commit=None, shell_tag="v1.0.0"):
+        (self.app / tokens.PIN).write_text(
+            f"tag = {tag}\ncommit = {commit}\nshell_tag = {shell_tag}\nshell_commit = {shell_commit or self.commit}\n",
+            encoding="utf-8",
+        )
 
     def run_check(self, *extra):
         return quiet(["--appkit", str(self.kit), "--root", str(self.app), *extra])
@@ -194,6 +204,32 @@ class EndToEnd(unittest.TestCase):
     def test_a_tag_that_is_gone_is_drift(self):
         self.pin(self.commit, tag="v2.0.0")
         self.assertEqual(self.run_check(), 1)
+
+    def test_an_edited_or_missing_frame_is_drift(self):
+        path = self.app / tokens.SHELL_COPY
+        path.write_text(path.read_text() + ".mine {}\n", encoding="utf-8")
+        self.assertEqual(self.run_check(), 1)
+        path.unlink()
+        self.assertEqual(self.run_check(), 1)
+
+    def test_a_moved_or_missing_tag_of_the_frame_is_drift(self):
+        self.pin(self.commit, shell_commit="b" * 40)
+        self.assertEqual(self.run_check(), 1)
+        self.pin(self.commit, shell_tag="v2.0.0")
+        self.assertEqual(self.run_check(), 1)
+
+    def test_the_frame_comes_from_its_own_tag(self):
+        (self.kit / tokens.SHELL_PATH).write_bytes(b".kit-shell { color: red; }\n")
+        (self.kit / tokens.KIT_PATH).write_bytes(KIT.replace("6px", "9px").encode())
+        git(self.kit, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "later")
+        git(self.kit, "-c", "user.name=t", "-c", "user.email=t@t", "tag", "-a", "v1.1.0", "-m", "v1.1.0")
+        later = subprocess.run(
+            ["git", "-C", str(self.kit), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+        self.pin(self.commit, shell_commit=later, shell_tag="v1.1.0")
+        self.assertEqual(self.run_check("--write"), 0)
+        self.assertIn("red", (self.app / tokens.SHELL_COPY).read_text(encoding="utf-8"))
+        self.assertIn("6px", (self.app / tokens.COPY).read_text(encoding="utf-8"))
 
     def test_write_repairs_drift(self):
         (self.app / tokens.FALLBACK).write_text("edited", encoding="utf-8")

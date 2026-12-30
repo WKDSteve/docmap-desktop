@@ -171,20 +171,13 @@ test("elements that share the view are actually removed when hidden", () => {
 });
 
 test("the overview and the map are never both on screen", () => {
-  // Every place that reveals one has to conceal the other. Checked against
-  // the source because this is a fact about which lines exist: the states
-  // are set from four different places, and the failure is one of them
-  // being added later without the matching line.
-  const reveals = MAIN.match(/els\.frame\.hidden = false/g) || [];
-  assert.ok(reveals.length > 0, "something has to show the map");
-  assert.ok(
-    /els\.overview\.hidden = true;[\s\S]{0,120}els\.frame\.hidden = false/.test(MAIN),
-    "showing the map hides the overview in the same breath"
-  );
-  assert.ok(
-    /els\.overview\.hidden = true;[\s\S]{0,200}els\.placeholder\.hidden = false/.test(MAIN),
-    "and so does showing a placeholder"
-  );
+  // Checked against the source because this is a fact about which lines exist: the states are set from several places,
+  // and the failure is one of them being added later without asking which view is open. That was one: another project
+  // chosen while Files was open drew its map, or its message, beside the files. tools/keys-check.mjs looks at the page.
+  assert.doesNotMatch(MAIN, /els\.(frame|placeholder)\.hidden = false/, "a view is shown without a look at which one is open");
+  assert.doesNotMatch(MAIN, /els\.overview\.hidden = false/);
+  assert.match(MAIN, /els\.overview\.hidden = !workspaceOpen;[\s\S]{0,160}els\.frame\.hidden = coversMap\(\)/);
+  assert.match(MAIN, /els\.overview\.hidden = !workspaceOpen;[\s\S]{0,360}els\.placeholder\.hidden = coversMap\(\)/);
 });
 
 test("returning to the overview takes the previous project's map with it", () => {

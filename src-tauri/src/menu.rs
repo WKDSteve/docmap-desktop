@@ -70,8 +70,6 @@ pub struct ViewState {
     #[serde(default)]
     pub rules: bool,
     pub sidebar: bool,
-    /// The sidebar is in auto-hide mode (not pinned).
-    pub sidebar_auto: bool,
 }
 
 #[derive(Deserialize)]
@@ -216,7 +214,6 @@ const GROUPS: &[Group] = &[
             item("menu.view.zoom_reset", Some("CmdOrCtrl+0"), false),
             Node::Separator,
             check("menu.view.sidebar", Some("CmdOrCtrl+B"), false),
-            check("menu.view.sidebar_auto", None, false),
             Node::Separator,
             item("menu.file.settings", Some("CmdOrCtrl+,"), false),
         ],
@@ -254,7 +251,6 @@ fn is_checked(id: &str, state: &ViewState) -> bool {
         "menu.view.stats" => state.stats,
         "menu.view.rules" => state.rules,
         "menu.view.sidebar" => state.sidebar,
-        "menu.view.sidebar_auto" => state.sidebar_auto,
         _ => false,
     }
 }
@@ -443,7 +439,6 @@ mod tests {
             stats: false,
             rules: false,
             sidebar: true,
-            sidebar_auto: false,
         }
     }
 
@@ -603,7 +598,6 @@ mod tests {
                 "menu.view.zoom_out",
                 "menu.view.zoom_reset",
                 "menu.view.sidebar",
-                "menu.view.sidebar_auto",
                 "menu.file.settings"
             ]
         );

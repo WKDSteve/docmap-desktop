@@ -16,13 +16,14 @@ use std::path::PathBuf;
 use appkit_core::check_start::{Check, Report};
 
 /// What the page loads first: without these the window would be blank.
-pub(crate) const ASSETS: [&str; 6] = [
+pub(crate) const ASSETS: [&str; 7] = [
     "index.html",
     "main.js",
     "style.css",
     "palette.css",
     "appkit-tokens.css",
     "appkit-tokens-fallback.css",
+    "appkit-shell.css",
 ];
 
 /// The checks, for a program whose page is `context`'s.

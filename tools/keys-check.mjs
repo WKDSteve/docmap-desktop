@@ -113,7 +113,7 @@ try {
       return out;
     }, list);
 
-  // ---- The views of a project (Map, Files, Statistics, Rules) ---------------------------------------------------
+  // ---- The views (Workspace, and of a project Map, Files, Statistics, Rules) ---------------------------------------------------
   // Arrows move the focus only and Enter opens: opening Rules reads the rules of the project, which the person asks for.
   {
     const found = await tabRoles('.viewtabs');
@@ -132,11 +132,12 @@ try {
       await page.evaluate(() => document.getElementById('rules').hidden),
     );
     await key('ArrowRight');
-    expectThat('view tabs: ArrowRight on the last tab goes round to the first', (await focus()).tab === 'map');
+    expectThat('view tabs: ArrowRight on the last tab goes round to the first', (await focus()).tab === 'workspace');
     await key('ArrowLeft');
     expectThat('view tabs: ArrowLeft on the first tab goes round to the last', (await focus()).tab === 'rules');
     await key('Home');
-    expectThat('view tabs: Home moves to the first tab', (await focus()).tab === 'map');
+    expectThat('view tabs: Home moves to the first tab', (await focus()).tab === 'workspace');
+    await key('ArrowRight');
     await key('ArrowRight');
     await key('Enter');
     await page.waitForTimeout(300);
@@ -166,9 +167,8 @@ try {
         const pane = document.getElementById('pane-map');
         const frame = document.getElementById('map');
         const view = document.getElementById('view').getBoundingClientRect();
-        const bar = document.getElementById('projbar').getBoundingClientRect();
         const f = frame.getBoundingClientRect();
-        return { paneHidden: pane.hidden, frameHidden: frame.hidden, fills: Math.abs(f.height - (view.height - bar.height)) < 2 && Math.abs(f.width - view.width) < 2 };
+        return { paneHidden: pane.hidden, frameHidden: frame.hidden, fills: Math.abs(f.height - view.height) < 2 && Math.abs(f.width - view.width) < 2 };
       });
     const over = await box();
     expectThat('map: its panel is hidden while another view is open', over.paneHidden && over.frameHidden);
@@ -178,6 +178,132 @@ try {
     expectThat('map: the panel shows with the frame, which fills the column below the bar',
       back.paneHidden === back.frameHidden && (back.frameHidden || back.fills), JSON.stringify(back));
     expectThat('map: the stub shows a map, so the size was looked at', !back.frameHidden);
+  }
+
+  // ---- One view at a time: another project, and the workspace over a project ---------------------------------------
+  {
+    const shown = () =>
+      page.evaluate(() =>
+        ['overview', 'pane-map', 'files', 'stats', 'rules', 'placeholder'].filter((id) => document.getElementById(id).getBoundingClientRect().height > 0));
+    const choose = async (value) => {
+      await page.evaluate((v) => {
+        const s = document.querySelector('#projects');
+        s.value = v;
+        s.dispatchEvent(new Event('change'));
+      }, value);
+      await page.waitForTimeout(700);
+    };
+    const projects = await page.evaluate(() => [...document.querySelectorAll('#projects option')].map((o) => o.value).filter(Boolean));
+    const start = await page.evaluate(() => document.querySelector('#projects').value);
+    await page.locator('#tab-files').click();
+    const both = [];
+    // A project with a map, and one without, whose message used to share the height with the files.
+    for (const id of projects) {
+      await choose(id);
+      const now = await shown();
+      if (now.join() !== 'files') both.push(`${id}: ${now.join(' ')}`);
+    }
+    expectThat('views: another project keeps Files, and nothing stands beside it', projects.length > 3 && both.length === 0, both.join('; '));
+    await page.locator('#tab-map').click();
+    const under = [];
+    for (const id of projects) {
+      await choose(id);
+      const now = await shown();
+      if (now.length !== 1 || !['pane-map', 'placeholder'].includes(now[0])) under.push(`${id}: ${now.join(' ')}`);
+    }
+    expectThat('views: under Map stands the map or the message why there is none', under.length === 0, under.join('; '));
+    await choose(start);
+    await page.locator('#tab-workspace').click();
+    expectThat('workspace: its tab shows the overview and keeps the project',
+      (await shown()).join() === 'overview' && (await page.evaluate(() => document.querySelector('#projects').value)) === start, (await shown()).join(' '));
+    await page.locator('#tab-map').click();
+    expectThat('workspace: the map is there again', (await shown()).join() === 'pane-map', (await shown()).join(' '));
+    await page.locator('#tab-workspace').click();
+    await choose(projects.find((id) => id !== start && id !== 'p2'));
+    expectThat('workspace: a project chosen there opens it', !(await shown()).includes('overview') && (await shown()).length === 1, (await shown()).join(' '));
+    await choose('');
+    expectThat('workspace: without a project it is the only tab',
+      (await shown()).join() === 'overview' &&
+        (await page.evaluate(() => [...document.querySelectorAll('.viewtabs [role="tab"]')].filter((t) => t.checkVisibility()).map((t) => t.id).join())) === 'tab-workspace');
+    await choose(start);
+  }
+
+  // ---- The frame: F6 from surface to surface, and the sidebar as a drawer in a narrow window -----------------------
+  {
+    const surface = () => page.evaluate(() => document.activeElement?.closest('[data-surface]')?.dataset.surface ?? null);
+    const side = () =>
+      page.evaluate(() => ({
+        open: !document.getElementById('sidebar').hidden,
+        covers: document.getElementById('view').inert && document.querySelector('.kit-shell-tabs').inert && !document.getElementById('shade').hidden,
+        focus: document.activeElement?.id ?? '',
+      }));
+    await page.locator('#brand').focus();
+    const round = [];
+    for (let i = 0; i < 5; i += 1) {
+      round.push(await surface());
+      await key('F6');
+    }
+    expectThat('frame: F6 goes through the five surfaces and round', round.join() === 'bar,side,tabs,main,status' && (await surface()) === 'bar', round.join());
+
+    // The page follows a new width when its layout has run, not when the window has it.
+    const resize = async (width, height, form) => {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(
+        (want) => getComputedStyle(document.getElementById('frame')).getPropertyValue('--shell-form').trim() === want,
+        form,
+      );
+      await page.waitForTimeout(150);
+    };
+    await resize(900, 700, 'medium');
+    let now = await side();
+    expectThat('drawer: a narrow window starts with its content', !now.open && !now.covers, JSON.stringify(now));
+    await page.locator('#side-open').focus();
+    await key('Enter');
+    now = await side();
+    expectThat('drawer: it takes the focus and what it covers is out of reach', now.open && now.covers && now.focus === 'side-close', JSON.stringify(now));
+    await key('Escape');
+    now = await side();
+    expectThat('drawer: Escape closes it and the focus is on its button', !now.open && !now.covers && now.focus === 'side-open', JSON.stringify(now));
+    await page.locator('#side-open').click();
+    await page.locator('#shade').click({ position: { x: 700, y: 300 } });
+    expectThat('drawer: a press beside it closes it', !(await side()).open);
+    // "Show in Files" stands in the drawer and shows another view, which the drawer would cover.
+    await page.evaluate(() => {
+      const s = document.querySelector('#projects');
+      s.value = 'p3';
+      s.dispatchEvent(new Event('change'));
+    });
+    await page.waitForTimeout(700);
+    await page.locator('#side-open').click();
+    await page.locator('#proj-tests .tests-show').click();
+    await page.waitForTimeout(400);
+    now = await side();
+    expectThat('drawer: a view shown from inside it closes it', !now.open && (await page.evaluate(() => !document.getElementById('files').hidden)), JSON.stringify(now));
+    // So does the full run, whose progress takes the place of the map.
+    await page.locator('#side-open').click();
+    await page.locator('#gen-full').click();
+    await page.waitForTimeout(300);
+    now = await side();
+    expectThat('drawer: a run started from inside it closes it', !now.open, JSON.stringify(now));
+    await page.waitForTimeout(1500);
+    for (const width of [900, 390, 320]) {
+      await resize(width, 700, width < 640 ? 'narrow' : 'medium');
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expectThat(`frame: nothing reaches past a window of ${width} px`, over <= 0, String(over));
+    }
+    await resize(1280, 800, 'wide');
+    now = await side();
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('docmap.sections') ?? '{}').engine);
+    await page.locator('#engine > summary').focus();
+    await key('Enter');
+    const opened = [await kept(), await page.evaluate(() => document.getElementById('engine').open)];
+    await key('Enter');
+    await page.evaluate(() => { document.getElementById('engine').open = true; });
+    await page.waitForTimeout(100);
+    expectThat('sidebar: a section is remembered as the reader left it, not as the window opened it',
+      opened.join() === 'true,true' && (await kept()) === false, `${opened.join()} ${await kept()}`);
+    expectThat('frame: the wide window has its sidebar again', now.open && !now.covers, JSON.stringify(now));
+    await page.locator('#tab-map').click();
   }
 
   // ---- The file list: a folder is opened and left without losing the place ---------------------------------------

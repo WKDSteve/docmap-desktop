@@ -155,6 +155,7 @@ import {
   attachedLine,
   canPropose,
 } from "./lib/rules-chat.js";
+import { createShell, parseSections, safeStore } from "./lib/shell.js";
 import { markTabs, wireTabs } from "./lib/tabs.js";
 import { windowTitle } from "./lib/window-title.js";
 
@@ -198,7 +199,6 @@ const web = window.__DOCMAP_WEB__ ?? null;
 
 const els = {
   sidebar: document.getElementById("sidebar"),
-  sbPin: document.getElementById("sb-pin"),
   list: document.getElementById("projects"),
   sort: document.getElementById("proj-sort"),
   detail: document.getElementById("proj-detail"),
@@ -404,12 +404,13 @@ function showPlaceholder(title, body, params) {
   }
   // The overview answers the same empty screen. A message about one project
   // shown over a list of all of them is two subjects at once.
-  els.overview.hidden = true;
+  els.overview.hidden = !workspaceOpen;
   // Whatever is said here replaces the view, so the last run's report (a
   // different subject, drawn over a map that is no longer there) goes too.
   hideRunReport();
   taskLog.clear();
-  els.placeholder.hidden = false;
+  // Another view keeps the content for itself: two of them shared its height. The message waits under the Map tab.
+  els.placeholder.hidden = coversMap();
   const h2 = document.createElement("h2");
   h2.textContent = title;
   const p = document.createElement("p");
@@ -428,7 +429,9 @@ function showPlaceholder(title, body, params) {
  */
 function showTaskPlaceholder(title, body, params) {
   showPlaceholder(title, body, params);
-  if (view.selectedId && (filesOpen || statsOpen || rulesOpen)) setPane("map");
+  // Started from the sidebar in a narrow window, the task would run under the drawer.
+  shell.closeDrawer();
+  if (view.selectedId && coversMap()) setPane("map");
 }
 
 // =====================================================================
@@ -608,10 +611,13 @@ document.addEventListener("focusin", (ev) => {
     clearTimeout(helpTimer);
     helpTimer = null;
   }
-  // A folded sidebar is still sliding in when this runs, and a bubble placed
-  // against the control's rectangle at that instant lands on the sidebar's
-  // own edge, over the control it describes. Wait for the slide (160 ms).
-  if (document.body.classList.contains("sb-auto") && els.sidebar.contains(el)) {
+  // The two buttons of the sidebar get the focus from the window itself when it
+  // opens or closes by a click: nobody asked what they do then.
+  if (el.matches(".kit-shell-button") && !el.matches(":focus-visible")) return hideHelp();
+  // A drawer is still sliding in when this runs, and a bubble placed against
+  // the control's rectangle at that instant lands on the drawer's own edge,
+  // over the control it describes. Wait for the slide (160 ms).
+  if (!document.getElementById("shade").hidden && els.sidebar.contains(el)) {
     helpTimer = setTimeout(() => {
       helpTimer = null;
       if (document.activeElement === el) showHelp(el);
@@ -787,9 +793,10 @@ async function render() {
   // was still wrong, because the option was being added and then overruled
   // one line later.
   els.list.value = view.selectedId ?? "";
-  // The project bar (views and search) belongs to a selected project.
-  document.body.classList.toggle("has-bar", !!view.selectedId);
+  // The search, Generate and the section of the project belong to a selected one, and so do its views.
   document.getElementById("projbar").hidden = !view.selectedId;
+  document.getElementById("this-project").hidden = !view.selectedId;
+  syncPaneTabs();
   renderDetail();
   renderOverview();
 
@@ -798,13 +805,16 @@ async function render() {
   // is what makes the first screen after launch worth reading: without it
   // the list rendered once, said "checking…" against everything, and never
   // heard back — the measurement only ran when someone chose to sort by it.
-  if (!view.selectedId && view.projects.length) {
-    measureAll().then(() => {
-      // Only if nothing has been opened in the meantime; a walk finishing
-      // after the reader picked a project must not redraw over their map.
-      if (!view.selectedId) renderOverview();
-    });
-  }
+  if (onOverview() && view.projects.length) measureOverview();
+}
+
+/** Fill in what the overview ranks by, and draw it again with that. */
+function measureOverview() {
+  measureAll().then(() => {
+    // Only if nothing has been opened in the meantime; a walk finishing
+    // after the reader picked a project must not redraw over their map.
+    if (onOverview()) renderOverview();
+  });
 }
 
 // =====================================================================
@@ -1068,7 +1078,7 @@ document.getElementById("ov-deps-matrix").addEventListener("click", () => {
 });
 
 async function renderOverview() {
-  const show = !view.selectedId && view.projects.length > 0;
+  const show = onOverview() && view.projects.length > 0;
   els.overview.hidden = !show;
   if (!show) return;
 
@@ -1129,7 +1139,11 @@ async function renderOverview() {
       btn.append(counts);
     }
 
-    btn.addEventListener("click", () => select(r.id));
+    btn.addEventListener("click", () => {
+      // The row of the project that is selected already: its map is there, under this view.
+      if (r.id === view.selectedId) setPane("map");
+      else select(r.id);
+    });
     li.append(btn);
     els.ovList.append(li);
   }
@@ -1329,7 +1343,12 @@ async function refreshFreshness(id) {
   }
 }
 
-els.list.addEventListener("change", () => select(els.list.value));
+els.list.addEventListener("change", () => {
+  select(els.list.value);
+  // Chosen with the pointer, that was what the drawer was opened for. Not for the keyboard: a closed `<select>`
+  // fires `change` on every arrow key, and the walk through the list would end after the first one.
+  if (viaPointer) shell.closeDrawer();
+});
 
 els.sort.value = sortBy;
 
@@ -1423,6 +1442,7 @@ async function select(id, tab = null) {
   // reload, not a switch: the search and the folder being browsed stay.
   const switched = (id || null) !== view.selectedId;
   view.selectedId = id || null;
+  if (switched) workspaceOpen = false;
   // A report belongs to one run of one project. A caller that has one for
   // this selection draws it again after `select` returns (`generateFor`).
   hideRunReport();
@@ -1455,7 +1475,7 @@ async function select(id, tab = null) {
     els.frame.hidden = true;
     els.frame.removeAttribute("src");
     view.mapBase = null;
-    setFiles(false);
+    showPaneNamed("map");
     renderOverview();
     say("");
     return;
@@ -1496,8 +1516,9 @@ async function select(id, tab = null) {
   // fall back to the asset protocol rather than showing nothing: a readable
   // map with two panels that report "no host" beats a blank window.
   els.placeholder.hidden = true;
-  els.overview.hidden = true;
-  els.frame.hidden = false;
+  els.overview.hidden = !workspaceOpen;
+  // Only where the map is the view: beside Files it took half of the height.
+  els.frame.hidden = coversMap();
   let served = null;
   try {
     served = await invoke("serve_project", { id });
@@ -2115,7 +2136,7 @@ const runReport = createRunReport({
   labels: logLabels,
   // Closing the report drops the focus on <body> otherwise. Generate is what
   // opened it; if that is busy or disabled, the project picker is always there.
-  returnFocus: () => [els.gen, els.list],
+  returnFocus: () => [els.gen, els.list, document.getElementById("view")],
 });
 
 function showRunReport(text) {
@@ -2847,7 +2868,6 @@ const SIDEBAR_KEY = "docmap.sidebar";
 const ZOOM_STEPS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 let zoom = 1;
-let sidebarShown = true;
 
 /** Nearest step to the current factor, so repeated presses always move. */
 function zoomStep(direction) {
@@ -2872,92 +2892,59 @@ async function applyZoom(factor) {
   }
 }
 
-function applySidebar(shown) {
-  sidebarShown = shown;
-  els.sidebar.hidden = !shown;
-  // The grid needs to know too: a hidden sidebar still owned its column.
-  document.body.classList.toggle("sb-hidden", !shown);
-  try {
-    localStorage.setItem(SIDEBAR_KEY, shown ? "1" : "0");
-  } catch (e) {
-    void e;
-  }
-}
+// ---------------------------------------------------------------------
+// The sidebar: beside the content where there is room, else a drawer over it
+//
+// The stylesheet of the kit decides which (`--shell-form`), `lib/shell.js`
+// does the rest. Only the state of the wide form is kept; a drawer is for now.
+// ---------------------------------------------------------------------
+const settings = safeStore(() => localStorage);
+const mainView = document.getElementById("view");
+const frame = document.getElementById("frame");
 
-// ---------------------------------------------------------------------
-// Pinned or auto-hiding sidebar
-//
-// Pinned is how the window has always looked. Unpinned, the sidebar folds
-// to a thin edge and opens as an overlay while the pointer is on it, so the
-// map gets the whole width and the controls are one hover away.
-//
-// Opening is by hover *and* by focus: a keyboard user tabbing into the
-// folded sidebar must see where they are. Closing waits a moment, and never
-// happens while a `<select>` in the sidebar has focus -- its dropdown list
-// is drawn by the platform outside this page, and moving onto it looks like
-// leaving the sidebar.
-// ---------------------------------------------------------------------
+// The sidebar used to fold away by itself for whoever took its pin out. That window starts with it closed, once.
 const PIN_KEY = "docmap.sidebarPinned";
-let sidebarPinned = true;
-let sidebarHovered = false;
-let peekTimer = null;
-
-/** The pin's words, in the current language — also run when it changes. */
-function syncPinLabels() {
-  els.sbPin.setAttribute("aria-pressed", String(sidebarPinned));
-  els.sbPin.dataset.help = t(sidebarPinned ? "help.pin.on" : "help.pin.off");
-  // One label for what the button *is*, with `aria-pressed` for its state; a
-  // label that named the action as well contradicted the pressed state.
-  els.sbPin.setAttribute("aria-label", t("pin.label"));
+if (settings.read(PIN_KEY) === "0") {
+  settings.write(SIDEBAR_KEY, "0");
+  settings.write(PIN_KEY, "1");
 }
 
-function applyPinned(pinned) {
-  sidebarPinned = pinned;
-  document.body.classList.toggle("sb-auto", !pinned);
-  syncPinLabels();
-  if (pinned) els.sidebar.classList.remove("peek");
-  try {
-    localStorage.setItem(PIN_KEY, pinned ? "1" : "0");
-  } catch (e) {
-    void e;
-  }
+const shell = createShell({
+  doc: document,
+  frame,
+  side: els.sidebar,
+  opener: document.getElementById("side-open"),
+  closer: document.getElementById("side-close"),
+  shade: document.getElementById("shade"),
+  under: [document.querySelector(".kit-shell-tabs"), mainView],
+  main: mainView,
+  readForm: () => getComputedStyle(frame).getPropertyValue("--shell-form"),
+  open: settings.read(SIDEBAR_KEY) !== "0",
+  keep: (open) => settings.write(SIDEBAR_KEY, open ? "1" : "0"),
+  onchange: () => syncMenu(),
+});
+new ResizeObserver(() => shell.measure()).observe(frame);
+
+// Not over the address: in the web variant the part after the # is a place to open.
+document.getElementById("skip").addEventListener("click", (ev) => {
+  ev.preventDefault();
+  mainView.focus();
+});
+
+// Which sections of the sidebar are open, per section.
+const SECTIONS_KEY = "docmap.sections";
+for (const section of els.sidebar.querySelectorAll("details[data-section]")) {
+  const { section: name } = section.dataset;
+  section.open = parseSections(settings.read(SECTIONS_KEY)).get(name) ?? section.open;
+  // The click, not `toggle`: the window opens Engine and Neovim itself when something is missing, which is no choice of
+  // the reader. A key on the summary is a click too, and it comes before the section folds.
+  section.querySelector("summary").addEventListener("click", () => {
+    const kept = parseSections(settings.read(SECTIONS_KEY)).set(name, !section.open);
+    settings.write(SECTIONS_KEY, JSON.stringify(Object.fromEntries(kept)));
+  });
 }
 
-function peek(on) {
-  if (peekTimer) {
-    clearTimeout(peekTimer);
-    peekTimer = null;
-  }
-  if (sidebarPinned) return;
-  if (on) {
-    els.sidebar.classList.add("peek");
-    return;
-  }
-  peekTimer = setTimeout(() => {
-    peekTimer = null;
-    const a = document.activeElement;
-    const holding = a && a.tagName === "SELECT" && els.sidebar.contains(a);
-    if (!sidebarHovered && !holding) els.sidebar.classList.remove("peek");
-  }, 350);
-}
-
-els.sidebar.addEventListener("mouseenter", () => {
-  sidebarHovered = true;
-  peek(true);
-});
-els.sidebar.addEventListener("mouseleave", () => {
-  sidebarHovered = false;
-  peek(false);
-});
-// Keyboard focus opens the sidebar. The focus a closing dialog hands back to
-// the button that opened it, and a mouse click, do not: the sidebar followed
-// them open and stayed open with the pointer elsewhere.
-els.sidebar.addEventListener("focusin", (ev) => {
-  const keyboard = ev.target.matches && ev.target.matches(":focus-visible");
-  peek(!!keyboard);
-});
-els.sidebar.addEventListener("focusout", () => peek(false));
-// Whether the last thing done in the sidebar was a pointer or a key.
+/** Whether the last thing done in the sidebar was a pointer or a key. */
 let viaPointer = false;
 els.sidebar.addEventListener("pointerdown", () => {
   viaPointer = true;
@@ -2965,30 +2952,31 @@ els.sidebar.addEventListener("pointerdown", () => {
 els.sidebar.addEventListener("keydown", () => {
   viaPointer = false;
 });
-// Picking from a dropdown with the pointer is the end of the interaction: let
-// go of focus so the sidebar can fold again. Not for the keyboard — a closed
-// `<select>` fires `change` on every arrow key, and dropping focus after the
-// first one ended the walk through the list.
-els.sidebar.addEventListener("change", (ev) => {
-  if (!sidebarPinned && viaPointer && ev.target && ev.target.tagName === "SELECT") {
-    ev.target.blur();
-    peek(false);
-  }
-});
-els.sbPin.addEventListener("click", () => {
-  applyPinned(!sidebarPinned);
-  syncMenu();
-});
 
-{
-  let saved = "1";
-  try {
-    saved = localStorage.getItem(PIN_KEY) ?? "1";
-  } catch (e) {
-    void e;
-  }
-  applyPinned(saved !== "0");
+// Two verdicts of the sidebar stand in the status bar as well, for a window whose sidebar is closed. They follow the
+// elements they repeat, which are written in several places, instead of each of those.
+const statusEngine = document.getElementById("st-engine");
+const statusStale = document.getElementById("st-stale");
+
+function syncStatusFields() {
+  const verdict = els.engineSummary.textContent.trim();
+  statusEngine.hidden = verdict === "";
+  statusEngine.textContent = t("shell.status.engineIs", { verdict });
+  statusStale.hidden = els.stale.hidden;
+  statusStale.textContent = els.stale.textContent;
+  if (els.stale.dataset.help) statusStale.dataset.help = els.stale.dataset.help;
 }
+const verdicts = new MutationObserver(syncStatusFields);
+verdicts.observe(els.engineSummary, { childList: true, characterData: true, subtree: true });
+verdicts.observe(els.stale, { childList: true, attributes: true, attributeFilter: ["hidden"] });
+syncStatusFields();
+
+statusEngine.addEventListener("click", () => {
+  shell.set(true);
+  els.engine.open = true;
+  els.engine.querySelector("summary").focus();
+});
+statusStale.addEventListener("click", () => els.stale.click());
 
 /** `base` with the theme and the language of this window, and the panel to land on, appended. */
 function mapUrl(base) {
@@ -3056,25 +3044,21 @@ function viewState() {
     // translates a language name.
     locales: LOCALES.map((l) => ({ code: l.code, label: l.label })),
     // The overview is no view of a project: nothing is marked while it shows.
-    map: Boolean(view.selectedId) && !filesOpen && !statsOpen && !rulesOpen,
+    map: Boolean(view.selectedId) && !coversMap(),
     files: filesOpen,
     stats: statsOpen,
     rules: rulesOpen,
-    sidebar: sidebarShown,
-    sidebarAuto: !sidebarPinned,
+    sidebar: shell.isOpen(),
   };
 }
 
 {
   let savedZoom = 1;
-  let savedSidebar = "1";
   try {
     savedZoom = Number(localStorage.getItem(ZOOM_KEY)) || 1;
-    savedSidebar = localStorage.getItem(SIDEBAR_KEY) ?? "1";
   } catch (e) {
     void e;
   }
-  applySidebar(savedSidebar !== "0");
   if (savedZoom !== 1) applyZoom(savedZoom);
 }
 
@@ -4139,6 +4123,13 @@ async function exportCurrentView() {
 let filesOpen = false;
 let statsOpen = false;
 let rulesOpen = false;
+/** The Workspace tab, over a project that stays selected. Without one the overview is the view anyway. */
+let workspaceOpen = false;
+
+/** Another view than the map fills the content. */
+const coversMap = () => filesOpen || statsOpen || rulesOpen || workspaceOpen;
+/** The overview of the workspace is what is shown. */
+const onOverview = () => workspaceOpen || !view.selectedId;
 let filesPath = "";
 
 function formatSize(n) {
@@ -4636,22 +4627,31 @@ function toggleCases(row, open, moveFocus) {
 }
 
 /**
- * Which of the three views fills the main pane: the map, the file tree or
- * the statistics. The latter two are overlays on the map (the frame keeps its
- * page, so coming back costs no reload), which is why they are one function:
- * showing one hides the other and the frame stays put underneath.
+ * Which view fills the content, chosen by the reader: a drawer that lies over
+ * it goes, or the view they asked for would be covered.
  *
- * @param {"map"|"files"|"stats"|"rules"} name
+ * @param {"workspace"|"map"|"files"|"stats"|"rules"} name
  */
 function setPane(name) {
+  shell.closeDrawer();
+  showPaneNamed(name);
+}
+
+/**
+ * Show one view and hide the others. The frame of the map keeps its page
+ * under them, so coming back costs no reload.
+ */
+function showPaneNamed(name) {
   // The panes belong to a project; with none selected the overview is the
   // view, and a pane opened over it (View menu items are enabled without a
   // project) would be an empty overlay with no tabs to leave it by.
   if (!view.selectedId) name = "map";
+  const wasOnOverview = workspaceOpen;
+  workspaceOpen = name === "workspace";
   filesOpen = name === "files";
   statsOpen = name === "stats";
   rulesOpen = name === "rules";
-  const overlay = filesOpen || statsOpen || rulesOpen;
+  const overlay = coversMap();
   document.getElementById("files").hidden = !filesOpen;
   document.getElementById("stats").hidden = !statsOpen;
   document.getElementById("rules").hidden = !rulesOpen;
@@ -4659,7 +4659,11 @@ function setPane(name) {
   // two-megabyte page that has not changed.
   els.frame.hidden = overlay || !view.mapBase;
   els.placeholder.hidden = overlay || !!view.mapBase || (!view.selectedId && view.projects.length > 0);
-  els.overview.hidden = overlay || !!view.mapBase || !!view.selectedId || view.projects.length === 0;
+  els.overview.hidden = !onOverview() || view.projects.length === 0;
+  if (workspaceOpen && !wasOnOverview) {
+    renderOverview();
+    measureOverview();
+  }
   if (filesOpen) {
     filesPath = "";
     // Opened anew: a place kept for the keyboard belongs to the visit before.
@@ -4677,6 +4681,7 @@ function closePanes() {
   filesOpen = false;
   statsOpen = false;
   rulesOpen = false;
+  workspaceOpen = false;
   document.getElementById("files").hidden = true;
   document.getElementById("stats").hidden = true;
   document.getElementById("rules").hidden = true;
@@ -4713,8 +4718,9 @@ new MutationObserver(() => {
 }).observe(els.frame, { attributes: true, attributeFilter: ["hidden"] });
 
 function syncPaneTabs() {
-  const now = rulesOpen ? "rules" : statsOpen ? "stats" : filesOpen ? "files" : "map";
+  const now = onOverview() ? "workspace" : rulesOpen ? "rules" : statsOpen ? "stats" : filesOpen ? "files" : "map";
   for (const b of paneTabs) {
+    b.hidden = b.dataset.pane !== "workspace" && !view.selectedId;
     const on = b.dataset.pane === now;
     b.classList.toggle("on", on);
   }
@@ -7678,7 +7684,7 @@ function renderViewHits(res) {
       const target = mapTarget(h);
       if (target) {
         // The map has to be what is showing for it to go anywhere.
-        if (filesOpen || statsOpen || rulesOpen) setPane("map");
+        if (coversMap()) setPane("map");
         gotoMap(target);
         closeFinder();
       } else if (h.file) {
@@ -8194,14 +8200,7 @@ const MENU_ACTIONS = {
   "menu.view.files": () => setFiles(!filesOpen),
   "menu.view.stats": () => setStats(!statsOpen),
   "menu.view.rules": () => setPane(rulesOpen ? "map" : "rules"),
-  "menu.view.sidebar": () => {
-    applySidebar(!sidebarShown);
-    syncMenu();
-  },
-  "menu.view.sidebar_auto": () => {
-    applyPinned(!sidebarPinned);
-    syncMenu();
-  },
+  "menu.view.sidebar": () => shell.toggle(),
   "menu.help.feedback": () => openFeedback(),
   "menu.help.settings_folder": async () => {
     try {
@@ -8271,7 +8270,7 @@ function chooseLocale(code) {
   // Everything built in script is not covered by the markup walk above: put
   // the new language on it too, last, so the finder's mode-specific
   // placeholder and the statistics heading win over the generic ones.
-  syncPinLabels();
+  syncStatusFields();
   syncFinder();
   renderEngine();
   renderNvim();
@@ -8685,7 +8684,7 @@ async function runDocSearch() {
 docSearch.go.addEventListener("click", runDocSearch);
 onEnterSubmit(docSearch.q, runDocSearch);
 
-// The name at the top of the sidebar leads to the start: the workspaces.
+// The name at the top of the window leads to the start: the workspaces.
 document.getElementById("brand").addEventListener("click", () => openWorkspaces());
 
 // A click beside a dialog closes it, the way Escape does, as in the other

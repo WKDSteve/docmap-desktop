@@ -12,13 +12,14 @@ const HTML = read("../../src/index.html");
 const CSS = read("../../src/style.css");
 const KIT = read("../../src/appkit-tokens.css");
 const PALETTE = read("../../src/palette.css");
+const SHELL = read("../../src/appkit-shell.css");
 const CI = read("../../.github/workflows/ci.yml");
 
 const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
-test("index.html loads the tokens, the palette, their fallback, then the window's rules", () => {
+test("index.html loads the tokens, the palette, their fallback, the frame, then the window's rules", () => {
   const links = [...HTML.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(links, ["appkit-tokens.css", "palette.css", "appkit-tokens-fallback.css", "style.css"]);
+  assert.deepEqual(links, ["appkit-tokens.css", "palette.css", "appkit-tokens-fallback.css", "appkit-shell.css", "style.css"]);
 });
 
 test("the palette sets only tokens of the kit, so a name in it never goes unread", () => {
@@ -50,9 +51,18 @@ test("every token style.css reads is the kit's or its own alias", () => {
   const unknown = [...new Set([...CSS.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter(
     (name) => !own.has(name) && !kit.has(name)
   );
-  // --sb-w and --v are set from main.js / inline styles, with a default at
-  // the place they are read.
-  assert.deepEqual(unknown.filter((n) => !["--sb-w", "--v"].includes(n)), []);
+  // --v is set from main.js / inline styles, with a default at the place it is read.
+  assert.deepEqual(unknown.filter((n) => n !== "--v"), []);
+});
+
+test("the frame of the kit reads only tokens the pinned tokens have: the two copies come from two tags", () => {
+  const names = (css, re) => new Set([...stripComments(css).matchAll(re)].map((m) => m[1]));
+  const known = names(KIT + CSS + SHELL, /(--[\w-]+)\s*:/g);
+  // The widths a person chose; this window has no handle to choose them with, and the frame has a default for each.
+  const optional = ["--shell-side-size", "--shell-aside-size", "--shell-aside"];
+  const read = [...names(SHELL, /var\((--[\w-]+)/g)];
+  assert.ok(read.length > 8, "the frame reads tokens");
+  assert.deepEqual(read.filter((n) => !known.has(n) && !optional.includes(n)), []);
 });
 
 test("the meaning colours of the kit stay unused: this window says a state in words", () => {

@@ -211,13 +211,17 @@ feature.
 
 | Part | What it is |
 |---|---|
-| **Sidebar** | The project picker, the per-project detail block, and the Engine and Neovim panels. Hidden with **Options → Sidebar** (`Ctrl+B`). The pin in its corner (or **Options → Auto-hide sidebar**) lets it fold to a thin edge and open as an overlay while the pointer is on it. |
-| **Project bar** | Above the main pane for a selected project: the **Map / Files / Statistics / Rules** switch and the search box — see below. |
+| **Header** | The name of the app. A click on it opens the workspaces. |
+| **Sidebar** | The project picker, and the sections **This project**, **Engine** and **Neovim**, which fold. Closed and opened with **Options → Sidebar** (`Ctrl+B`), with the cross in its corner and with the button beside the tabs. In a narrow window it lies over the content as a drawer: Escape or a press beside it closes it. |
+| **Tabs** | **Workspace**, and for a selected project **Map / Files / Statistics / Rules**, the search box and **Generate map** — see below. |
 | **Main pane** | The generated map, embedded. Everything inside it is `docmap.nvim`'s surface, not this app's. With nothing selected it shows the whole workspace instead — see below. |
 | **Files pane** | The live file tree — see below. **View → Files on disk** (`Ctrl+Shift+F`). |
 | **Statistics pane** | What the project is made of, counted now. **View → Statistics**. |
 | **Rules pane** | The project's rules and the mechanical run of the automated ones. **View → Rules** — see [Rules](#rules). |
-| **Status bar** | Spans the bottom, carrying the project path and the progress of anything long-running. |
+| **Status bar** | Spans the bottom, carrying the project path and the progress of anything long-running. On its left the verdict on the engine (a click opens the panel in the sidebar), on its right *Map outdated* when the sources moved on (a click lists what changed). |
+
+`F6` goes from one of these parts to the next, `Shift+F6` back; not from inside
+the map, whose keys do not cross out of the embedded page.
 
 **Zoom** is in **View** (`Ctrl+plus`, `Ctrl+-`, `Ctrl+0`). The map is a
 dense page and this is the single most useful thing a menu bar adds to it.
@@ -340,14 +344,17 @@ answer, not a missing one, so nothing is invented to fill the space.
 
 ## The project bar, search and statistics
 
-With a project selected, a slim bar sits above the main pane. It is this
-app's, not the map's: the page's own header belongs to the generated document,
-which this window cannot touch, so what the window adds sits on top of it. The
-workspace overview has no project to search and shows no bar.
+The row of the tabs sits above the main pane. It is this app's, not the map's:
+the page's own header belongs to the generated document, which this window
+cannot touch, so what the window adds sits on top of it. Without a project only
+**Workspace** is there: nothing to search, nothing to generate.
 
-**Left: the view.** **Map**, **Files**, **Statistics** and **Rules** — which of the four
-fills the main pane. *Files* is the same pane **View → Files on disk** opens;
+**Left: the view.** **Workspace**, **Map**, **Files**, **Statistics** and **Rules** — which
+of them fills the main pane. *Workspace* is the overview of all projects and keeps
+the selected one; *Files* is the same pane **View → Files on disk** opens;
 the map keeps its page underneath, so coming back costs no reload.
+
+**Right: Generate map** for the selected project.
 
 **Middle: search.** One box, three questions, chosen by its **scope**:
 
@@ -775,8 +782,8 @@ Four different guarantees, not four speeds of one thing:
 | **Project → Generate all** (`Ctrl+Shift+G`) | every project in the workspace | yes, all of them |
 | **Project → Generate the out-of-date ones** | every project whose sources have moved on | yes, those |
 
-**Generate all** is a menu item rather than a button: the sidebar keeps
-exactly one command, and this is the rare one. It is the one place this app
+**Generate all** is a menu item rather than a button: the window keeps
+a button for the selected project only, and this is the rare one. It is the one place this app
 writes to disk without being asked about that specific project, and that is
 the point of a command with that name.
 
@@ -799,7 +806,7 @@ this one run is made by **your Neovim**, headless: it needs `nvim`,
 `docmap.nvim` in your configuration and `lua-language-server` on `PATH`. If one
 of them is missing, nothing is written and the message says which; the ordinary
 Generate still produces a map, without the type edges.
-Both runs have a button in the sidebar. A plain run over a map with type data
+**Generate map** stands beside the search box, the full run in the sidebar under **This project**. A plain run over a map with type data
 asks first; **Generate all** makes such a project in full again.
 
 Either way, the engine's own report is shown: what was written, the counts and
@@ -1407,7 +1414,6 @@ decide whether the next action works.
 | **Options** | Language · Theme | |
 | | Zoom in / out / Actual size | `Ctrl+plus` `Ctrl+-` `Ctrl+0` |
 | | Sidebar | `Ctrl+B` |
-| | Auto-hide sidebar | |
 | | Settings… | `Ctrl+,` |
 | **Help** | Usage · What the engine is · Search the documentation… · Open the settings folder | |
 | | GitHub repository · License: MIT | |
@@ -1420,7 +1426,7 @@ documentation…** asks for words and opens GitHub's search over the README and
 `docs/` of this repository in your browser; the window builds that address
 itself, so the words can only ever be the search. Every dialog closes with
 Escape or with a click beside it, and the name **docmap** at the top of the
-sidebar opens the workspaces. The menu's design record
+window opens the workspaces. The menu's design record
 (kept with the author's notes, not in this repository) has the rule every one
 of these had to pass, and the review that checked them all against it.
 

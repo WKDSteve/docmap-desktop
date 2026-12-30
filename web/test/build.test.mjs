@@ -29,7 +29,7 @@ test('the policy lets the page reach nothing, and allows exactly what the page i
 
 test('the markup of the window goes in without its script, its comments and anything it would load', () => {
   const { markup, sheets } = pageParts(INDEX);
-  assert.deepEqual(sheets, ['appkit-tokens.css', 'palette.css', 'appkit-tokens-fallback.css', 'style.css']);
+  assert.deepEqual(sheets, ['appkit-tokens.css', 'palette.css', 'appkit-tokens-fallback.css', 'appkit-shell.css', 'style.css']);
   assert.equal(/<script/i.test(markup), false);
   assert.equal(/<!--/.test(markup), false);
   for (const m of markup.matchAll(/\bsrc="([^"]*)"/g)) assert.ok(m[1].startsWith('data:image/svg+xml;base64,'), m[1].slice(0, 40));
@@ -45,6 +45,7 @@ test('a page this build cannot make self-contained is refused', () => {
   assert.throws(() => pageParts(body('<p>x</p>')), /the one script/);
   assert.throws(() => pageParts(body('<script src="other.js"></script>')), /the one script/);
   assert.throws(() => pageParts(body('<script type="module" src="main.js"></script><a href="x.html">x</a>')), /does not inline/);
+  assert.match(pageParts(body('<script type="module" src="main.js"></script><a href="#x">x</a>')).markup, /href="#x"/);
   assert.throws(() => pageParts(body('<script type="module" src="main.js"></script><img src="../outside.svg">')), /not a file of src/);
   assert.throws(() => pageParts(body('<script type="module" src="main.js"></script><img src="photo.gif">')), /no type/);
 });

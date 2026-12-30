@@ -96,16 +96,21 @@ try {
   await page.waitForFunction(() => document.querySelector('#placeholder h2')?.textContent, null, { timeout: 15000 });
 
   // reduced motion: with the preference there is no transition, without it there is one.
+  // The sidebar slides in where it is a drawer: below 72rem.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.locator('#side-open').click();
   const motion = async (mode) => {
     await page.emulateMedia({ reducedMotion: mode });
     return page.evaluate(() => {
-      document.body.classList.add('sb-auto');
-      return getComputedStyle(document.getElementById('sidebar')).transitionDuration;
+      const style = getComputedStyle(document.getElementById('sidebar'));
+      return style.animationName === 'none' ? '0s' : style.animationDuration;
     });
   };
   check((await motion('reduce')).split(',').every((d) => parseFloat(d) === 0), 'the sidebar still animates with prefers-reduced-motion: reduce');
   check((await motion('no-preference')).split(',').some((d) => parseFloat(d) > 0), 'the sidebar does not animate without the preference');
-  await page.evaluate(() => document.body.classList.remove('sb-auto'));
+  await page.locator('#side-close').click();
+  await page.setViewportSize(wide);
 
   // translation: nothing that is code is translated.
   const codes = await page.evaluate(() => [...document.querySelectorAll('code')].filter((c) => c.getAttribute('translate') !== 'no').length);

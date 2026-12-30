@@ -84,13 +84,6 @@ body {
 }
 
 body {
-  display: grid;
-  grid-template-columns: var(--sb-w, 260px) 1fr;
-  /* Two rows now: the shell, and a status bar under both columns. `1fr`
-     then `auto` so the bar is exactly as tall as its one line and the
-     panes take the rest. */
-  grid-template-rows: 1fr;
-  grid-auto-rows: auto;
   font: var(--font-size) / var(--line-height) var(--font);
   color: var(--ink);
   background: var(--bg);
@@ -99,125 +92,65 @@ body {
   overflow: hidden;
 }
 
+/* --------------------------------------------------------------- frame
+
+   Where the surfaces stand is the kit's (`appkit-shell.css`); here is only
+   what this window puts into them. */
+
+.kit-shell {
+  --shell-height: 100%;
+  --shell-side: 16.25rem;
+}
+
+/* `display` of a class outranks the UA's `[hidden]`. */
+.kit-shell-button[hidden],
+.status-field[hidden] {
+  display: none;
+}
+
+.kit-shell-frame > :focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+#appbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  padding: 4px 12px;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
 /* ------------------------------------------------------------- sidebar */
 
-#sidebar {
+#sidebar .kit-shell-panel-body {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  /* Scrolls on its own. The shell never scrolls, and the Engine panel is now
-     rows and one chip per language: at the minimum window height (600) the
-     last of it, and the whole Neovim panel, were cut off and unreachable. */
-  overflow-y: auto;
   overflow-x: hidden;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
+}
+
+#sidebar .kit-shell-panel-body > * {
+  flex: none;
 }
 
 @supports (scrollbar-width: thin) {
-  #sidebar {
+  #sidebar .kit-shell-panel-body {
     scrollbar-width: thin;
   }
 }
 
-#sidebar header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 16px 8px;
-}
-
-/* `display: flex` above outranks the UA's `[hidden]`, which is why hiding
-   the sidebar did nothing visible for as long as it existed. */
-#sidebar[hidden] {
-  display: none;
-}
-
-.sb-pin {
-  flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.sb-pin:hover {
-  color: var(--ink);
-  background: var(--accent-soft);
-}
-
-/* Pinned: the pin points down into the panel. Unpinned: tilted, the way a
-   pin lies when it is not holding anything. */
-.sb-pin[aria-pressed="false"] svg {
-  transform: rotate(45deg);
-}
-
-/* Auto-hide. The column shrinks to a grip; the sidebar keeps its full width,
-   overflows its cell and is pulled left until only its right edge shows.
-   Overflow rather than a second layout: nothing inside has to know. */
-body.sb-auto {
-  --sb-w: 14px;
-}
-
-body.sb-auto #sidebar {
-  width: 260px;
-  justify-self: start;
-  position: relative;
-  z-index: 40;
-  transform: translateX(calc(14px - 260px));
-}
-
-/* The slide is a transition only for users who did not ask for less motion;
-   with the preference the sidebar still moves, just without the animation. */
-@media (prefers-reduced-motion: no-preference) {
-  body.sb-auto #sidebar {
-    transition: transform 160ms ease, box-shadow 160ms ease;
-  }
-}
-
-body.sb-auto #sidebar.peek {
-  transform: none;
-  box-shadow: var(--shadow);
-}
-
-/* The grip: a short bar and a chevron on the visible edge. */
-/* After the auto-hide rule, so a hidden sidebar owns no column at all (both
-   rules have the same specificity and the later one wins). */
-body.sb-hidden,
-body.sb-auto.sb-hidden {
-  --sb-w: 0px;
-}
-
-body.sb-auto #sidebar::after {
-  content: "›";
-  position: absolute;
-  top: 50%;
-  right: 2px;
-  transform: translateY(-50%);
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
-  pointer-events: none;
-}
-
-body.sb-auto #sidebar.peek::after {
-  display: none;
-}
-
-#sidebar h1 {
+#appbar h1 {
   margin: 0;
   font-size: 15px;
   letter-spacing: 0.02em;
 }
 
-#sidebar h1 img {
+#appbar h1 img {
   margin-right: 6px;
   vertical-align: -4px;
 }
@@ -290,7 +223,7 @@ body.sb-auto #sidebar.peek::after {
    italics reads as a caption apologising for itself, and this one is meant
    to say what the program is for. */
 .tagline {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 12px;
   color: var(--muted);
 }
@@ -440,20 +373,17 @@ button:focus-visible {
   color: var(--muted);
 }
 
-/* The status bar spans both columns of the shell grid. Centred and
-   monospaced, because what it mostly carries is a path — and a path that
+/* The line of the status bar. Centred and monospaced, because what it mostly carries is a path — and a path that
    moves horizontally every time the selection changes is harder to read
    than one that stays put. */
 /* The agent runs that work, above the status bar; in no layout while hidden. */
 #running {
-  grid-column: 1 / -1;
   display: grid;
   gap: 4px;
   max-height: 25vh;
   overflow-y: auto;
   padding: 5px 16px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
+  border-bottom: 1px solid var(--line);
 }
 
 #running[hidden] {
@@ -474,15 +404,18 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-#status {
-  grid-column: 1 / -1;
+.statusline {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
-  padding: 5px 16px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
+  padding: 3px 12px;
+}
+
+#status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
   font-family: var(--mono);
   font-size: 11.5px;
   color: var(--muted);
@@ -494,14 +427,37 @@ button:focus-visible {
   text-overflow: ellipsis;
 }
 
+.status-field {
+  flex: none;
+  max-width: 45%;
+  min-height: 24px;
+  padding: 1px 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#st-stale {
+  color: var(--ink);
+}
+
+#st-stale::before {
+  content: "• ";
+  color: var(--accent);
+}
+
 /* ---------------------------------------------------------------- view */
 
 #view {
-  /* Placed, not auto-flowed: with the sidebar out of its cell (hidden, or
-     overlaying in auto-hide mode) the auto-placement would put the view in
-     the narrow first column. */
-  grid-column: 2;
   position: relative;
+  /* The layers of the views stay below a drawer and the results of the search. */
+  isolation: isolate;
+  /* Each view scrolls on its own. */
+  overflow: hidden;
   min-width: 0;
   min-height: 0;
   /* A column: the view (map, message, overview, Files, Statistics - one of
@@ -539,7 +495,7 @@ button:focus-visible {
    underneath for no reason the reader asked for. */
 .context-note {
   position: absolute;
-  top: var(--bar-h, 0px);
+  top: 0;
   left: 0;
   right: 0;
   z-index: 1;
@@ -832,83 +788,32 @@ button:focus-visible {
 
 /* #nvim mirrors #engine exactly — same shape, another subprocess this app
    calls into, and the same need to say which binary and which directory
-   it resolved. */
+   it resolved. The row itself is a section of the kit. */
 #engine,
 #nvim {
-  padding: 10px 16px 4px;
   border-top: 1px solid var(--line);
 }
 
-/* The row that stays visible when collapsed: label, verdict, arrow. */
-#engine > summary,
-#nvim > summary {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  cursor: pointer;
-  /* Both are needed. `list-style` covers the standards-track marker and
-     `::-webkit-details-marker` the older WebKit one — this app runs under
-     WebView2 on Windows and WebKit on macOS, and removing only one leaves
-     a stray triangle next to ours on the other platform. */
-  list-style: none;
+/* The panels are the window's state, not the project's: they stay at the
+   bottom, where the eye returns to them, not wherever the project ends. */
+#engine {
+  margin-top: auto;
 }
 
-#engine > summary::-webkit-details-marker,
-#nvim > summary::-webkit-details-marker {
-  display: none;
+#engine > :not(summary),
+#nvim > :not(summary) {
+  padding: 0 12px;
 }
 
-/* `summary` is a real tab stop, and the only control here while collapsed,
-   so its focus ring has to survive the marker removal above. */
-#engine > summary:focus-visible,
-#nvim > summary:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-.engine-label {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* Not uppercased: a verdict, not a heading. */
 .engine-summary {
   font-size: 11.5px;
+  font-weight: 400;
   color: var(--muted);
 }
 
 .engine-summary.missing {
   color: var(--ink);
   font-weight: 600;
-}
-
-#engine > summary::after,
-#nvim > summary::after {
-  content: "›";
-  margin-left: auto;
-  color: var(--muted);
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  #engine > summary::after,
-  #nvim > summary::after {
-    transition: transform 120ms ease;
-  }
-}
-
-#engine[open] > summary::after,
-#nvim[open] > summary::after {
-  transform: rotate(-90deg);
-}
-
-/* Only when open, so the collapsed state stays one tight line. */
-#engine[open] > summary,
-#nvim[open] > summary {
-  margin-bottom: 6px;
 }
 
 .engine-state {
@@ -2049,25 +1954,6 @@ button:focus-visible {
   background: var(--line);
 }
 
-/* Sidebar breathing room.
-
-   Reported from the installed build: the project badge and the collapsed
-   Engine/Neovim rows sat flush against each other, so three unrelated kinds
-   of thing read as one block. The panels are pinned to the bottom instead —
-   they are the window's state, and state belongs where the eye returns to
-   it, not wherever the list happens to end. */
-#sidebar > details:first-of-type {
-  margin-top: auto;
-}
-
-#sidebar > details {
-  /* Vertical only. This used to be `padding: 2px 0`, which silently
-     overrode the 16px side padding of `#engine, #nvim` and left the labels
-     flush against the sidebar's edge. */
-  padding-top: 8px;
-  padding-bottom: 6px;
-}
-
 .proj-detail {
   padding-bottom: 18px;
 }
@@ -2453,36 +2339,67 @@ button.files-mark[aria-expanded="true"] {
 
 /* ----------------------------------------------------------- project bar
 
-   Above the map: the view switch on the left, the search box in the middle.
-   The height is a variable so everything that is positioned against the top
-   of the view (the file tree, the statistics, the context note) can step
-   below it, and so it is zero when there is no bar. */
-body.has-bar {
-  --bar-h: 42px;
+   The row above the content: the views, then the search and Generate for the
+   selected project. */
+.kit-shell-tabs {
+  position: relative;
+  background: var(--panel);
 }
 
-#view {
-  padding-top: var(--bar-h, 0px);
+.kit-shell-tabs-in {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
 }
 
 .projbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--bar-h, 42px);
-  z-index: 25;
-  display: grid;
-  grid-template-columns: 1fr minmax(220px, 520px) 1fr;
+  flex: 1;
+  min-width: 0;
+  display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 14px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
 }
 
-.projbar[hidden] {
+.projbar[hidden],
+.viewtabs button[hidden] {
   display: none;
+}
+
+.bar-go {
+  flex: none;
+  padding: 4px 12px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.bar-go:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--accent-text);
+}
+
+.bar-go:disabled {
+  border-color: var(--line);
+  background: none;
+  color: var(--muted);
+}
+
+@container kit-shell (inline-size < 40rem) {
+  /* No room for one row: the views, then what is done with the project. */
+  .kit-shell-tabs-in {
+    flex-wrap: wrap;
+  }
+
+  .viewtabs {
+    flex: 1 1 100%;
+    overflow-x: auto;
+  }
+
+  .projbar {
+    flex-basis: 100%;
+  }
 }
 
 /* The panel of the map tab is a box around the frame, there for its name: it takes the place in the column that the
@@ -2524,12 +2441,16 @@ body.has-bar {
   font-weight: 600;
 }
 
-/* Static, so the panel's containing block is the project bar rather than the
-   box: the panel is anchored to the bar's right edge and sized to what is
+/* Static, so the panel's containing block is the row of the tabs rather than
+   the box: the panel is anchored to the row's right edge and sized to what is
    left of the window beside the sidebar. Centred on the box and sized
    against the viewport, it ran off the right edge below about 1120px. */
 .finder {
   position: static;
+  flex: 1;
+  min-width: 0;
+  max-width: 520px;
+  margin-left: auto;
 }
 
 .finder > input {

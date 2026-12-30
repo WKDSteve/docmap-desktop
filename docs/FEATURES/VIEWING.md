@@ -5,9 +5,10 @@ the two panes that read the disk rather than the map.
 
 ## The workspace overview
 
-With nothing selected, the main pane lists every project in the workspace at
-once, ranked by what wants doing. It is where the app opens, and the picker's
-first row — **All projects** — is how you get back to it.
+The **Workspace** tab lists every project in the workspace at once, ranked by
+what wants doing. It is where the app opens. Looked at over a selected project
+it keeps the selection, and **Map** goes back to it; the picker's first row —
+**All projects** — drops the selection.
 
 Each row says one sentence about that project's map: *no map yet*, *made by
 an older engine*, *changed since it was made*, *up to date*, or *nothing
@@ -24,7 +25,7 @@ exactly zero. A map written by an older engine is missing something concrete,
 and regenerating it gets that back. So it leads.
 
 - **Module:** `src/lib/overview.js`, `src-tauri/src/freshness.rs`
-- **Usercmds:** the **All projects** row
+- **Usercmds:** the **Workspace** tab, the **All projects** row
 - **Config:** Settings → Behaviour → Start with the workspace overview
 - **Docs:** [USAGE.md](../USAGE.md#all-projects--the-first-screen)
 
@@ -49,12 +50,15 @@ file of the map.
 
 - **Module:** `src-tauri/src/server.rs`
 
-## The project bar
+## The tabs and the project bar
 
-A slim bar above the main pane, for a selected project: the **Map / Files /
-Statistics / Rules** switch on the left and the search box in the middle. It is the
-app's own because the page's header belongs to the generated document, which
-this window cannot touch. The workspace overview has no bar.
+The row above the content: the **Workspace** tab, which is always there, and
+for a selected project **Map / Files / Statistics / Rules**, the search box and
+**Generate map**. It is the app's own because the page's header belongs to the
+generated document, which this window cannot touch.
+
+One view is shown at a time. Another project chosen while **Files** is open
+keeps **Files**; its map, or the message why there is none, waits under **Map**.
 
 - **Module:** `src/main.js`, `src/index.html`
 - **Usercmds:** View → Files on disk, View → Statistics

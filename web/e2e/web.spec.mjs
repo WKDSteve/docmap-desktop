@@ -108,7 +108,7 @@ test('a menu opened by a click closes with Escape, and stays inside a narrow win
   await page.setViewportSize({ width: 390, height: 760 });
   await page.goto(pageUrl());
   // The names of the menus come with the first labels; until then the bar shows their keys.
-  const top = page.locator('.web-menu-top').nth(3);
+  const top = page.locator('.web-menu-top').nth(2);
   await expect(top).toHaveText('Options');
   await top.click();
   await expect(page.locator('.web-menu')).toBeVisible();
@@ -188,7 +188,7 @@ test('the menu speaks the language of the window, and says what is not part of t
   await page.goto(pageUrl());
   await addAndWait(page, 'sample', 'sample');
   await choose(page, 'Options', 'Deutsch');
-  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['Datei', 'Projekt', 'Ansicht', 'Optionen', 'Hilfe']);
+  await expect(page.locator('#web-menubar').getByRole('menuitem')).toHaveText(['Datei', 'Projekt', 'Optionen', 'Hilfe']);
   await expect(page.locator('#web-strip')).toContainText('Web-Variante');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(mapFrame(page).locator('html')).toHaveAttribute('lang', 'de', { timeout: 15_000 });

@@ -88,7 +88,8 @@ export async function fakeFolders(page, folders) {
 
     // What the browser remembers of the permissions across a reload: a test sets it with `__disk.permission`, and the
     // next load of the page starts from it (the order of init scripts is not defined, so a second script could not).
-    const permissions = new Map(Object.entries(JSON.parse(sessionStorage.getItem('__fakePermissions') ?? '{}')));
+    // Kept in `window.name`: a page opened from disk may find its sessionStorage empty after a reload (Chrome on Linux).
+    const permissions = new Map(Object.entries(JSON.parse(window.name || '{}')));
     const disk = { asked: 0, picked: 0 };
     const topOf = (path) => path.split('/')[0];
     const fileHandle = (parent, node) => ({
@@ -155,7 +156,7 @@ export async function fakeFolders(page, folders) {
       removeFolder: (folder) => root.children.delete(folder),
       permission: (folder, state) => {
         permissions.set(folder, state);
-        sessionStorage.setItem('__fakePermissions', JSON.stringify(Object.fromEntries(permissions)));
+        window.name = JSON.stringify(Object.fromEntries(permissions));
       },
     });
     window.showDirectoryPicker = async () => {

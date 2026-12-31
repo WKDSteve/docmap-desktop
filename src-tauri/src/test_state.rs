@@ -339,9 +339,12 @@ mod tests {
     fn only_an_absolute_local_folder_is_read() {
         let here = crate::testutil::temp_root();
         assert_eq!(export_dir(Some(here.clone().into())), Some(here));
-        for bad in ["", "relative/export", "//host/share/export"] {
+        for bad in ["", "relative/export"] {
             assert_eq!(export_dir(Some(bad.into())), None, "{bad}");
         }
+        // Only Windows reads two slashes as a machine of the network; elsewhere they are one, and the folder is local.
+        let share = export_dir(Some("//host/share/export".into()));
+        assert_eq!(share.is_none(), cfg!(windows));
         assert_eq!(export_dir(None), None);
     }
 }

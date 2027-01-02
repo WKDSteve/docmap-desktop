@@ -14,5 +14,5 @@ commit = 95dbb084a454e4e7f7a7d8430184c60525a57d0f
 # The frame of the window (header, sidebar, tabs, content, status bar) comes from a later tag, on its own pair of
 # lines so that the colours above do not change with it. src/appkit-shell.css is ui-kit/src/shell.css at this tag,
 # byte for byte; the same script writes and checks it.
-shell_tag = v0.125.0
-shell_commit = 2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803
+shell_tag = v0.129.0
+shell_commit = f6a7007d2e2b1f78a59a7e40f6a8d3a1bb8ea053

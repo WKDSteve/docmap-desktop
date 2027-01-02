@@ -112,6 +112,31 @@ try {
   await page.locator('#side-close').click();
   await page.setViewportSize(wide);
 
+  // The panel on the right slides in without making the page wider than the window, in any picture of the movement:
+  // the movement is paused and read at fixed times, in the medium and in the narrow form.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const width of [900, 375]) {
+    await page.setViewportSize({ width, height: 700 });
+    const over = await page.evaluate(async () => {
+      const panel = document.getElementById('rules-run');
+      panel.hidden = false;
+      await new Promise((r) => requestAnimationFrame(r));
+      const moves = panel.getAnimations();
+      let most = 0;
+      for (const move of moves) move.pause();
+      for (const at of [0, 40, 80, 120]) {
+        for (const move of moves) move.currentTime = at;
+        const root = document.documentElement;
+        most = Math.max(most, root.scrollWidth - root.clientWidth);
+      }
+      panel.hidden = true;
+      return { moves: moves.length, most };
+    });
+    check(over.moves === 1, `at ${width}px the panel on the right does not slide in (${over.moves} animations)`);
+    check(over.most <= 0, `at ${width}px the page is ${over.most}px wider than the window while the panel slides in`);
+  }
+  await page.setViewportSize(wide);
+
   // translation: nothing that is code is translated.
   const codes = await page.evaluate(() => [...document.querySelectorAll('code')].filter((c) => c.getAttribute('translate') !== 'no').length);
   check(codes === 0, `${codes} <code> element(s) without translate="no"`);

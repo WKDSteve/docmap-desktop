@@ -4,7 +4,7 @@
 // The answer is untrusted: types and sizes are checked, an unknown state reads as unknown and never as green, and a
 // path out of the answer is only ever a key of a Map (no `..`, no drive) or a text.
 
-import { cleanMessage, pathKey } from './test-files.js';
+import { casesOf, cleanMessage, pathKey } from './test-files.js';
 
 /** Largest answer read, in characters. */
 export const MAX_ANSWER_CHARS = 8 * 1024 * 1024;
@@ -46,7 +46,11 @@ function rowOf(node, caseless) {
   else kind = node.state === 'green' ? 'green' : 'unknown';
   // the list is cut at 50 with the red ones first: a full list of red ones may stand for more
   const more = total - specs.length;
-  return { kind, red, total, indirect, specs, more, redCut: more > 0 && red > 0 && red === specs.length };
+  // The engine marks a spec whose result is older than what it ran against: a source changed since that run. A red
+  // module is only "last red" when no red spec is current; else one outdated spec is enough to know nothing current.
+  const failing = specs.filter((s) => s.state === 'red');
+  const outdated = kind === 'red' ? failing.length > 0 && failing.every((s) => s.outdated) : specs.some((s) => s.outdated);
+  return { kind, red, total, indirect, specs, more, outdated, redCut: more > 0 && red > 0 && red === specs.length };
 }
 
 function summaryOf(answer) {
@@ -60,7 +64,7 @@ function summaryOf(answer) {
     modules: known ? modules : null,
     reached: known ? direct + indirect : null,
     at: text(result.ts),
-    // without the list per spec file (testing.nvim does not write it yet) no module can be green
+    // without the list per spec file (an export of an older testing.nvim) no module can be green
     perSpec: result.per_spec === true,
     localRead: result.local_read !== false,
   };
@@ -114,17 +118,33 @@ export function moduleRow(states, path, isDir) {
   return states.rows.get(isDir ? `${key}/init.lua` : key) ?? null;
 }
 
-const SIGNS = { red: '\u2715', green: '\u2713', unknown: '?', indirect: '\u21b3', none: '\u25cb' };
+const SIGNS = { red: '\u2715', green: '\u2713', unknown: '?', outdated: '\u25f7', indirect: '\u21b3', none: '\u25cb' };
 
 /**
- * What a row of the tree says about its module: a sign (never colour alone), the kind of sentence (`redAtLeast`: the
- * list of specs is cut and all shown are red, so there may be more) and its numbers.
+ * What a row of the tree says about its module: a sign (never colour alone), the kind of sentence and its numbers.
+ * `redAtLeast`: the list of specs is cut and all shown are red, so there may be more. `outdated`: a source changed
+ * since the run, so nothing current is known. `lastRed`: red in such a run, the last known state and not a current one.
  */
 export function moduleMark(row) {
   if (!row) return null;
-  const say = row.redCut ? 'redAtLeast' : row.kind;
+  const old = row.outdated === true;
+  let say = row.kind;
+  if (row.redCut) say = 'redAtLeast';
+  else if (old && row.kind === 'red') say = 'lastRed';
+  else if (old && row.kind === 'unknown') say = 'outdated';
   const count = row.kind === 'red' ? row.red : row.kind === 'indirect' ? row.indirect : row.total;
-  return { kind: row.kind, sign: SIGNS[row.kind], say, count, total: row.total };
+  return { kind: row.kind, sign: SIGNS[say === 'lastRed' || say === 'outdated' ? 'outdated' : row.kind], say, count, total: row.total };
+}
+
+/**
+ * What a module's row unfolds: its specs with their state, and under each the red cases the last export lists for
+ * that file (`index` of `fileIndex`, or null without one). The export lists red cases only.
+ */
+export function specEntries(row, index) {
+  return (row?.specs ?? []).map((spec) => ({
+    ...spec,
+    cases: index ? casesOf(index, spec.file) : { shown: [], more: 0 },
+  }));
 }
 
 /**

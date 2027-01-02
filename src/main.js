@@ -71,7 +71,7 @@ import {
 } from "./lib/traffic.js";
 import { testsLine, testState } from "./lib/test-state.js";
 import { casesOf, fileIndex, firstRedFolder, rowMark, unlisted } from "./lib/test-files.js";
-import { moduleLine, moduleMark, moduleRow, moduleStates } from "./lib/module-state.js";
+import { moduleLine, moduleMark, moduleRow, moduleStates, specEntries } from "./lib/module-state.js";
 import { bytesText, durationText, sendsModel, shownSends, SORTABLE, sortSends } from "./lib/api-sends.js";
 import { menuKey } from "./lib/menu-keys.js";
 import {
@@ -4353,8 +4353,13 @@ const CASELESS_PATHS = /win|mac/i.test(navigator.userAgentData?.platform ?? navi
 /** How often an open file list reads the export again. */
 const FILE_TESTS_EVERY_MS = 30_000;
 
-/** The files whose cases are unfolded, by path; emptied with every other folder. */
+/** What is unfolded, as `openKey` of the row; emptied with every other folder. */
 const filesCasesOpen = new Set();
+/** The last module states and red cases drawn: a module's row shows both, and they arrive one after the other. */
+let moduleStatesShown = null;
+let fileIndexShown = null;
+/** The key of what one row unfolds: by path, so a file that appears above does not move it to another row. */
+const openKey = (row, kind) => `${kind}:${row.dataset.path}`;
 let filesCasesFolder = null;
 let fileTestsTimer = 0;
 
@@ -4405,6 +4410,8 @@ function moduleSentence(part) {
 /** The words of one row's `moduleMark`. */
 function moduleWords({ say, count, total }) {
   if (say === "red") return t("tests.modules.red", { count, total });
+  if (say === "lastRed") return t("tests.modules.lastRed", { count, total });
+  if (say === "outdated") return t("tests.modules.outdated", { count: count });
   if (say === "redAtLeast") return t("tests.modules.redAtLeast", { count, total });
   if (say === "green") return t("tests.modules.green");
   if (say === "unknown") return t("tests.modules.unknown", { count: count });
@@ -4425,15 +4432,134 @@ async function showFileModules(mine) {
   line.title = t("tests.modules.title");
   line.hidden = say.length === 0;
 
-  for (const row of document.querySelectorAll("#files-list button.files-row[data-path]")) {
-    row.querySelector(".files-module")?.remove();
-    const mark = moduleMark(moduleRow(got?.states, row.dataset.path, row.classList.contains("dir")));
-    if (!mark) continue;
-    const tag = document.createElement("span");
-    tag.className = `files-module ${mark.kind}`;
-    tag.textContent = `${mark.sign} ${moduleWords(mark)}`;
-    row.insertBefore(tag, row.querySelector(".m"));
+  moduleStatesShown = { id, states: got?.states };
+  drawModules();
+}
+
+/** The word of one spec's state in a module's list. */
+function specWords({ state, outdated }) {
+  if (state === "red") return outdated ? t("tests.specs.lastRed") : t("tests.specs.red");
+  if (state === "green") return t("tests.specs.green");
+  return outdated ? t("tests.specs.outdated") : t("tests.specs.unknown");
+}
+
+/** Put the module marks on the rows of the list; a module with specs unfolds them. */
+function drawModules() {
+  const list = document.getElementById("files-list");
+  const states = moduleStatesShown?.id === view.selectedId ? moduleStatesShown.states : null;
+  const index = fileIndexShown?.id === view.selectedId ? fileIndexShown.index : null;
+  const rows = [...list.querySelectorAll("button.files-row[data-path]")];
+  for (const row of rows) {
+    const li = row.parentElement;
+    const found = moduleRow(states, row.dataset.path, row.classList.contains("dir"));
+    const mark = moduleMark(found);
+    const entries = specEntries(found, index);
+    // As with the red cases: an unfolded module keeps its nodes while it says the same.
+    const says = JSON.stringify([mark, entries, found?.more]);
+    if ((li.dataset.modules ?? JSON.stringify([null, [], undefined])) === says) continue;
+    li.dataset.modules = says;
+    const own = [...li.querySelectorAll(":scope > button.files-module, :scope > .files-specs")];
+    const hadFocus = own.some((n) => n.contains(document.activeElement));
+    own.forEach((n) => n.remove());
+    describeRow(row);
+    const id = `files-specs-${rows.indexOf(row)}`;
+    if (!mark || entries.length === 0) {
+      filesCasesOpen.delete(openKey(row, "specs"));
+      if (mark) {
+        const tag = document.createElement("span");
+        tag.className = `files-module ${mark.kind}`;
+        tag.textContent = `${mark.sign} ${moduleWords(mark)}`;
+        row.insertBefore(tag, row.querySelector(".m"));
+      }
+      if (hadFocus) row.focus();
+      continue;
+    }
+    const button = disclosureButton(row, "specs", id, `files-module ${mark.kind}`, `${mark.sign} ${moduleWords(mark)}`, t("tests.specs.markTitle"));
+    const box = specsBox(row, button, entries, found.more);
+    li.append(button, box);
+    describeRow(row);
+    const open = filesCasesOpen.has(openKey(row, "specs"));
+    button.setAttribute("aria-expanded", String(open));
+    box.hidden = !open;
+    if (hadFocus) (open ? box : row).focus();
   }
+}
+
+/** A row is described by the marks that stand beside it. */
+function describeRow(row) {
+  const ids = [...row.parentElement.querySelectorAll(":scope > button[aria-controls]")].map((b) => b.id);
+  if (ids.length > 0) row.setAttribute("aria-describedby", ids.join(" "));
+  else row.removeAttribute("aria-describedby");
+}
+
+/** The button beside a row that unfolds the box `${id}-box`. Reached with Right: the list stays one stop for Tab. */
+function disclosureButton(row, kind, id, className, text, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = id;
+  button.className = className;
+  button.textContent = text;
+  button.title = title;
+  button.tabIndex = -1;
+  button.dataset.open = openKey(row, kind);
+  button.setAttribute("aria-controls", `${id}-box`);
+  button.addEventListener("click", () => toggleCases(row, button, !filesCasesOpen.has(button.dataset.open), false));
+  return button;
+}
+
+/** The empty box a `disclosureButton` unfolds; Left and Escape go back to the row, as Right came from it. */
+function disclosureBox(row, button, label) {
+  const box = document.createElement("div");
+  box.id = button.getAttribute("aria-controls");
+  box.className = "files-cases";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", label);
+  box.tabIndex = -1;
+  box.hidden = true;
+  box.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" && ev.key !== "ArrowLeft") return;
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    toggleCases(row, button, false, true);
+  });
+  return box;
+}
+
+/** The specs of one module and their red cases, as text. A spec opens through the editor command of the project. */
+function specsBox(row, button, entries, more) {
+  const box = disclosureBox(row, button, t("tests.specs.label", { file: row.dataset.path }));
+  box.classList.add("files-specs");
+  const ul = document.createElement("ul");
+  for (const spec of entries) {
+    const li = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "files-case-head";
+    const name = document.createElement("button");
+    name.type = "button";
+    name.className = "files-case-line";
+    name.textContent = spec.file;
+    name.title = t("tests.specs.open");
+    // The host resolves the path inside the project and refuses one that leaves it.
+    name.addEventListener("click", () =>
+      invoke("open_in_editor", { id: view.selectedId, path: spec.file }).catch((err) => say(errorText(err)))
+    );
+    const state = document.createElement("span");
+    state.className = `files-spec-state ${spec.state}`;
+    state.textContent = specWords(spec);
+    head.append(name, state);
+    li.append(head);
+    if (spec.cases.shown.length > 0) li.append(casesList(spec.file, spec.cases));
+    ul.append(li);
+  }
+  box.append(ul);
+  if (more > 0) {
+    const rest = document.createElement("p");
+    rest.className = "files-case-more";
+    rest.textContent = t("tests.specs.more", { count: more });
+    box.append(rest);
+  }
+  return box;
 }
 
 function drawFileTests(index, entry) {
@@ -4446,6 +4572,7 @@ function drawFileTests(index, entry) {
     filesCasesOpen.clear();
   }
   const rows = [...list.querySelectorAll("button.files-row[data-path]")];
+  fileIndexShown = { id: view.selectedId, index };
 
   line.hidden = !index || !putTestState(line, entry);
   if (index && !line.hidden) {
@@ -4469,12 +4596,13 @@ function drawFileTests(index, entry) {
     const says = JSON.stringify([mark, cases]);
     if (li.dataset.tests === says) continue;
     li.dataset.tests = says;
-    // Only what is inside this row's own mark and cases: the focus of another row is not this row's to move.
-    const hadFocus = document.activeElement !== row && li.contains(document.activeElement);
-    li.querySelectorAll(".files-mark, .files-cases").forEach((n) => n.remove());
-    row.removeAttribute("aria-describedby");
+    // Only what is inside this row's own mark and cases: the focus of another row, or of its module, is not moved.
+    const own = [...li.querySelectorAll(":scope > .files-mark, :scope > .files-cases:not(.files-specs)")];
+    const hadFocus = own.some((n) => n.contains(document.activeElement));
+    own.forEach((n) => n.remove());
+    describeRow(row);
     if (!mark) {
-      filesCasesOpen.delete(row.dataset.path);
+      filesCasesOpen.delete(openKey(row, "cases"));
       if (hadFocus) row.focus();
       continue;
     }
@@ -4488,35 +4616,32 @@ function drawFileTests(index, entry) {
       row.insertBefore(tag, row.querySelector(".m"));
       continue;
     }
-    const button = document.createElement("button");
-    button.type = "button";
-    button.id = id;
-    button.className = "files-mark" + (mark.last ? " last" : "");
-    button.textContent = text;
-    button.title = t("tests.files.markTitle");
-    // Reached with Right from its row: the list stays one stop for Tab.
-    button.tabIndex = -1;
-    button.setAttribute("aria-controls", `${id}-cases`);
-    button.addEventListener("click", () => toggleCases(row, !filesCasesOpen.has(row.dataset.path), false));
-    row.setAttribute("aria-describedby", id);
-    li.append(button, casesBox(row, `${id}-cases`, cases));
-    const open = filesCasesOpen.has(row.dataset.path);
+    const button = disclosureButton(row, "cases", id, "files-mark" + (mark.last ? " last" : ""), text, t("tests.files.markTitle"));
+    const box = disclosureBox(row, button, t("tests.files.cases", { file: row.dataset.path }));
+    box.append(casesList(row.dataset.path, cases));
+    li.append(button, box);
+    describeRow(row);
+    const open = filesCasesOpen.has(openKey(row, "cases"));
     button.setAttribute("aria-expanded", String(open));
-    li.querySelector(".files-cases").hidden = !open;
-    if (hadFocus) (open ? li.querySelector(".files-cases") : row).focus();
+    box.hidden = !open;
+    if (hadFocus) (open ? box : row).focus();
   }
+  drawModules();
 }
 
-/** The red cases of one file, as text. Nothing of the export is taken for markup or for a path to open. */
-function casesBox(row, id, cases) {
-  const path = row.dataset.path;
-  const box = document.createElement("div");
-  box.id = id;
-  box.className = "files-cases";
-  box.setAttribute("role", "group");
-  box.setAttribute("aria-label", t("tests.files.cases", { file: path }));
-  box.tabIndex = -1;
-  box.hidden = true;
+/** How a red case failed, or "" for a status the export did not give. The catalog keys stand here literally. */
+function caseStatus(status) {
+  if (status === "fail") return t("tests.status.fail");
+  if (status === "error") return t("tests.status.error");
+  if (status === "timeout") return t("tests.status.timeout");
+  if (status === "crash") return t("tests.status.crash");
+  if (status === "xpass") return t("tests.status.xpass");
+  return "";
+}
+
+/** The red cases of one file, as text. Nothing of the export is taken for markup; `path` is the file they open. */
+function casesList(path, cases) {
+  const out = document.createDocumentFragment();
   const ul = document.createElement("ul");
   for (const c of cases.shown) {
     const li = document.createElement("li");
@@ -4526,6 +4651,13 @@ function casesBox(row, id, cases) {
     name.className = "files-case-name";
     name.textContent = c.name;
     head.append(name);
+    const how = caseStatus(c.status);
+    if (how) {
+      const status = document.createElement("span");
+      status.className = "files-case-status";
+      status.textContent = how;
+      head.append(status);
+    }
     if (c.ms !== null) {
       const ms = document.createElement("span");
       ms.className = "files-case-ms";
@@ -4538,7 +4670,7 @@ function casesBox(row, id, cases) {
       at.className = "files-case-line";
       at.textContent = t("tests.files.line", { line: c.line });
       at.title = t("tests.files.lineTitle");
-      // The path is the row's own, the one the list read from the disk; the export gives only the number.
+      // The path is the row's own (read from the disk) or a spec the engine named; the export gives only the number.
       at.addEventListener("click", () =>
         invoke("open_in_editor", { id: view.selectedId, path, line: c.line }).catch((err) => say(errorText(err)))
       );
@@ -4562,41 +4694,34 @@ function casesBox(row, id, cases) {
     }
     ul.append(li);
   }
-  box.append(ul);
+  out.append(ul);
   if (cases.more > 0) {
     const more = document.createElement("p");
     more.className = "files-case-more";
     more.textContent = t("tests.files.more", { count: cases.more });
-    box.append(more);
+    out.append(more);
   }
-  // Left and Escape go back to the row, as Right came from it.
-  box.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" && ev.key !== "ArrowLeft") return;
-    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    toggleCases(row, false, true);
-  });
-  return box;
+  return out;
 }
 
-/** Unfold or fold the cases of a file's row; `moveFocus`: into the cases when they open, back to the row when they close. */
-function toggleCases(row, open, moveFocus) {
-  const li = row.parentElement;
-  const box = li.querySelector(".files-cases");
-  const mark = li.querySelector("button.files-mark");
-  if (!box || !mark) return;
-  if (open) filesCasesOpen.add(row.dataset.path);
-  else filesCasesOpen.delete(row.dataset.path);
+/**
+ * Unfold or fold the box of one button of a row; `moveFocus`: into the box when it opens, back to the row when it
+ * closes.
+ */
+function toggleCases(row, button, open, moveFocus) {
+  const box = document.getElementById(button?.getAttribute("aria-controls") ?? "");
+  if (!box) return;
+  if (open) filesCasesOpen.add(button.dataset.open);
+  else filesCasesOpen.delete(button.dataset.open);
   box.hidden = !open;
-  mark.setAttribute("aria-expanded", String(open));
+  button.setAttribute("aria-expanded", String(open));
   if (!moveFocus) return;
   if (open) (box.querySelector("button, summary") ?? box).focus();
   else row.focus();
 }
 
-// The list by keyboard: one stop for Tab, Up and Down from row to row, Home and End, Right into the cases of a file
-// that has some and Left out of them. Enter does what a click does.
+// The list by keyboard: one stop for Tab, Up and Down from row to row, Home and End, Right into what a row unfolds
+// (the red cases of a file, the specs of a module) and Left out of it. Enter does what a click does.
 {
   const list = document.getElementById("files-list");
   const rowsOf = () => [...list.querySelectorAll("button.files-row")];
@@ -4621,13 +4746,16 @@ function toggleCases(row, open, moveFocus) {
       rows[Math.max(0, Math.min(rows.length - 1, to))]?.focus();
       return;
     }
-    const hasCases = Boolean(row.parentElement.querySelector(".files-cases"));
-    if (ev.key === "ArrowRight" && hasCases) {
+    const buttons = [...row.parentElement.querySelectorAll(":scope > button[aria-controls]")];
+    const opened = buttons.filter((b) => b.getAttribute("aria-expanded") === "true");
+    // A row can have two (a module that has red cases of its own): both open, and Tab goes from one to the other.
+    if (ev.key === "ArrowRight" && buttons.length > 0) {
       ev.preventDefault();
-      toggleCases(row, true, true);
-    } else if (ev.key === "ArrowLeft" && hasCases && filesCasesOpen.has(row.dataset.path)) {
+      for (const b of buttons.slice(1)) toggleCases(row, b, true, false);
+      toggleCases(row, buttons[0], true, true);
+    } else if (ev.key === "ArrowLeft" && opened.length > 0) {
       ev.preventDefault();
-      toggleCases(row, false, true);
+      for (const b of opened) toggleCases(row, b, false, true);
     }
   });
 }

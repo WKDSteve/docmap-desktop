@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_ANSWER_CHARS, MAX_SPECS, moduleLine, moduleMark, moduleRow, moduleStates } from '../../src/lib/module-state.js';
+import { MAX_ANSWER_CHARS, MAX_SPECS, moduleLine, moduleMark, moduleRow, moduleStates, specEntries } from '../../src/lib/module-state.js';
+import { fileIndex } from '../../src/lib/test-files.js';
+import { testState } from '../../src/lib/test-state.js';
 
 // the example of docmap.nvim docs/hosting.md (`testing/state`), at the commit engine.lock pins
 const example = () => ({
@@ -105,6 +107,33 @@ test('a row says its kind with a sign and the numbers that belong to it', () => 
   const cut = mark({ state: 'red', spec_count: 70, specs: Array.from({ length: MAX_SPECS }, (_, i) => spec('red', i)) });
   assert.equal(cut.say, 'redAtLeast');
   assert.equal(moduleMark(null), null);
+});
+
+test('a spec that ran before a source changed makes the module outdated, never current', () => {
+  const old = (state) => ({ ...spec(state), outdated: true });
+  const unknown = moduleMark(one({ state: 'unknown', spec_count: 2, specs: [old('unknown'), spec('green', 1)] }));
+  assert.deepEqual([unknown.say, unknown.sign, unknown.count], ['outdated', '\u25f7', 2]);
+  const red = moduleMark(one({ state: 'red', spec_count: 1, specs: [old('red')] }));
+  assert.deepEqual([red.kind, red.say, red.sign], ['red', 'lastRed', '\u25f7']);
+  assert.equal(moduleMark(one({ state: 'unknown', spec_count: 1, specs: [spec('unknown')] })).say, 'unknown');
+  // a current red one stays current red, whatever else is outdated
+  assert.equal(moduleMark(one({ state: 'red', spec_count: 2, specs: [spec('red'), { ...old('unknown'), file: 'TESTS/s1_spec.lua' }] })).say, 'red');
+});
+
+test('a module unfolds its specs, each with the red cases the export lists for it', () => {
+  const index = fileIndex(testState(JSON.stringify({
+    schema: 'testing-export/1', kind: 'repo', local_read: true,
+    repo: { local: { verdict: 'red', partial: false, stale: 0, ts: null, commit: null } },
+    cases: [{ id: 'TESTS/s0_spec.lua::a', file: 'TESTS/s0_spec.lua', line: 4, status: 'timeout', name: 'a', duration_ms: 9, message: 'slow' }],
+    cases_red: 1,
+  })), false);
+  const row = one({ state: 'red', spec_count: 2, specs: [spec('red', 0), spec('green', 1)] });
+  const [first, second] = specEntries(row, index);
+  assert.deepEqual([first.file, first.state, first.outdated], ['TESTS/s0_spec.lua', 'red', false]);
+  assert.deepEqual(first.cases.shown.map((c) => [c.name, c.status, c.ms, c.line, c.message.short]), [['a', 'timeout', 9, 4, 'slow']]);
+  assert.deepEqual(second.cases, { shown: [], more: 0 });
+  assert.deepEqual(specEntries(row, null)[0].cases, { shown: [], more: 0 });
+  assert.deepEqual(specEntries(null, index), []);
 });
 
 test('the line above the tree', () => {

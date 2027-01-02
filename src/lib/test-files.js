@@ -10,6 +10,8 @@ export const MAX_CASES = 20;
 export const MAX_MESSAGE = 240;
 /** Characters of a message shown at all. */
 export const MAX_MESSAGE_WHOLE = 8000;
+/** How a red case can have failed (the statuses of testing.nvim that make a run red); any other word is not shown. */
+export const RED_STATUSES = ["fail", "error", "timeout", "crash", "xpass"];
 
 // Escape sequences of a terminal (colour, cursor, title), then every other control character but tab and line feed,
 // and the marks that turn the direction of text. Built from numbers: no such character is written in this file.
@@ -127,6 +129,7 @@ export function casesOf(index, path) {
   const all = index.byFile.get(pathKey(path, index.caseless) ?? "") ?? [];
   const shown = all.slice(0, MAX_CASES).map((c) => ({
     name: cleanMessage(c.name ?? c.id).short || cleanMessage(c.id).short,
+    status: RED_STATUSES.includes(c.status) ? c.status : null,
     line: c.line,
     ms: c.ms,
     message: cleanMessage(c.message),

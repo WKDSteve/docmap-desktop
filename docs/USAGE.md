@@ -960,7 +960,7 @@ the first folder that has one.
 | *◷ last red: 2* | The same, from a result that is older than the test files: some of them changed since that run, so this is the last known state and may no longer be true. |
 | nothing | No red case was exported for this row. That is not "passed": the export lists the red cases, not the files that ran. |
 
-The cases of a file open under its row: the name of the case, how long it took,
+The cases of a file open under its row: the name of the case, how it failed, how long it took,
 the first line of its message, and **line 41**, which opens the file there in your
 editor. A long message is shortened; **Whole message** unfolds it. At most 20
 cases of a file are listed, the rest is a number.
@@ -983,10 +983,19 @@ them. A folder carries the mark of its `init.lua`. Nothing is run.
 | On the row | What it means |
 |---|---|
 | *✕ red 1 of 3* | Three specs reach this module directly, one of them was red. |
+| *◷ last red 1 of 3* | The same, but a source changed since that run: the last known state, not a current one. |
+| *◷ outdated (2 specs)* | Specs reach it, and a source changed since they ran. |
 | *✓ green* | Every spec that reaches it directly passed, and that is known per spec file. |
 | *? unknown (2 specs)* | Specs reach it, but how they went for the current files is not known. |
 | *↳ indirect only* | No spec loads it itself; specs reach it through other modules. |
 | *○ no spec* | No spec reaches it at all. |
+
+A mark of a module that specs reach opens under its row: each spec with its state
+(and *outdated* where a source changed since it ran), which opens the spec in
+your editor, and under a red one the cases the export lists for it, with how they
+failed, how long they took and their message, as above. The export lists red cases
+only, so a green spec has none to show. Right on the row unfolds, Left folds. At
+most 50 specs of a module are listed, the rest is a number.
 
 The line above the list says how many modules a spec reaches, and the day of the
 result it was read from. Green needs a testing.nvim that exports results per spec

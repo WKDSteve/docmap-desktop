@@ -457,7 +457,7 @@ try {
       found.tests === '✕ 4 red' && found.lua === '✕ 1 red' && Object.keys(found).length === 2, JSON.stringify(found));
     expectThat('tests: the line above the list gives the result and its day', /^Tests: 5 red · /.test((await line()) ?? ''), String(await line()));
     expectThat('tests: the list is one stop for Tab',
-      (await page.evaluate(() => [...document.querySelectorAll('#files-list button')].filter((b) => b.tabIndex === 0).length)) === 1);
+      (await page.evaluate(() => [...document.querySelectorAll('#files-list button')].filter((b) => b.tabIndex === 0 && b.checkVisibility()).length)) === 1);
     await page.locator('#files-list .files-row').first().focus();
     await key('ArrowDown');
     expectThat('tests: ArrowDown goes to the next row', (await at()).row === 'tests', JSON.stringify(await at()));
@@ -465,8 +465,15 @@ try {
     expectThat('tests: End goes to the last row', (await at()).row === 'README.md');
     await key('Home');
     expectThat('tests: Home goes to the first row', (await at()).row === 'lua');
+    // `lua` is a module (its init.lua): it unfolds its specs. `tests` is none and has nothing to unfold.
     await key('ArrowRight');
-    expectThat('tests: Right on a folder opens nothing', (await at()).row === 'lua');
+    expectThat('modules: Right on a folder that is a module goes into its specs', (await at()).inCases, JSON.stringify(await at()));
+    await key('ArrowLeft');
+    expectThat('modules: Left goes back to the folder', (await at()).row === 'lua', JSON.stringify(await at()));
+    await key('ArrowDown');
+    await key('ArrowRight');
+    expectThat('tests: Right on a folder with nothing to unfold opens nothing', (await at()).row === 'tests');
+    await key('ArrowUp');
     await key('ArrowDown');
     await key('Enter');
     await page.waitForSelector('#files-list .files-row[data-path="tests/a_spec.lua"]');
@@ -515,6 +522,37 @@ try {
     expectThat('tests: Left does the same', !(await open('tests/a_spec.lua')).shown && (await at()).row === 'tests/a_spec.lua');
     await page.locator('#files-list .files-row[data-path="tests/a_spec.lua"] + button.files-mark').click();
     expectThat('tests: a click on the mark unfolds the cases', (await open('tests/a_spec.lua')).shown);
+
+    // The modules of a folder: their specs unfold like the cases of a file, and by the same keys.
+    await page.locator('.viewtabs [data-pane="map"]').click();
+    await choose('p3');
+    await page.locator('#files-list .files-row[data-path="lua"]').click();
+    await page.waitForSelector('#files-list .files-row[data-path="lua/init.lua"] + button');
+    await page.waitForSelector('#files-list button.files-module');
+    const modules = await page.evaluate(() =>
+      [...document.querySelectorAll('#files-list .files-module')].map((m) => m.textContent));
+    expectThat('modules: a row says how its specs went, with a sign and words',
+      modules.length === 2 && modules.includes('\u2715 red 1 of 2') && modules.includes('\u2713 green'), JSON.stringify(modules));
+    await page.locator('#files-list .files-row[data-path="lua/init.lua"]').focus();
+    await key('ArrowRight');
+    const boxes = () =>
+      page.evaluate(() => {
+        const li = document.querySelector('#files-list .files-row[data-path="lua/init.lua"]').parentElement;
+        return {
+          open: [...li.querySelectorAll('.files-cases')].filter((b) => !b.hidden).length,
+          specs: li.querySelector('.files-specs')?.textContent ?? '',
+        };
+      });
+    let both = await boxes();
+    expectThat('modules: Right unfolds what the row has, its specs with their red cases, and goes into it',
+      both.open === 2 && (await at()).inCases && both.specs.includes('tests/a_spec.lua') && both.specs.includes('skips a nested repository')
+        && both.specs.includes('outdated') && both.specs.includes('failed'), JSON.stringify(both));
+    await page.locator('#files-list .files-row[data-path="lua/init.lua"]').focus();
+    await key('ArrowLeft');
+    both = await boxes();
+    expectThat('modules: Left on the row folds them and stays there', both.open === 0 && (await at()).row === 'lua/init.lua', JSON.stringify(both));
+    await page.locator('#files-list .files-row[data-path="lua/init.lua"] ~ button.files-module').click();
+    expectThat('modules: a click on the mark unfolds the specs', (await boxes()).open === 1);
 
     // From the line of the project to the first folder with a red case.
     await page.locator('.viewtabs [data-pane="map"]').click();

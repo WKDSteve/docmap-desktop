@@ -237,7 +237,22 @@ function testEntry(id) {
   }) };
 }
 
+/** What the engine says about the specs of the modules under `lua` of p3 (`testing/state`): one red and one outdated
+ *  spec for `lua/init.lua`, which has a red case of its own too, and a green folder module. */
+const MODULE_STATES = {
+  version: 1, available: true,
+  result: { ts: daysAgo(2), per_spec: true, local_read: true },
+  totals: { modules: 3, with_specs: 2, indirect_only: 0 },
+  nodes: {
+    "lua/init.lua": { source: "lua/init.lua", state: "red", spec_count: 2, indirect_count: 0,
+      specs: [{ file: "tests/a_spec.lua", state: "red" }, { file: "tests/c_spec.lua", state: "unknown", outdated: true }] },
+    "lua/docmap": { source: "lua/docmap/init.lua", state: "green", spec_count: 1, indirect_count: 0,
+      specs: [{ file: "tests/c_spec.lua", state: "green" }] },
+  },
+};
+
 const R = {
+  module_states: (a) => (a.id === "p3" ? { status: "ok", source: JSON.stringify(MODULE_STATES) } : { status: "no_export", source: null }),
   traffic_info: (a) => TRAFFIC[a.id] || { status: "no_remote", repo: null, message: null, summary: null, dir: null, via: null },
   test_states: (a) => (a.ids || []).map(testEntry),
   // Recorded sends per endpoint: one project with rows (among them many, and addresses a real engine side would

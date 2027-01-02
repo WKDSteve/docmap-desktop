@@ -2175,6 +2175,30 @@ button:focus-visible {
   font-weight: 600;
 }
 
+button.files-module {
+  margin-right: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+button.files-module:hover,
+button.files-module[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+
+.files-spec-state,
+.files-case-status {
+  color: var(--muted);
+}
+
+.files-spec-state.red {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .files-mark {
   flex: 0 0 auto;
   font-family: var(--mono);
@@ -2208,6 +2232,8 @@ button.files-mark[aria-expanded="true"] {
 /* A line of its own below the row. The basis leaves room for the margins: a flex item does not give them up, and
    100% beside them would reach past the list. */
 .files-cases {
+  /* Behind the marks of the row: a row with two keeps both beside it. */
+  order: 1;
   flex: 0 0 calc(100% - 46px);
   box-sizing: border-box;
   margin: 2px 16px 8px 30px;

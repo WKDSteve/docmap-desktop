@@ -102,6 +102,12 @@ test("a case without a name is called by its id, cleaned like a message", () => 
   assert.equal(shown[0].name, "a.lua::x");
 });
 
+test("a case says how it failed, and only with a word the window knows", () => {
+  const cases = ["fail", "error", "timeout", "crash", "xpass", "<b>", "pass"].map((status, i) => kase("a.lua", { id: `a::${i}`, status }));
+  const { shown } = casesOf(fileIndex(stateOf(cases), false), "a.lua");
+  assert.deepEqual(shown.map((c) => c.status), ["fail", "error", "timeout", "crash", "xpass", null, null]);
+});
+
 test("the first folder with a red case is where a reader starts", () => {
   assert.equal(firstRedFolder(fileIndex(stateOf([kase("TESTS/z/b.lua"), kase("TESTS/a/c.lua")]), false)), "TESTS/a");
   assert.equal(firstRedFolder(fileIndex(stateOf([kase("root_spec.lua")]), false)), "");

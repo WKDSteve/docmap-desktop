@@ -90,7 +90,7 @@ def main() -> None:
     handler = NoCacheHandler
     with PreviewServer(("127.0.0.1", PORT), handler) as httpd:
         rel = out.relative_to(ROOT).as_posix()
-        print(f"http://localhost:{PORT}/{rel}")
+        print(f"http://localhost:{PORT}/{rel}", flush=True)  # a sheet waits for this line on a pipe
         httpd.serve_forever()
 
 

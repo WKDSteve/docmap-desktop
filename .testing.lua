@@ -111,6 +111,12 @@ return {
 				run = { "node", "scripts/e2e/serve-src.mjs" },
 				ready = { stdout = "^http", as = "link" },
 			},
+			-- The same page with the seeded stub of tools/preview (projects, a ruleset, one agent run), for the browser
+			-- sheets that need something to look at. A fixed port (preview.py): one such sheet at a time.
+			["preview"] = {
+				run = { "python", "tools/preview/preview.py" },
+				ready = { stdout = "^http", as = "link" },
+			},
 			-- The release build of this checkout in the WebView2 of its own window, started by tauri-driver (engine
 			-- "webview"). Everything it writes goes to a folder of the run: its config directory (projects, workspaces,
 			-- clones; DOCMAP_DESKTOP_CONFIG_DIR), the page's storage (WEBVIEW2_USER_DATA_FOLDER) and the Neovim folders it

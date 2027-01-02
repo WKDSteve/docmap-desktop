@@ -252,6 +252,9 @@ try {
         (want) => getComputedStyle(document.getElementById('frame')).getPropertyValue('--shell-form').trim() === want,
         form,
       );
+      // The stylesheet has the new form at once, the window learns it from its ResizeObserver, which runs with the next
+      // frame drawn: on a busy machine that is later than any fixed wait. Two frames later it has run.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       await page.waitForTimeout(150);
     };
     await resize(900, 700, 'medium');
@@ -731,6 +734,8 @@ try {
       (want) => getComputedStyle(document.getElementById('frame')).getPropertyValue('--shell-form').trim() === want,
       form,
     );
+    // As above: the window follows with the next frame.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await page.waitForTimeout(150);
   };
   const pick = async (project) => {

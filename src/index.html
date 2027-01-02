@@ -1109,6 +1109,19 @@
           </label>
         </section>
 
+        <!-- testing.nvim: there only on a machine with an export of it (`test_states` names a project), so nobody is
+             offered a switch for a plugin they do not have. It hides what this window shows of it, no more. -->
+        <section id="prefs-tests" class="prefs-section" hidden>
+          <h3 data-i18n="prefs.tests">Tests</h3>
+          <p class="addbox-note" data-i18n="prefs.tests.note">
+            What <strong>testing.nvim</strong> last exported about your projects. This window reads that folder and runs no tests.
+          </p>
+          <label class="prefs-check">
+            <input id="tests-show" type="checkbox" checked />
+            <span data-i18n="prefs.tests.show">Show test results in the overview, beside the project and in Files</span>
+          </label>
+        </section>
+
         <section class="prefs-section">
           <h3 data-i18n="prefs.editor">Editor</h3>
           <p class="addbox-note" data-i18n="prefs.editor.note">

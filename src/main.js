@@ -3352,10 +3352,18 @@ async function fillOverviewTraffic() {
 /** How long one answer of `test_states` serves: the overview is drawn again
     after every project it measures, and the export changes once per test run. */
 const TESTS_KEEP_MS = 10_000;
+
+// Everything that comes from testing.nvim can be switched off (Settings, App). On until someone switches it off. Asked
+// where the answers are read, so no place that draws one has to know of it, and an answer under way when the switch
+// goes off is not drawn either.
+const TESTS_SHOW_KEY = "docmap.showTests";
+const testsShown = () => settings.read(TESTS_SHOW_KEY) !== "0";
+
 let testStates = { ids: "", at: 0, answer: Promise.resolve(new Map()) };
 
 /** What testing.nvim last exported about the listed projects, by project id. */
 function readTestStates() {
+  if (!testsShown()) return Promise.resolve(new Map());
   const ids = view.projects.map((p) => p.id);
   const key = JSON.stringify(ids);
   if (testStates.ids !== key || Date.now() - testStates.at > TESTS_KEEP_MS) {
@@ -3366,8 +3374,34 @@ function readTestStates() {
     );
     testStates = { ids: key, at: Date.now(), answer };
   }
-  return testStates.answer;
+  return testStates.answer.then((states) => (testsShown() ? states : new Map()));
 }
+
+/** Switch everything of testing.nvim on or off, and draw the places that show it again. */
+function setTestsShown(on) {
+  settings.write(TESTS_SHOW_KEY, on ? "1" : "0");
+  for (const chip of els.ovList.querySelectorAll(".ov-tests")) {
+    chip.parentElement.classList.remove("has-tests");
+    chip.remove();
+  }
+  fillOverviewTests();
+  const selected = view.projects.find((p) => p.id === view.selectedId);
+  if (selected) renderTests(selected);
+  if (filesOpen) {
+    showFileTests(filesSeq);
+    showFileModules(filesSeq);
+  }
+}
+
+/** The section of the settings is there on a machine with an export, and nowhere else. */
+async function showTestsSection() {
+  const section = document.getElementById("prefs-tests");
+  document.getElementById("tests-show").checked = testsShown();
+  const found = await invoke("test_states", { ids: view.projects.map((p) => p.id) }).catch(() => []);
+  section.hidden = found.length === 0;
+}
+
+document.getElementById("tests-show").addEventListener("change", (ev) => setTestsShown(ev.target.checked));
 
 const TEST_WHY = {
   missing: "tests.why.missing",
@@ -4378,7 +4412,7 @@ async function showFileTests(mine) {
   drawFileTests(fileTestsOf(states.get(id)), states.get(id));
   clearTimeout(fileTestsTimer);
   // The same rows again later: the export changes with every test run, the list only when the reader moves.
-  fileTestsTimer = setTimeout(() => showFileTests(mine), FILE_TESTS_EVERY_MS);
+  if (testsShown()) fileTestsTimer = setTimeout(() => showFileTests(mine), FILE_TESTS_EVERY_MS);
 }
 
 /** How long one answer of `module_states` serves: it starts the engine, so browsing folders must not. */
@@ -4387,6 +4421,7 @@ let fileModules = { id: null, at: 0, answer: Promise.resolve(null) };
 
 /** The engine's module states of one project; a failed call costs the line and nothing else. */
 function readModuleStates(id) {
+  if (!testsShown()) return Promise.resolve(null);
   if (fileModules.id !== id || Date.now() - fileModules.at > MODULES_KEEP_MS) {
     const answer = invoke("module_states", { id }).then(
       (reply) => ({ reply, states: reply?.status === "ok" ? moduleStates(reply.source, { caseless: CASELESS_PATHS }) : null }),
@@ -4394,7 +4429,7 @@ function readModuleStates(id) {
     );
     fileModules = { id, at: Date.now(), answer };
   }
-  return fileModules.answer;
+  return fileModules.answer.then((got) => (testsShown() ? got : null));
 }
 
 /** One part of `moduleLine` as a sentence. The catalog keys stand here literally, so a test finds each one. */
@@ -8750,6 +8785,7 @@ async function openPrefs(group = "prefs-app") {
   }
   if (sortBox) sortBox.value = sortBy;
   document.getElementById("prefs-dashboard").checked = !wsSkipped();
+  void showTestsSection();
 
   // Read on open rather than kept in sync: it is a text field nothing else
   // writes.

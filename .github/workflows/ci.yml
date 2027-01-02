@@ -456,6 +456,13 @@ jobs:
           E2E_BROWSER_CHANNEL: chrome
         run: node ../scripts/e2e/web-rules.mjs || { echo "web-rules.mjs failed or skipped"; exit 1; }
 
+      - name: the window in Chrome (the switch for testing.nvim)
+        id: tests-switch
+        working-directory: web
+        env:
+          E2E_BROWSER_CHANNEL: chrome
+        run: node ../scripts/e2e/tests-switch.mjs || { echo "tests-switch.mjs failed or skipped"; exit 1; }
+
       - name: the window in Chrome (Trusted Types CSP)
         id: tt
         working-directory: web

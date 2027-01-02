@@ -852,7 +852,7 @@ a command for yet.
 
 ## Settings
 
-**Options → Settings…** (`Ctrl+,`). The dialog has two groups: **App**, the seven sections below, and **This project**,
+**Options → Settings…** (`Ctrl+,`). The dialog has two groups: **App**, the sections below, and **This project**,
 which is [Project settings](#project-settings).
 
 | Section | What it holds |
@@ -862,6 +862,7 @@ which is [Project settings](#project-settings).
 | **Engine** | Where the engine binary is, and optionally a directory of compiled tree-sitter grammars. |
 | **Telemetry** | Whether `runtime-analysis.nvim` collects for the selected project, and the snapshots it has taken. |
 | **GitHub traffic** | Where the traffic digest is read from, and whether the selected project shows it — see [GitHub traffic](#github-traffic). |
+| **Tests** | Whether the window shows what testing.nvim exported. Only there on a computer with such an export; see [Test state](#test-state). |
 | **Editor** | The command used to open a file — see [above](#opening-a-file-where-an-entity-lives). |
 | **Neovim** | The `nvim` binary and the config directory behind the Neovim tab of Add project. |
 
@@ -946,6 +947,11 @@ Unknown is never shown as green. A project is found by the name of its folder: i
 two repositories in the export, or two projects in the workspace, share that name,
 the state is *unknown* rather than a guess. The order of the overview does not
 depend on the tests.
+
+To see nothing of this, clear **Show test results…** in **Options → Settings… →
+Tests**. It takes the line, the marks in **Files** and the line about modules off
+at once and is remembered. Switched off, the window only looks whether the export
+is there, and only when you open the settings. testing.nvim itself is left alone.
 
 ### Red tests in Files
 

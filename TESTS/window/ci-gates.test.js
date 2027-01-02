@@ -173,7 +173,7 @@ test("ci.yml holds the window (src/) to a size budget with the shared tool", () 
 
 test("the web job runs the two Chromium checks of the window and does not read a skip as a pass", () => {
   const all = steps(read(".github/workflows/ci.yml"));
-  for (const script of ["web-rules.mjs", "trusted-types.mjs"]) {
+  for (const script of ["web-rules.mjs", "trusted-types.mjs", "tests-switch.mjs"]) {
     const step = all.find((s) => s.body.includes(`scripts/e2e/${script}`));
     assert.ok(step, `no CI step runs scripts/e2e/${script}`);
     assert.match(step.body, /E2E_BROWSER_CHANNEL: chrome/, `${script} needs the Chrome of the runner`);

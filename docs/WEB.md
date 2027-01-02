@@ -44,8 +44,8 @@ To build it yourself, see [Building and testing](#building-and-testing): the res
 The page can be opened at a place in a project: add `#repo=<project>&at=<file>:<line>` (or `<first>-<last>`) to its
 address, with a project the page already knows and a path relative to the repository. It selects the project and opens
 its map at the function that holds the line, as the app does with `--open-at` (see USAGE.md, "Opening the map at a file
-and line"); the address is cleaned afterwards. Maps made in the page carry no facts per function, so there it opens at
-the file's module; a committed map from the folder has them.
+and line"); the address is cleaned afterwards. In a language without a parser in the page (see below) it opens at the
+file's module.
 
 The menu bar at the top is the menu of the app, drawn in the page. A folder that changed on disk is read again when
 you come back to the tab and every half minute; a map older than its sources gets the mark it has in the app, and
@@ -59,7 +59,7 @@ The strip under the menu bar says this on the page itself (**What is different h
 |---|---|---|
 | A project | a path on disk | a folder picked in the browser, read only |
 | A generated map | written into the project (`docs/map`) | kept in memory of the tab; nothing is written into the folder, and it is gone when the tab closes |
-| Function-level facts (functions, calls, complexity) | with the tree-sitter grammars | not in a map generated here: the page carries no parser. A map that lies in the folder has what it was generated with |
+| Function-level facts (functions, calls, complexity) | with the tree-sitter grammars | in a map generated here for Lua, JavaScript, TypeScript and TSX, the languages whose grammars the page carries; files of other languages are in the map without them. A map that lies in the folder has what it was generated with |
 | "Generate fully" (types from lua-language-server) | when the program is installed | not there: a run is always the plain one, and the project setting for it is not offered |
 | History, checklist status | from git, through the local server | not there: no git. The map's own text for a page opened from disk applies |
 | Test state of a project | from the export folder of testing.nvim | not there: the folder is outside the picked one |
@@ -100,6 +100,8 @@ Firefox and WebKit (`web/e2e/readonly.spec.mjs`, `engines.spec.mjs`).
 - **Memory:** every project that was opened stays loaded until the tab closes.
 - **A checkout inside a project** (a folder with its own `.git`) counts as part of the project when the page looks
   for changed files: `.git` is never read, so the page cannot tell where another repository begins.
+- **Time:** a map with facts per function takes about as long as in the app: 20 s for a large Lua project (lib.nvim: 645
+  nodes, 4129 functions; the sidecar needs 18 s), 4 s for the JavaScript of this repository.
 - **Names:** a file or folder whose name could not be a path segment (a separator in it, a trailing dot or space)
   is left out and counted.
 
@@ -133,14 +135,35 @@ Firefox and WebKit (`web/e2e/readonly.spec.mjs`, `engines.spec.mjs`).
 | Reading a picked folder | `web/src/folder-read.js` |
 | The engine: docmap.nvim's standalone pipeline on Lua 5.4 in WebAssembly (wasmoon), in a worker | `web/src/engine.js`, `web/src/lua/host.lua`, `web/src/worker.js` |
 | The Lua sources, read from git at the commits of `engine.lock` | `web/engine-bundle.mjs` |
+| The parser: tree-sitter in WebAssembly (web-tree-sitter) with the grammars of Lua, JavaScript, TypeScript and TSX | `web/src/treesitter.js`, `standalone.treesitter` in `web/src/lua/host.lua` |
 | Files of a project inside the VM: tree, search, languages, freshness | `web/src/vmfs.js` |
 | Packing into one file, and the check that its shell loads nothing | `web/build.mjs` with `appkit-web/pack` |
 
 The pattern is the one of tasks-desktop's web variant (`tasks.html`), with the parts of appkit's `web-kit`.
 
 The engine in the page is the engine of the sidecar: the same `standalone/vim_shim.lua` and `lua/docmap/core`. For
-the same folder it writes the same bytes as the sidecar of the same commit does without grammars. CI holds the page to
-the hashes that sidecar left (`web/test/engine-golden.json`), and compares it with the newest sidecar as a warning.
+the same folder it writes the same bytes as the sidecar of the same commit. CI holds the page's engine, run without its
+parser, to the hashes that sidecar left without grammars (`web/test/engine-golden.json`), and compares it with the
+newest sidecar as a warning.
+
+### The parser
+
+The engine asks `vim.treesitter` for every function-level fact. In the page that is a table of its own over
+web-tree-sitter. The engine reads the nodes of a tree millions of times (5.2 million for lib.nvim), and one call from
+Lua into JavaScript costs about 3.5 µs, so no node is fetched by itself: a parsed tree is walked once in JavaScript and
+handed to Lua as one binary table, and only parsing and queries cross the border.
+
+The grammars are the WebAssembly files of their npm packages, pinned in `web/package.json`. Against the sidecar with its
+grammars:
+
+| Grammar | Page | Sidecar | Difference |
+|---|---|---|---|
+| Lua | 0.4.1, the newest on npm | the release 0.5.0 | 0.5.0 knows Lua 5.5, where `global` is a keyword in places. A function with a variable of that name gets another `shape` (the hash that finds duplicates): one of the 4129 functions of lib.nvim, nothing else in its map |
+| JavaScript | 0.25.0 | two commits later | none: the parser is the same |
+| TypeScript, TSX | 0.23.2 | five commits later | none: the parser is the same |
+
+The page weighs 2.76 MB, 0.61 MB of it the parser and its grammars. Until its engine answers it takes about 0.38 s in
+Chrome on a desktop machine, 0.05 s of that for the parser.
 
 ## Building and testing
 
@@ -155,7 +178,9 @@ pnpm build         # web/dist/docmap.html and SHA256SUMS
 pnpm e2e           # the built file, opened from disk in the Chrome of the machine (Playwright)
 ```
 
-`DOCMAP_WEB_SIDECAR=<path to the docmap binary> pnpm test` also runs the comparison with that sidecar.
+`DOCMAP_WEB_SIDECAR=<path to the docmap binary> pnpm test` also runs the comparison with that sidecar; with
+`DOCMAP_TS_DIR=<its unpacked grammars>` as well, a second one with a parser on both sides (`DOCMAP_WEB_COMPARE_DIR` adds
+a folder of your own to it).
 
 When `engine.lock` moves, the hashes are written again with a binary built from the new commit (any other is refused):
 `DOCMAP_WEB_SIDECAR=<path to the docmap binary> node engine-golden.mjs --write`. The rolling release of docmap.nvim is

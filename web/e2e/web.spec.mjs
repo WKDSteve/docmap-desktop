@@ -43,6 +43,10 @@ test('the file opens from disk without a request, starts its engine and says wha
   await expect(page.locator('.web-strip-details')).toContainText('git history');
   await expect(page.locator('.web-strip-details')).toContainText('telemetry');
   await expect(page.locator('.web-strip-details')).toContainText('agent');
+  // Which languages have a parser: what the strip says is what the engine answers.
+  await expect(page.locator('.web-strip-details')).toContainText('are there for Lua, JavaScript, TypeScript, TSX:');
+  const { languages } = await page.evaluate(() => window.__TAURI__.core.invoke('engine_languages'));
+  expect(languages.filter((l) => l.grammar_loaded).map((l) => l.grammar)).toEqual(['lua', 'javascript', 'typescript', 'tsx']);
   // Nothing that needs a program is offered.
   await expect(page.locator('#nvim')).toBeHidden();
   expect(seen.requests).toEqual([]);
@@ -102,6 +106,22 @@ test('a folder is added, mapped in the page and shown; nothing leaves the page a
   expect([...new Set(writes.map((w) => w.db))]).toEqual(['docmap-web']);
   // What is kept is the list of folders, never the content of one.
   for (const w of writes) expect(w.json).not.toContain('entry of the sample project');
+});
+
+test('a map made in the page shows a function with the function it calls', async ({ page }) => {
+  const seen = await watchPage(page);
+  await fakeFolders(page, { sample: SAMPLE });
+  await page.goto(pageUrl());
+  await addAndWait(page, 'sample', 'sample');
+  const frame = mapFrame(page);
+  await frame.getByText('Index', { exact: true }).click();
+  await frame.getByText('M.greet(name)').first().click();
+  await expect(frame.locator('body')).toContainText('Greet somebody by name.');
+  await frame.getByText('calls 2').click();
+  await expect(frame.locator('body')).toContainText(/calls 2[^]*M\.join[^]*M\.trim/);
+  expect(seen.requests).toEqual([]);
+  expect(seen.errors).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a menu opened by a click closes with Escape, and stays inside a narrow window', async ({ page }) => {

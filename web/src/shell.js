@@ -9,7 +9,7 @@ import { createBackend } from './backend.js';
 import { folderAccess } from './folder-access.js';
 import { HIDDEN } from './hidden.js';
 import { WorkerClient } from './client.js';
-import { loadParts, startBlobWorker } from './embedded.js';
+import { GRAMMARS, loadParts, startBlobWorker } from './embedded.js';
 import { createTrust } from './trusted-types.js';
 import { createMenubar } from './menubar.js';
 import { text } from './texts.js';
@@ -85,7 +85,7 @@ function drawStrip() {
   summary.append(el('span', 'web-strip-text', text(locale, 'strip.summary')));
   summary.append(el('span', 'web-strip-more', text(locale, 'strip.more')));
   about.append(summary);
-  about.append(el('p', 'web-strip-details', text(locale, 'strip.details')));
+  about.append(el('p', 'web-strip-details', text(locale, 'strip.details', { languages: Object.values(GRAMMARS).join(', ') })));
   strip.append(about);
 
   if (failed !== null) {
@@ -130,7 +130,7 @@ drawStrip();
 async function start() {
   const parts = await loadParts((id) => doc.getElementById(id)?.textContent ?? null);
   const client = new WorkerClient(startBlobWorker(parts.worker, { Blob, URL, Worker, workerUrl: trust.workerUrl }));
-  await client.init({ wasm: parts.wasm, bundle: parts.bundle, host: parts.host });
+  await client.init({ wasm: parts.wasm, bundle: parts.bundle, host: parts.host, treesitter: parts.treesitter });
   return createBackend({
     client,
     kv: access.kv,

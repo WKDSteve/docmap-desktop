@@ -19,6 +19,7 @@ test('a text is filled, falls back to English, and never comes out blank', () =>
     text('en', 'access.many', { n: 3 }),
     '3 folders wait for your permission: the browser asks again after it was restarted.',
   );
+  assert.match(text('de', 'strip.details', { languages: 'Lua, TSX' }), /für Lua, TSX: Für andere Sprachen/);
   assert.equal(text('fr', 'access.allow'), 'Allow access');
   assert.equal(
     text('en', 'skipped.many', { n: 2 }),

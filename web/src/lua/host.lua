@@ -7,7 +7,8 @@
 --   * `require` answers from the bundle the page carries (web/engine-bundle.mjs), never from a file;
 --   * `lfs` is answered from the file system inside the VM (Emscripten's MEMFS, filled from the folder the person
 --     picked), through the functions of `__web` (src/engine.js);
---   * `lua_tree_sitter`, the C parser, has no stand-in: the map has no facts per function (see the end of the file);
+--   * `standalone/treesitter.lua`, the sidecar's `vim.treesitter` on the C parser, has a counterpart here on the parser
+--     of the page (src/treesitter.js), for the grammars the page carries;
 --   * `dkjson` is the small JSON module below: the shim only decodes with it (the engine writes its documents with
 --     its own encoder, core/json.lua);
 --   * there is no process to start: `io.popen` answers nil, so git and every other command are "not there";
@@ -407,12 +408,313 @@ print = function(...)
   capture("o", table.concat(parts, "\t") .. "\n")
 end
 
+-- -------------------------------------------------------------- treesitter
+
+-- `standalone.treesitter` of the sidecar, on the parser of the page (src/treesitter.js). The shim asks it for
+-- `vim.treesitter` when it loads, and modules of the engine parse queries when they load: it is there before both.
+--
+-- A tree arrives as one table of records, a node for each, and is read here without a call into JavaScript. Nodes
+-- are numbered from 1, parents before children: the first child of a node is the next number, and behind the last
+-- node below a child comes its sibling. A node is one Lua table per tree and number, so nodes can be compared and
+-- used as keys.
+package.preload["standalone.treesitter"] = function()
+  local EXCHANGE = "/tmp/treesitter"
+  local RECORD, SIZE = "<I2I2I4I4I4I4I4I4I4I4", 36
+  local NAMED = 0x8000
+
+  ---@param mode string
+  ---@param text string?
+  local function exchange(mode, text)
+    local fd = assert(io.open(EXCHANGE, mode))
+    local got = text == nil and fd:read("a") or nil
+    if text ~= nil then
+      fd:write(text)
+    end
+    fd:close()
+    return got
+  end
+
+  ---@type table<string, { types: table<integer, string>, fields: table<integer, string> }|false>
+  local languages = {}
+
+  ---The names a grammar gives its nodes and fields, by their number from 0. Raises when the page has no such grammar.
+  ---@param lang string
+  local function language(lang)
+    local known = languages[lang]
+    if known == nil then
+      known = false
+      if web.ts_language(lang) then
+        local text, at = exchange("rb"), 1
+        local function number()
+          local digits, next_at = text:match("^(%d+):()", at)
+          at = next_at
+          return math.tointeger(digits)
+        end
+        local function list()
+          local names = {}
+          for i = 0, number() - 1 do
+            local len = number()
+            names[i] = text:sub(at, at + len - 1)
+            at = at + len
+          end
+          return names
+        end
+        known = { types = list(), fields = list() }
+      end
+      languages[lang] = known
+    end
+    if not known then
+      error("web variant: no grammar for '" .. lang .. "'", 0)
+    end
+    return known
+  end
+
+  local Node = {}
+  Node.__index = Node
+
+  ---Node `i` of `tree`.
+  local function node_at(tree, i)
+    local node = tree.nodes[i]
+    if not node then
+      local ty, field, parent, last, sb, eb, sr, sc, er, ec = string.unpack(RECORD, tree.table, (i - 1) * SIZE + 1)
+      local fid = field & ~NAMED
+      node = setmetatable({
+        tree_ = tree,
+        i = i,
+        last = last,
+        up = parent,
+        ty = tree.lang.types[ty] or "ERROR",
+        field_ = fid ~= 0 and tree.lang.fields[fid] or nil,
+        is_named = field & NAMED ~= 0,
+        sb = sb,
+        eb = eb,
+        sr = sr,
+        sc = sc,
+        er = er,
+        ec = ec,
+      }, Node)
+      tree.nodes[i] = node
+    end
+    return node
+  end
+
+  function Node:type()
+    return self.ty
+  end
+  function Node:named()
+    return self.is_named
+  end
+  function Node:id()
+    return tostring(self.i)
+  end
+  ---Four numbers, or six with the offsets in bytes (`include_bytes`), as Neovim answers.
+  function Node:range(include_bytes)
+    if include_bytes then
+      return self.sr, self.sc, self.sb, self.er, self.ec, self.eb
+    end
+    return self.sr, self.sc, self.er, self.ec
+  end
+  function Node:start()
+    return self.sr, self.sc, self.sb
+  end
+  function Node:end_()
+    return self.er, self.ec, self.eb
+  end
+  function Node:parent()
+    return self.up ~= 0 and node_at(self.tree_, self.up) or nil
+  end
+
+  ---Every child with the name of its field.
+  function Node:iter_children()
+    local at, last, tree = self.i + 1, self.last, self.tree_
+    return function()
+      if at > last then
+        return nil
+      end
+      local child = node_at(tree, at)
+      at = child.last + 1
+      return child, child.field_
+    end
+  end
+
+  function Node:field(name)
+    local out = {}
+    for child, field in self:iter_children() do
+      if field == name then
+        out[#out + 1] = child
+      end
+    end
+    return out
+  end
+
+  ---The children, all or the named ones, kept with the node: the engine asks for them one by one.
+  local function children(node, named)
+    local key = named and "named_children_" or "children_"
+    local list = node[key]
+    if not list then
+      list = {}
+      for child in node:iter_children() do
+        if not named or child.is_named then
+          list[#list + 1] = child
+        end
+      end
+      node[key] = list
+    end
+    return list
+  end
+  function Node:child(n)
+    return children(self, false)[n + 1]
+  end
+  function Node:named_child(n)
+    return children(self, true)[n + 1]
+  end
+  function Node:child_count()
+    return #children(self, false)
+  end
+  function Node:named_child_count()
+    return #children(self, true)
+  end
+
+  ---The sibling before (`step` -1) or behind (1) a node.
+  local function sibling(node, step, named)
+    local parent = node:parent()
+    local before = nil
+    local passed = false
+    for child in parent and parent:iter_children() or function() end do
+      if child == node then
+        if step < 0 then
+          return before
+        end
+        passed = true
+      elseif not named or child.is_named then
+        if passed then
+          return child
+        end
+        before = child
+      end
+    end
+    return nil
+  end
+  function Node:next_sibling()
+    return sibling(self, 1, false)
+  end
+  function Node:prev_sibling()
+    return sibling(self, -1, false)
+  end
+  function Node:next_named_sibling()
+    return sibling(self, 1, true)
+  end
+  function Node:prev_named_sibling()
+    return sibling(self, -1, true)
+  end
+
+  ---Parse `tree.src`; sets the number the page knows the tree by.
+  local function parse(tree)
+    exchange("wb", tree.src)
+    tree.id = math.tointeger(tonumber(web.ts_parse(tree.name)))
+    if not tree.id then
+      error("web variant: the source could not be parsed", 0)
+    end
+    return exchange("rb")
+  end
+
+  ---The answer of a query below `node`. The page keeps the last few trees only: one that is gone is parsed again, the
+  ---same source gives the same numbers.
+  local function ask(door, query, node)
+    local tree = node.tree_
+    local answer = web[door](query.id, tree.id, node.i)
+    if not answer then
+      parse(tree)
+      answer = web[door](query.id, tree.id, node.i)
+    end
+    return answer
+  end
+
+  local Query = {}
+  Query.__index = Query
+
+  function Query:iter_captures(node)
+    local tree = node.tree_
+    local next_capture = ask("ts_captures", self, node):gmatch("(%d+):(%d+)")
+    return function()
+      local id, i = next_capture()
+      if id then
+        return math.tointeger(id), node_at(tree, math.tointeger(i))
+      end
+    end
+  end
+
+  function Query:iter_matches(node)
+    local tree = node.tree_
+    local next_match = ask("ts_matches", self, node):gmatch("(%d+)=([^\n]*)")
+    return function()
+      local pattern, captures = next_match()
+      if not pattern then
+        return nil
+      end
+      local grouped = {}
+      for id, i in captures:gmatch("(%d+):(%d+)") do
+        id = math.tointeger(id)
+        grouped[id] = grouped[id] or {}
+        table.insert(grouped[id], node_at(tree, math.tointeger(i)))
+      end
+      return math.tointeger(pattern), grouped
+    end
+  end
+
+  return {
+    build = function()
+      if not web.ts_language then
+        return nil
+      end
+      return {
+        query = {
+          parse = function(lang, pattern)
+            language(lang)
+            local answer = web.ts_query(lang, pattern)
+            if answer:sub(1, 1) == "!" then
+              error(answer:sub(2), 0)
+            end
+            local captures = {}
+            local id, names = answer:match("^(%d+)(.*)$")
+            for name in names:gmatch("%S+") do
+              captures[#captures + 1] = name
+            end
+            return setmetatable({ id = math.tointeger(id), captures = captures }, Query)
+          end,
+        },
+        get_string_parser = function(src, lang)
+          local names = language(lang)
+          return {
+            parse = function()
+              local tree = { src = src, name = lang, lang = names, nodes = {} }
+              tree.table = parse(tree)
+              return {
+                {
+                  root = function()
+                    return node_at(tree, 1)
+                  end,
+                },
+              }
+            end,
+          }
+        end,
+        get_node_text = function(node, src)
+          return src:sub(node.sb + 1, node.eb)
+        end,
+        language = {
+          add = function(lang)
+            return (pcall(language, lang))
+          end,
+        },
+      }
+    end,
+  }
+end
+
 -- ------------------------------------------------------------- the pipeline
 
 require("standalone.vim_shim")
-
--- No parser: `vim.treesitter` stays the inert stub of the shim, and the engine writes the map without the facts per
--- function (functions, calls), exactly as the sidecar does where it finds no grammar.
 
 local encode = function(value)
   return require("docmap.core.json").encode(value)

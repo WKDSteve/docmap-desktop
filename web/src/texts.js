@@ -12,8 +12,9 @@ const TEXTS = {
       'a map you generate lives in this tab until you close it; a map that already lies in the folder is shown as it is. ' +
       'Not part of it: the git history (History, checklist status), telemetry and loaded modules of a Neovim session, ' +
       'rule runs with an agent, statistics, opening a file in an editor, clone from a URL, GitHub lists and traffic, ' +
-      'the documentation links, and exporting a diagram. A map generated here has no facts per function (functions, ' +
-      'calls, complexity): they need a parser the page does not carry. A map that lies in the folder has them.',
+      'the documentation links, and exporting a diagram. The facts per function (functions, calls, complexity) of a map ' +
+      'generated here are there for {languages}: for other languages the page carries no parser, and the map has their ' +
+      'files without them. A map that lies in the folder has what it was generated with.',
     'access.one': '1 folder waits for your permission: the browser asks again after it was restarted.',
     'access.many': '{n} folders wait for your permission: the browser asks again after it was restarted.',
     'access.allow': 'Allow access',
@@ -37,9 +38,9 @@ const TEXTS = {
       'Eine erzeugte Karte lebt in diesem Tab, bis du ihn schließt; eine Karte, die schon im Ordner liegt, wird gezeigt, wie sie ist. ' +
       'Nicht dabei: der Git-Verlauf (History, Status der Checkliste), Telemetrie und geladene Module einer Neovim-Sitzung, ' +
       'Regel-Läufe mit einem Agenten, die Statistik, das Öffnen einer Datei im Editor, Klonen von einer URL, GitHub-Listen und Traffic, ' +
-      'die Links zur Dokumentation und der Export eines Diagramms. Eine hier erzeugte Karte hat keine Angaben je Funktion ' +
-      '(Funktionen, Aufrufe, Komplexität): Die brauchen einen Parser, den die Seite nicht mitbringt. Eine Karte, die im ' +
-      'Ordner liegt, hat sie.',
+      'die Links zur Dokumentation und der Export eines Diagramms. Die Angaben je Funktion (Funktionen, Aufrufe, ' +
+      'Komplexität) hat eine hier erzeugte Karte für {languages}: Für andere Sprachen bringt die Seite keinen Parser mit, ' +
+      'die Karte zeigt ihre Dateien ohne diese Angaben. Eine Karte, die im Ordner liegt, hat, womit sie erzeugt wurde.',
     'access.one': '1 Ordner wartet auf deine Erlaubnis: Der Browser fragt nach seinem Neustart wieder.',
     'access.many': '{n} Ordner warten auf deine Erlaubnis: Der Browser fragt nach seinem Neustart wieder.',
     'access.allow': 'Zugriff erlauben',

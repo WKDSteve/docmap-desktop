@@ -8,7 +8,12 @@ font below; the page also carries the notices as a comment. The versions come fr
 | --- | --- | --- |
 | Lua (compiled to WebAssembly by wasmoon) | 5.4 | MIT |
 | wasmoon | 1.16.0 | MIT |
-| Emscripten runtime (JavaScript glue inside wasmoon) | as built by wasmoon | MIT |
+| Emscripten runtime (JavaScript glue and C library inside wasmoon and web-tree-sitter) | as built by the two | MIT |
+| web-tree-sitter (the tree-sitter library compiled to WebAssembly) | 0.27.3 | MIT |
+| ICU (the UTF-8 and UTF-16 headers inside the tree-sitter library) | as in web-tree-sitter | ICU License |
+| tree-sitter-lua | 0.4.1 | MIT |
+| tree-sitter-javascript | 0.25.0 | MIT |
+| tree-sitter-typescript (the grammars of TypeScript and TSX) | 0.23.2 | MIT |
 | JetBrains Mono (the font of the window, two cuts) | as in src/fonts | SIL Open Font License 1.1 |
 
 First-party code in the page, all MIT, Copyright (c) 2026 Stefan Bartl: docmap-desktop (the window, the web shell), appkit (tokens, the packer), and the Lua engine docmap.nvim with lib.nvim.
@@ -17,10 +22,15 @@ First-party code in the page, all MIT, Copyright (c) 2026 Stefan Bartl: docmap-d
 
 - Lua (compiled to WebAssembly by wasmoon): Copyright (C) 1994-2024 Lua.org, PUC-Rio.
 - wasmoon: Copyright (c) 2023 Gabriel Francisco.
-- Emscripten runtime (JavaScript glue inside wasmoon): Copyright (c) 2010-2014 Emscripten authors, see the AUTHORS file of Emscripten.
+- Emscripten runtime (JavaScript glue and C library inside wasmoon and web-tree-sitter): Copyright (c) 2010-2014 Emscripten authors, see the AUTHORS file of Emscripten.
+- web-tree-sitter (the tree-sitter library compiled to WebAssembly): Copyright (c) 2018 Max Brunsfeld.
+- ICU (the UTF-8 and UTF-16 headers inside the tree-sitter library): Copyright (c) 1991-2019 Unicode, Inc. All rights reserved.
+- tree-sitter-lua: Copyright (c) 2021 Munif Tanjim.
+- tree-sitter-javascript: Copyright (c) 2014 Max Brunsfeld.
+- tree-sitter-typescript (the grammars of TypeScript and TSX): Copyright (c) 2017 Max Brunsfeld.
 - JetBrains Mono (the font of the window, two cuts): Copyright 2020 The JetBrains Mono Project Authors.
 
-## MIT License (Lua, wasmoon, the Emscripten runtime)
+## MIT License (Lua, wasmoon, the Emscripten runtime, web-tree-sitter and the grammars)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -39,6 +49,44 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## ICU License (the headers inside the tree-sitter library)
+
+```
+COPYRIGHT AND PERMISSION NOTICE (ICU 58 and later)
+
+Copyright (c) 1991-2019 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.
+```
 
 ## SIL Open Font License 1.1 (JetBrains Mono)
 

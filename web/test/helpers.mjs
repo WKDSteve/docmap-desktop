@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
 import { bundle } from '../engine-bundle.mjs';
 import { FIXTURE } from '../engine-golden.mjs';
+import { treesitterParts } from '../build.mjs';
 import { WebEngine } from '../src/engine.js';
+import { TreeSitter } from '../src/treesitter.js';
 
 export const here = dirname(fileURLToPath(import.meta.url));
 export const web = join(here, '..');
@@ -18,7 +20,10 @@ export function engineBundle() {
   return made;
 }
 
-/** A new engine in a VM of its own. */
+/** The parser of the page with its grammars. */
+export const newParser = () => TreeSitter.create(treesitterParts());
+
+/** A new engine in a VM of its own, without a parser: `{ treesitter: await newParser() }` gives it the page's. */
 export async function newEngine(options = {}) {
   return WebEngine.create({
     factory: new LuaFactory(),
@@ -61,7 +66,7 @@ export async function inProcessWorker() {
     const data = structuredClone(message, { transfer });
     queueMicrotask(() => scope.onmessage?.({ data }));
   };
-  startWorker(scope, { factory: () => new LuaFactory() });
+  startWorker(scope, { factory: () => new LuaFactory(), TreeSitter });
   return worker;
 }
 
@@ -69,14 +74,14 @@ export async function inProcessWorker() {
 export async function startedClient() {
   const { WorkerClient } = await import('../src/client.js');
   const client = new WorkerClient(await inProcessWorker());
-  await client.init({ bundle: engineBundle(), host: readFileSync(join(web, 'src', 'lua', 'host.lua'), 'utf8') });
+  await client.init({ bundle: engineBundle(), host: readFileSync(join(web, 'src', 'lua', 'host.lua'), 'utf8'), treesitter: treesitterParts() });
   return client;
 }
 
 export { FIXTURE };
 
-/** The fixture project: path relative to its root -> bytes. */
-export function fixtureFiles() {
-  const tree = readTree(FIXTURE, '');
+/** The files of a fixture project (the sample by default): path relative to its root -> bytes. */
+export function fixtureFiles(dir = FIXTURE) {
+  const tree = readTree(dir, '');
   return Object.fromEntries(Object.entries(tree).map(([k, v]) => [k.slice(1), new Uint8Array(v)]));
 }

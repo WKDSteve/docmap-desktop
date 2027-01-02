@@ -41,6 +41,9 @@ test('a folder is read through the input, mapped and shown; nothing is stored an
   await expect(page.locator('.web-strip-input')).toContainText('no folder picker');
   await chooseFolder(page, folderOnDisk(testInfo));
   await expect(mapFrame(page).locator('body')).toContainText('1 modules', { timeout: 30_000 });
+  // The parser works in this browser as well: the map knows its functions.
+  await mapFrame(page).getByText('Index', { exact: true }).click();
+  await expect(mapFrame(page).locator('body')).toContainText('M.greet(name)');
   await expect(page.locator('#projects')).toContainText('sample');
   expect(await idbWrites(page)).toEqual([]);
   expect(seen.requests).toEqual([]);

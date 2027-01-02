@@ -20,7 +20,7 @@ test('the engine answers --capabilities with the schema and the routes of engine
   assert.deepEqual(caps.routes, lock.routes);
   assert.deepEqual(caps.capabilities, ['api', 'languages', 'schema']);
   assert.ok(caps.languages.some((l) => l.name === 'lua'), 'the language backends are in the bundle');
-  // No parser in the page: no grammar is loaded, which is what the window shows as "no function-level facts".
+  // Without the parser no grammar is loaded, which is what the window shows as "no function-level facts".
   assert.deepEqual(caps.languages.filter((l) => l.grammar_loaded === true), []);
   engine.close();
 });

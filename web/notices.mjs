@@ -19,7 +19,12 @@ export const NOTICES_FILE = join(here, 'THIRD-PARTY-NOTICES.md');
 export const COMPONENTS = [
   { name: 'Lua (compiled to WebAssembly by wasmoon)', version: '5.4', license: 'MIT', copyright: 'Copyright (C) 1994-2024 Lua.org, PUC-Rio.' },
   { name: 'wasmoon', pkg: 'wasmoon', license: 'MIT', copyright: 'Copyright (c) 2023 Gabriel Francisco.' },
-  { name: 'Emscripten runtime (JavaScript glue inside wasmoon)', version: 'as built by wasmoon', license: 'MIT', copyright: 'Copyright (c) 2010-2014 Emscripten authors, see the AUTHORS file of Emscripten.' },
+  { name: 'Emscripten runtime (JavaScript glue and C library inside wasmoon and web-tree-sitter)', version: 'as built by the two', license: 'MIT', copyright: 'Copyright (c) 2010-2014 Emscripten authors, see the AUTHORS file of Emscripten.' },
+  { name: 'web-tree-sitter (the tree-sitter library compiled to WebAssembly)', pkg: 'web-tree-sitter', license: 'MIT', copyright: 'Copyright (c) 2018 Max Brunsfeld.' },
+  { name: 'ICU (the UTF-8 and UTF-16 headers inside the tree-sitter library)', version: 'as in web-tree-sitter', license: 'ICU License', copyright: 'Copyright (c) 1991-2019 Unicode, Inc. All rights reserved.' },
+  { name: 'tree-sitter-lua', pkg: '@tree-sitter-grammars/tree-sitter-lua', license: 'MIT', copyright: 'Copyright (c) 2021 Munif Tanjim.' },
+  { name: 'tree-sitter-javascript', pkg: 'tree-sitter-javascript', license: 'MIT', copyright: 'Copyright (c) 2014 Max Brunsfeld.' },
+  { name: 'tree-sitter-typescript (the grammars of TypeScript and TSX)', pkg: 'tree-sitter-typescript', license: 'MIT', copyright: 'Copyright (c) 2017 Max Brunsfeld.' },
   { name: 'JetBrains Mono (the font of the window, two cuts)', version: 'as in src/fonts', license: 'SIL Open Font License 1.1', copyright: 'Copyright 2020 The JetBrains Mono Project Authors.' },
 ];
 
@@ -41,14 +46,52 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
 
+/** Of `lib/src/unicode/LICENSE` of tree-sitter: the notice of ICU 58 and later, which covers the headers it took over. */
+const ICU = `COPYRIGHT AND PERMISSION NOTICE (ICU 58 and later)
+
+Copyright (c) 1991-2019 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.`;
+
 const FIRST_PARTY =
   'First-party code in the page, all MIT, Copyright (c) 2026 Stefan Bartl: docmap-desktop (the window, the web shell), appkit (tokens, the packer), and the Lua engine docmap.nvim with lib.nvim.';
 
-/** The version a package has in `pnpm-lock.yaml`. A package that is not there, or there twice, stops the build. */
+/**
+ * The version `pnpm-lock.yaml` gives a package this folder depends on itself (another package may bring a second one
+ * that is not in the page). A package that is not there stops the build.
+ */
 export function versionIn(lock, pkg) {
-  const packages = lock.slice(lock.indexOf('\npackages:'), lock.indexOf('\nsnapshots:'));
+  const own = lock.slice(lock.indexOf('\nimporters:'), lock.indexOf('\npackages:'));
   const escaped = pkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const found = [...packages.matchAll(new RegExp(`^  '?${escaped}@(\\d[^:'(]*)'?:`, 'gm'))].map((m) => m[1]);
+  const found = [...own.matchAll(new RegExp(`^      '?${escaped}'?:\\n        specifier: .*\\n        version: (\\d[^\\s(]*)`, 'gm'))].map((m) => m[1]);
   if (found.length !== 1) throw new Error(`notices: ${pkg} is ${found.length} times in the lockfile, expected once`);
   return found[0];
 }
@@ -66,9 +109,9 @@ export function noticesText(lock) {
     '',
     FIRST_PARTY,
     '',
-    'The text of the SIL Open Font License 1.1 is in THIRD-PARTY-NOTICES.md next to this page.',
+    'The texts of the SIL Open Font License 1.1 and of the ICU License are in THIRD-PARTY-NOTICES.md next to this page.',
     '',
-    'MIT License (Lua, wasmoon, the Emscripten runtime)',
+    'MIT License (Lua, wasmoon, the Emscripten runtime, web-tree-sitter and the grammars)',
     '',
     MIT,
   ].join('\n');
@@ -93,9 +136,15 @@ export function noticesMarkdown(lock, ofl) {
     '',
     ...resolved(lock).map((c) => `- ${c.name}: ${c.copyright}`),
     '',
-    '## MIT License (Lua, wasmoon, the Emscripten runtime)',
+    '## MIT License (Lua, wasmoon, the Emscripten runtime, web-tree-sitter and the grammars)',
     '',
     MIT,
+    '',
+    '## ICU License (the headers inside the tree-sitter library)',
+    '',
+    '```',
+    ICU,
+    '```',
     '',
     '## SIL Open Font License 1.1 (JetBrains Mono)',
     '',

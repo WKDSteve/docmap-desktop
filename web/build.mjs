@@ -4,7 +4,8 @@
 //   node build.mjs [--out=<folder>]
 //
 // In:  the page of the app as it is (src/index.html, its stylesheets, src/main.js), the shell of the web variant
-//      (web/src), the engine of docmap.nvim at the commits of engine.lock (engine-bundle.mjs) and the Lua VM (wasmoon).
+//      (web/src), the engine of docmap.nvim at the commits of engine.lock (engine-bundle.mjs), the Lua VM (wasmoon) and
+//      the parser (web-tree-sitter) with the grammars of four languages.
 // Out: <out>/docmap.html and <out>/SHA256SUMS. Everything is in the file: the script and the style inline, the fonts
 //      and the icon as data, the parts of the engine (worker, WASM, Lua sources, host) gzip-compressed as base64, and
 //      a Content-Security-Policy as a meta tag that forbids every request.
@@ -23,13 +24,30 @@ import { assemble, verifyShell, writePage } from 'appkit-web/pack';
 import { bundle, bundleJson, readLock } from './engine-bundle.mjs';
 import { menuModel } from './menu-model.mjs';
 import { noticesText, readLock as readPackages } from './notices.mjs';
+import { PART_IDS } from './src/embedded.js';
+
+export { PART_IDS };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..');
 const src = join(repo, 'src');
 
-/** The parts of the page, in the order they are written. */
-export const PART_IDS = ['worker', 'wasm', 'bundle', 'host'];
+/** Where the WASM of each grammar of the page lies (GRAMMARS of src/embedded.js). */
+const GRAMMAR_FILES = {
+  lua: '@tree-sitter-grammars/tree-sitter-lua/tree-sitter-lua.wasm',
+  javascript: 'tree-sitter-javascript/tree-sitter-javascript.wasm',
+  typescript: 'tree-sitter-typescript/tree-sitter-typescript.wasm',
+  tsx: 'tree-sitter-typescript/tree-sitter-tsx.wasm',
+};
+
+/** The WASM of the parser and of its grammars, as the packages of the lockfile carry them. */
+export function treesitterParts() {
+  const read = (/** @type {string} */ file) => readFileSync(join(here, 'node_modules', file));
+  return {
+    wasm: read('web-tree-sitter/web-tree-sitter.wasm'),
+    grammars: Object.fromEntries(Object.entries(GRAMMAR_FILES).map(([name, file]) => [name, read(file)])),
+  };
+}
 
 /**
  * Nothing may leave the page: no request of any kind. Scripts and styles only inline; the engine's worker and the map's
@@ -167,14 +185,19 @@ export async function buildPage({ build = process.env.WEB_BUILD ?? commit() } = 
   const worker = await script(join(here, 'src', 'worker-entry.js'), {
     format: 'iife',
     platform: 'browser',
-    // wasmoon's loader names Node's modules on the paths it takes under Node only.
-    external: ['module', 'url', 'fs', 'path', 'child_process', 'crypto', 'ws'],
+    // The loaders of wasmoon and web-tree-sitter name Node's modules on the paths they take under Node only.
+    external: ['module', 'url', 'fs', 'fs/promises', 'path', 'child_process', 'crypto', 'ws'],
+    // A classic script has no `import.meta`; the parser's loader only looks for its WASM there, which it gets as bytes.
+    define: { 'import.meta.url': JSON.stringify('embedded:web-tree-sitter.js') },
   });
+  const treesitter = treesitterParts();
   const parts = {
     worker: Buffer.from(worker, 'utf8'),
     wasm: readFileSync(join(here, 'node_modules', 'wasmoon', 'dist', 'glue.wasm')),
     bundle: Buffer.from(bundleJson(bundle({ lock })), 'utf8'),
     host: readFileSync(join(here, 'src', 'lua', 'host.lua')),
+    treesitter: treesitter.wasm,
+    ...Object.fromEntries(Object.entries(treesitter.grammars).map(([name, bytes]) => [`grammar-${name}`, bytes])),
   };
   const html = assemble({
     css,

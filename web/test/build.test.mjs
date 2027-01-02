@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { policyProblems, verifyShell } from 'appkit-web/pack';
-import { CSP, PART_IDS, buildPage, iconLinks, pageParts, styles } from '../build.mjs';
-import { PART_IDS as LOADED } from '../src/embedded.js';
+import { CSP, PART_IDS, buildPage, iconLinks, pageParts, styles, treesitterParts } from '../build.mjs';
+import { GRAMMARS } from '../src/embedded.js';
 import { HIDDEN } from '../src/hidden.js';
 import { POLICY_NAME } from '../src/trusted-types.js';
 import { web } from './helpers.mjs';
@@ -78,10 +78,13 @@ test('what the shell hides exists in the page of the app', () => {
 test('the built page is one file whose shell loads nothing, with the parts the page unpacks', async () => {
   const { html, sizes } = await buildPage({ build: 'test' });
   assert.deepEqual(verifyShell(html, { partIds: PART_IDS }), []);
-  assert.deepEqual([...LOADED], PART_IDS, 'the page unpacks the parts the build packs');
+  assert.deepEqual(Object.keys(treesitterParts().grammars), Object.keys(GRAMMARS), 'the build packs the grammars the page unpacks');
+  for (const id of PART_IDS) assert.ok(html.includes(`id="${id}"`), `the part ${id} is in the page`);
   assert.match(html, /<title>docmap<\/title>/);
   assert.match(html, /docmap-desktop web variant \d+\.\d+\.\d+, build test, engine docmap\.nvim [0-9a-f]{12}/);
   assert.ok(html.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP}">`));
+  // The parser's library is in the worker alone.
+  assert.ok(sizes.script < 460_000, `the script of the page weighs ${sizes.script} bytes`);
   assert.ok(sizes.bundle > 500_000 && sizes.wasm > 100_000 && sizes.worker > 50_000);
   // A page for a `git pull` on a machine that may install nothing: it stays small enough to read from disk at once.
   assert.ok(html.length < 4 * 1024 * 1024, `the page weighs ${html.length} bytes`);

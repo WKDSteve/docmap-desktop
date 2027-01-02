@@ -2,7 +2,8 @@
 //
 //   DOCMAP_WEB_SIDECAR=<the docmap binary> node engine-golden.mjs --write        (from web/)
 //
-// The page must write what the desktop app's engine writes. `test/engine-golden.test.mjs` holds it to these hashes: it
+// The page must write what the desktop app's engine writes. The hashes are those of a run without grammars, and the test
+// runs the page's engine without its parser: the grammars of the two need not be of one version. `test/engine-golden.test.mjs` holds it to these hashes: it
 // needs no binary, so it runs everywhere, and it turns red only through a change in this repository. A binary is needed
 // once per move of engine.lock, to write the file again. It must be built from the commit of engine.lock: the rolling
 // release `standalone-latest` is one, right after its build, so the lock moves to the commit that release names in
@@ -35,10 +36,11 @@ const ROOT = '/w/p1/sample';
  */
 export const notInPage = (route) => /^(rules|telemetry|loaded)(\/|$)/.test(route);
 
-/** Run the binary without a parser, as the page is. */
-export function sidecar(binary, args, cwd = tmpdir()) {
+/** Run the binary without a parser, or with the grammars `grammars` names (`DOCMAP_TS_<LANG>` -> file). */
+export function sidecar(binary, args, cwd = tmpdir(), grammars = {}) {
   const env = { ...process.env };
   for (const name of Object.keys(env)) if (name.startsWith('DOCMAP_TS_')) delete env[name];
+  Object.assign(env, grammars);
   return execFileSync(binary, args, { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
@@ -46,19 +48,19 @@ export function sidecar(binary, args, cwd = tmpdir()) {
  * What the binary makes of the fixture: the files of the map and the answers of the routes. A route that takes a
  * parameter, or one the binary refuses for a folder without git, is left out.
  */
-export function nativeOutput(binary, routes) {
+export function nativeOutput(binary, routes, { fixture = FIXTURE, grammars = {} } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'docmap-web-compare-'));
   try {
     const dir = join(work, 'sample');
-    cpSync(FIXTURE, dir, { recursive: true });
+    cpSync(fixture, dir, { recursive: true });
     const arg = dir.replaceAll('\\', '/');
-    sidecar(binary, [arg, '--lenient'], work);
+    sidecar(binary, [arg, '--lenient'], work, grammars);
     const files = Object.fromEntries(MAP_FILES.map((file) => [file, readFileSync(join(dir, 'docs', 'map', file))]));
     const answers = {};
     for (const route of routes) {
       if (notInPage(route)) continue;
       try {
-        answers[route] = JSON.parse(sidecar(binary, [arg, `--api=${route}`], work));
+        answers[route] = JSON.parse(sidecar(binary, [arg, `--api=${route}`], work, grammars));
       } catch {
         // nothing to compare
       }

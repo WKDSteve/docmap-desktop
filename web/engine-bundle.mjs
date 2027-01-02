@@ -28,8 +28,8 @@ const repoRoot = resolve(here, '..');
 const WHOLE = ['docmap.core', 'docmap.config'];
 // Single modules of the engine besides: the shim of the standalone build and what it requires by name.
 const ENTRY = ['standalone.vim_shim', 'standalone.shell_quote'];
-// Never in the bundle: the binding to the C parser of the sidecar (there is no parser in the page, the shim keeps its
-// inert vim.treesitter) and the Windows link reader (the VM is no Windows).
+// Never in the bundle: the binding to the C parser of the sidecar (src/lua/host.lua answers that name, with the parser of
+// the page) and the Windows link reader (the VM is no Windows).
 const LEFT_OUT = ['standalone.treesitter', 'standalone.win_links'];
 
 /** @returns {{ repo: string, commit: string, lib_commit: string, schema: number, routes: string[] }} */

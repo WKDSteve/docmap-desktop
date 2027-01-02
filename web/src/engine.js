@@ -105,8 +105,10 @@ export class WebEngine {
    * @param {any} lua
    * @param {MemFs} fs
    * @param {EngineBundle} bundle
+   * @param {import('./treesitter.js').TreeSitter | null} [treesitter]
    */
-  constructor(lua, fs, bundle) {
+  constructor(lua, fs, bundle, treesitter = null) {
+    this.treesitter = treesitter;
     this.lua = lua;
     /** @type {MemFs} */
     this.fs = fs;
@@ -126,7 +128,8 @@ export class WebEngine {
    *   bundle: EngineBundle,
    *   host: string,
    *   env?: Record<string, string>,
-   * }} opts
+   *   treesitter?: import('./treesitter.js').TreeSitter | null,
+   * }} opts `treesitter`: the parser; without one a map has no facts per function
    */
   static async create(opts) {
     const wasm = await opts.factory.getLuaModule();
@@ -193,9 +196,10 @@ export class WebEngine {
         }
       },
       cwd: () => fs.cwd(),
+      ...opts.treesitter?.lua(fs),
     });
     lua.doStringSync(opts.host);
-    return new WebEngine(lua, fs, opts.bundle);
+    return new WebEngine(lua, fs, opts.bundle, opts.treesitter ?? null);
   }
 
   /**
@@ -218,6 +222,7 @@ export class WebEngine {
    */
   generate(request) {
     const answer = parseAnswer(String(this.doors.generate(JSON.stringify(request))));
+    this.treesitter?.dropTrees();
     const code = answer.status === 'error' ? null : Number(answer.payload);
     return { ...answer, code: Number.isInteger(code) ? code : null };
   }

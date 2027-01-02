@@ -2,7 +2,7 @@
 //
 // A classic worker started from a blob, never `type: module`: a module worker from a blob does not start on a page
 // opened from disk (`file://`, probe of the tasks-desktop pilot, 2026-10-28), a classic one does. The page hands in
-// everything at `init`: the WASM of the VM, the Lua sources and the host, so the worker never loads a file and never
+// everything at `init`: the WASM of the VM and of the parser, the Lua sources and the host, so the worker never loads a file and never
 // asks the network.
 //
 // The VM's loader asks `fetch` for its WASM. For the one address WASM_URL this worker answers from the bytes it got;
@@ -113,9 +113,10 @@ const ROOTLESS = new Set(['capabilities']);
 
 /**
  * @param {{ fetch: typeof fetch, postMessage(message: any, transfer?: Transferable[]): void, onmessage: any }} scope
- * @param {{ factory?: () => any, LuaFactory?: any }} [options]
+ * @param {{ factory?: () => any, LuaFactory?: any, TreeSitter?: any }} [options]
  *   `factory` is the VM factory of a test in Node (the stock one); the browser's loads the WASM from the bytes of
- *   `init`.
+ *   `init`. `TreeSitter` is handed in and not imported: the page's script takes names from this file, and would carry
+ *   the parser's library a second time.
  */
 export function startWorker(scope, options = {}) {
   /** @type {Promise<WebEngine> | null} */
@@ -133,11 +134,14 @@ export function startWorker(scope, options = {}) {
       }
       const t0 = performance.now();
       if (msg.wasm) serveEmbeddedWasm(scope, msg.wasm);
-      engine = WebEngine.create({
-        factory: options.factory ? options.factory() : new options.LuaFactory(WASM_URL),
-        bundle: msg.bundle,
-        host: msg.host,
-      });
+      // The parser is there before the VM: the engine asks for it while it loads.
+      engine = (async () =>
+        WebEngine.create({
+          factory: options.factory ? options.factory() : new options.LuaFactory(WASM_URL),
+          bundle: msg.bundle,
+          host: msg.host,
+          treesitter: msg.treesitter ? await options.TreeSitter.create(msg.treesitter) : null,
+        }))();
       try {
         await engine;
         post({ type: 'ready', ms: Math.round(performance.now() - t0) });

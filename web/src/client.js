@@ -48,7 +48,8 @@ export class WorkerClient {
 
   /**
    * Start the engine. Resolves with the milliseconds it took.
-   * @param {{ wasm?: ArrayBuffer, bundle: object, host: string }} parts
+   * @param {{ wasm?: ArrayBuffer, bundle: object, host: string,
+   *   treesitter?: { wasm: ArrayBuffer, grammars: Record<string, Uint8Array> } }} parts
    * @returns {Promise<number>}
    */
   init(parts) {

@@ -1,10 +1,13 @@
 // The parts the single-file page carries inside itself: the worker's script, the WASM of the Lua VM, the Lua sources of
-// the engine and the host. Each is gzip-compressed and base64-encoded in a `<script type="application/octet-stream">`
+// the engine, the host, and the WASM of the parser with its grammars. Each is gzip-compressed and base64-encoded in a `<script type="application/octet-stream">`
 // of the page (never fetched: the CSP forbids every request) and unpacked here. As in tasks-desktop's
 // ui/src/web/embedded.ts.
 
+/** The languages whose grammar the page carries: the name the engine asks for -> the name a person reads. */
+export const GRAMMARS = { lua: 'Lua', javascript: 'JavaScript', typescript: 'TypeScript', tsx: 'TSX' };
+
 /** The ids of the elements that hold the parts. */
-export const PART_IDS = /** @type {const} */ (['worker', 'wasm', 'bundle', 'host']);
+export const PART_IDS = ['worker', 'wasm', 'bundle', 'host', 'treesitter', ...Object.keys(GRAMMARS).map((name) => `grammar-${name}`)];
 
 /** @type {((text: string) => Uint8Array) | null} `Uint8Array.fromBase64` where the browser has it, else null. */
 const nativeFromBase64 = /** @type {any} */ (Uint8Array).fromBase64 ?? null;
@@ -69,6 +72,12 @@ export async function loadParts(read) {
     wasm: bytes.wasm.buffer,
     bundle: /** @type {import('./engine.js').EngineBundle} */ (parsed),
     host: decoder.decode(bytes.host),
+    treesitter: {
+      /** @type {ArrayBuffer} */
+      wasm: bytes.treesitter.buffer,
+      /** @type {Record<string, Uint8Array>} */
+      grammars: Object.fromEntries(Object.keys(GRAMMARS).map((name) => [name, bytes[`grammar-${name}`]])),
+    },
   };
 }
 

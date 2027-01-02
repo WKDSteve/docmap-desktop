@@ -50,10 +50,31 @@ test('a folder is read through the input, mapped and shown; nothing is stored an
   expect(seen.errors).toEqual([]);
   expect(await violations(page)).toEqual([]);
 
-  // Nothing was kept: the list is empty again after a reload.
-  await page.reload();
+  // Nothing was kept: the list is empty again in the page loaded anew. Loaded by its address: `reload()` of a page
+  // from disk did not report `load` within a minute in Firefox now and then, when every core was taken.
+  await page.goto(pageUrl());
   await expect(page.locator('.web-strip-input')).toBeVisible();
   await expect(page.locator('#projects')).not.toContainText('sample');
+});
+
+test('the Add button stays where it was first drawn while the page starts', async ({ page }) => {
+  // A click lands where the button was when it was aimed: a button that moves after its first frame loses it.
+  await page.addInitScript(() => {
+    const places = new Set();
+    Object.assign(window, { addPlaces: places });
+    const look = () => {
+      const box = document.getElementById('add')?.getBoundingClientRect();
+      if (box?.height) places.add(`${Math.round(box.x)},${Math.round(box.y)}`);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto(pageUrl());
+  // The engine has answered: the page knows that there is no project and has put the list away.
+  await expect(page.locator('#projects')).toHaveAttribute('hidden', '', { timeout: 30_000 });
+  await expect(page.locator('#empty')).toBeVisible();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.evaluate(() => [...window.addPlaces])).toHaveLength(1);
 });
 
 test('the same folder chosen again brings in what changed on the disk', async ({ page }, testInfo) => {

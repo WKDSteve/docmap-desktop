@@ -1483,7 +1483,17 @@ button:focus-visible {
   min-width: 0;
 }
 
+/* Without a project the control is not there to use, but its place is kept: the page learns the list only after it is
+   drawn (in the web variant when the engine is up), and a row that folded away then moved the "Add project" button
+   under a pointer that was already on its way to it. */
+.picker > #projects[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
 .picker select {
+  /* One height for both, whatever a browser would give each: the row must not change when the sort control goes. */
+  height: calc(1.5em + 12px);
   padding: 5px 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
